@@ -34,7 +34,7 @@ jobs:
           codesign --verify --deep "$app"
           test -s "$app/Contents/Resources/torrentlinker/assets/media.tlcat"
           size=$(du -sk "$app" | awk '{print int($1/1024*1.25)+128}')
-          hdiutil create -size "${size}m" -fs HFS+ -volname TorrentLinker -format UDRW "$work/staging.dmg"
+          hdiutil create -size "${size}m" -fs HFS+ -volname TorrentLinker "$work/staging.dmg"
           hdiutil attach -nobrowse -noautoopen -mountpoint "$work/mount" "$work/staging.dmg"
           trap 'hdiutil detach -force "$work/mount" 2>/dev/null || true' EXIT
           ditto "$app" "$work/mount/TorrentLinker.app"
