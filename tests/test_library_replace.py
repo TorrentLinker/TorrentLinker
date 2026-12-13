@@ -67,6 +67,47 @@ def test_a_finished_download_without_waiting_removes_the_old_torrent_and_trashes
     assert replacements.runs()[0]["state"] == "done"
 
 
+def test_a_release_cannot_replace_its_own_torrent(world):
+    _, folder, _, replacements = world
+    with pytest.raises(ValueError, match="same torrent"):
+        replacements.start(
+            "default",
+            "film",
+            new_hash=OLD.upper(),
+            old_hash=OLD,
+            old_paths=[folder],
+            replace=True,
+            wait=False,
+            rule=FinRule(),
+            actor="follow",
+        )
+    assert replacements.runs() == []
+
+
+@pytest.mark.parametrize("state", ["downloading", "seeding-out"])
+def test_resuming_a_self_replacement_preserves_the_torrent_and_library(world, state):
+    _, folder, storage, replacements = world
+    identifier = start(replacements, folder, wait=False)
+    # A previous build could store the current release as its own upgrade.
+    with replacements._db:
+        replacements._db.execute(
+            "UPDATE replacement SET new_hash=?, state=? WHERE id=?", (OLD, state, identifier)
+        )
+    client = Client([torrent(OLD, ratio=3.0)])
+    calls = []
+    replacements.on_complete = lambda *_: calls.append("completed")
+
+    assert replacements.tick(client, "default") == [identifier]
+    assert replacements.active() == set()
+    assert replacements.hidden("default") == set()
+    assert replacements.runs()[0]["state"] == "cancelled"
+    assert "same torrent" in replacements.runs()[0]["error"]
+    assert client.removed == [] and calls == []
+    assert (folder / "Dune.2021.1080p.mkv").read_bytes() == b"x" * 100
+    assert not any(disk["items"] for disk in storage.listing()["disks"])
+    assert replacements.tick(client, "default") == []
+
+
 def test_without_replace_the_old_version_is_left_alone(world):
     _, folder, _, replacements = world
     start(replacements, folder, replace=False)

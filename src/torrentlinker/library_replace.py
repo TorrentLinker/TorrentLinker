@@ -93,6 +93,7 @@ def placement(
 # How often the host (web service or desktop app) follows the replacements being downloaded.
 FOLLOW_SECONDS = 60.0
 ACTIVE = ("downloading", "seeding-out")
+SAME_TORRENT = "The old release and its replacement are the same torrent."
 
 
 class Replacements:
@@ -176,6 +177,8 @@ class Replacements:
         """Record a better release being downloaded; `wait` only counts with `replace`.
         Old files in a folder a connected Sonarr or Radarr manages are refused, Fin du partage
         included, unless the Owner overrides this one run (#241)."""
+        if replace and old_hash and old_hash.lower() == new_hash.lower():
+            raise ValueError(SAME_TORRENT)
         if replace:
             self.storage.refuse_owned(*old_paths, override=override)
         identifier = uuid.uuid4().hex[:12]
@@ -264,6 +267,14 @@ class Replacements:
         return moved
 
     def _step(self, client: Qbit, run: dict[str, Any]) -> str:
+        # Older builds could record the incumbent as its own upgrade.
+        if (
+            run["replace"]
+            and run["old_hash"]
+            and run["old_hash"].lower() == run["new_hash"].lower()
+        ):
+            self._set(run["id"], "cancelled", SAME_TORRENT)
+            return "cancelled"
         if run["state"] == "downloading":
             new = client.torrent(run["new_hash"], with_files=False)
             if new is None or new.progress < 1 or "checking" in new.state.lower():
