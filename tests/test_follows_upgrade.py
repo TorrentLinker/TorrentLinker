@@ -129,6 +129,29 @@ def linked_film(world):
     return item, source, library_file, old
 
 
+@pytest.mark.parametrize("with_alternative", [False, True])
+def test_upgrading_skips_the_current_torrent_even_after_a_library_rename(world, with_alternative):
+    from torrentlinker.download_queue import entries
+    from torrentlinker.media_tracker import film_key
+
+    _, source, library_file, old = linked_film(world)
+    media = world.service.media
+    key = film_key("Dune: Part Two", "2024")
+    entry = media._tracker_cache("default", "tracker-upgrade")[key]
+    [alternate] = entry["releases"]
+    # A renamed library file scores below its own tracker release. That release
+    # wins the tie on seeders, even if the client's observed snapshot is stale.
+    world.service.for_client("default").observed = []
+    incumbent = {**alternate, "hash": old.hash.upper(), "seeders": 50}
+    entry["releases"] = [incumbent, alternate] if with_alternative else [incumbent]
+    media._tracker_save("default", "tracker-upgrade", key, entry)
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    assert [r["new_hash"] for r in runs(world)] == ([NEW_HASH] if with_alternative else [])
+    assert all(r.candidate.infohash.lower() != old.hash for r in entries(world.setup.store))
+    assert source.samefile(library_file) and old.hash in world.client.by_hash
+
+
 def test_upgrading_a_linked_film_waits_for_its_seed_and_trashes_only_the_old_files(world):
     item, source, library_file, old = linked_film(world)
     sibling = library_file.parent / "another-edition.mkv"

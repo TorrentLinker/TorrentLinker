@@ -232,6 +232,10 @@ def follow_replacement(media, client_id: str, old_ids: list[str], new_paths: lis
         )
 
 
+class CurrentRelease(ValueError):
+    """The selected tracker release is already serving the film on disk."""
+
+
 def download_replacing(
     media, replacements, client_id: str, setup, infohash: str, *,
     replace: bool, wait: bool, rule: FinRule, actor: str, owner: bool = True,
@@ -246,6 +250,8 @@ def download_replacing(
         if owner
         else {"available": False}
     )
+    if context["available"] and context["old"]["hash"].lower() == infohash.lower():
+        raise CurrentRelease("This torrent already supplies the library file.")
     if replace and context.get("problem"):
         raise ValueError(context["problem"])
     if replace and context["available"]:
@@ -297,18 +303,28 @@ def auto_upgrade(
     """Replace the library film by the better release Better versions suggests, when the
     film's own file scores below the cutoff. Returns what was replaced, or "" when nothing was."""
     setup = media.setup(client_id)
-    better = media.better_version(client_id, setup, keys, target=target, accept=accept)
-    # With a target quality the film's file is judged by it (the pick already refused a file
-    # that reaches it); otherwise by the numeric cutoff.
-    if better is None or (not target and better["own_score"] >= cutoff):
-        return ""
-    if any(
-        run["film"] == better["film"] and run["state"] in {"downloading", "seeding-out"}
-        for run in replacements.runs(client_id)
-    ):
-        return ""  # a replacement of this film is under way
-    download_replacing(
-        media, replacements, client_id, setup, better["hash"],
-        replace=True, wait=True, rule=rule, actor="follow", send=send,
-    )  # fmt: skip
-    return f"{better['name']} ({better['own_score']:g} to {better['score']:g})"
+    current_hashes: set[str] = set()
+
+    def eligible(release):
+        return release["hash"].lower() not in current_hashes and (accept is None or accept(release))
+
+    while better := media.better_version(client_id, setup, keys, target=target, accept=eligible):
+        # With a target quality the pick already checked the film's own resolution.
+        if not target and better["own_score"] >= cutoff:
+            break
+        if any(
+            run["film"] == better["film"] and run["state"] in {"downloading", "seeding-out"}
+            for run in replacements.runs(client_id)
+        ):
+            break
+        try:
+            download_replacing(
+                media, replacements, client_id, setup, better["hash"],
+                replace=True, wait=True, rule=rule, actor="follow", send=send,
+            )  # fmt: skip
+        except CurrentRelease:
+            # A renamed library file can score below the tracker name of its own torrent.
+            current_hashes.add(better["hash"].lower())
+            continue
+        return f"{better['name']} ({better['own_score']:g} to {better['score']:g})"
+    return ""
