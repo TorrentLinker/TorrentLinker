@@ -1,0 +1,48 @@
+/* Cards of the newer connections: webhooks, IRC announces, Usenet clients, subtitles, media servers. */
+.connection-card h3 .info { margin-left: 4px; }
+.connection-card h4 { margin: 16px 0 6px; font-size: 14px; }
+.note-warn { display: block; color: var(--warning); margin-top: 4px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.assistant-dialog label.settings-check { display: flex; }
+.assistant-dialog .settings-field[hidden] { display: none; }
+.hook-row, .media-server { padding: 10px 0; border-top: 1px solid var(--line); }
+.hook-row:first-of-type, .media-server:first-of-type { border-top: 0; }
+.hook-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.hook-head p { margin: 2px 0 0; }
+.hook-tags .indexer-tag { margin-bottom: 0; }
+.hook-masked { display: flex; gap: 10px; align-items: center; }
+.hook-receives { border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; padding: 6px 12px 8px; }
+.hook-lost { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.hook-lost p { margin: 2px 0 0; }
+.hook-masked code { white-space: nowrap; }
+.indexer-irc { margin: 4px 0 0; }
+.indexer-irc.bad { color: var(--danger); }
+.irc-section { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
+.irc-section > summary { cursor: pointer; font-weight: 600; }
+.irc-advanced { margin: 10px 0; }
+.map-row { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; margin-bottom: 6px; }
+.usenet-table { display: grid; gap: 0; }
+.usenet-row { display: grid; grid-template-columns: minmax(0, 1fr) 84px 80px 44px 232px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.usenet-header { border-top: 0; color: var(--muted); font-size: 12px; }
+.usenet-actions { display: inline-flex; gap: 6px; }
+.usenet-host { overflow-wrap: anywhere; }
+.usenet-result:empty { display: none; }
+.usenet-folders { margin: 6px 0 0; padding-left: 18px; font-size: 12px; }
+.usenet-row p { margin: 2px 0 0; }
+.sub-title { margin-top: 14px; }
+.sub-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sub-chip { display: inline-flex; gap: 4px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; background: var(--tint); }
+.sub-chip button { padding: 0 6px; border: 0; background: none; cursor: pointer; color: var(--muted); }
+.sub-add { width: 140px !important; }
+.sub-providers { display: grid; gap: 8px; }
+.sub-provider { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px 12px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.sub-provider.off { opacity: .6; }
+.sub-grip { cursor: grab; color: var(--muted); letter-spacing: -2px; }
+.sub-arrows { display: inline-flex; gap: 2px; }
+.sub-arrows button { padding: 0 6px; min-height: 0; }
+.sub-name small { margin-left: 8px; }
+.sub-extra { grid-column: 1 / -1; }
+.sub-quota { margin: 4px 0 0; }
+.sub-key input { max-width: 260px; }
+.sub-advanced { margin: 10px 0; }
+.sub-top { display: grid; gap: 12px; }

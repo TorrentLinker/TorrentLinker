@@ -1,0 +1,673 @@
+{
+  "artifact_sha256": "052203d6415b7dedeabf0d73416d2d98e3158921bd54b31c381e0e1b72dd9256",
+  "app_image_build": "1.0.0b51",
+  "measurement": "External CPython driver using AppImage Python packages and Qt libraries",
+  "platform": "Linux-7.3.6+deb14-amd64-x86_64-with-glibc2.43",
+  "distribution": "Debian GNU/Linux forky/sid",
+  "architecture": "x86_64",
+  "driver_python": "3.12.9 (main, Mar 17 2025, 21:01:58) [Clang 20.1.0 ]",
+  "qt_platform": "xcb",
+  "pyside": "6.12.1",
+  "qt": "6.12.1",
+  "chromium": "140.0.7339.264",
+  "qt_bindings": {
+    "PySide6.QtCore": "PySide6/QtCore.abi3.so",
+    "PySide6.QtMultimedia": "PySide6/QtMultimedia.abi3.so",
+    "PySide6.QtWebEngineCore": "PySide6/QtWebEngineCore.abi3.so",
+    "PySide6.QtWebEngineWidgets": "PySide6/QtWebEngineWidgets.abi3.so"
+  },
+  "webengine_flags": "--disable-dev-shm-usage --disable-gpu",
+  "ffmpeg_fixture_generator": "ffmpeg version 9.0.2-6+b1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "fixtures": [
+    {
+      "name": "h264.mp4",
+      "encoder": "libx264",
+      "mime": "video/mp4; codecs=\"avc1.42E01E\"",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "h264.m4v",
+      "encoder": "libx264",
+      "mime": "video/mp4",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "hevc.mkv",
+      "encoder": "libx265",
+      "mime": "video/mp4; codecs=\"hvc1.1.6.L93.B0\"",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "vp9.webm",
+      "encoder": "libvpx-vp9",
+      "mime": "video/webm; codecs=\"vp9\"",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "mpeg4.avi",
+      "encoder": "mpeg4",
+      "mime": "video/x-msvideo",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "h264.mov",
+      "encoder": "libx264",
+      "mime": "video/quicktime",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "mpeg2.mpeg",
+      "encoder": "mpeg2video",
+      "mime": "video/mpeg",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "mpeg2.mpg",
+      "encoder": "mpeg2video",
+      "mime": "video/mpeg",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "h264.ts",
+      "encoder": "libx264",
+      "mime": "video/mp2t",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "wmv.wmv",
+      "encoder": "wmv2",
+      "mime": "video/x-ms-wmv",
+      "video": true,
+      "generated": true
+    },
+    {
+      "name": "mp3.mp3",
+      "encoder": "libmp3lame",
+      "mime": "audio/mpeg",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "flac.flac",
+      "encoder": "flac",
+      "mime": "audio/flac",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "aac.m4a",
+      "encoder": "aac",
+      "mime": "audio/mp4; codecs=\"mp4a.40.2\"",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "aac.aac",
+      "encoder": "aac",
+      "mime": "audio/aac",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "vorbis.ogg",
+      "encoder": "libvorbis",
+      "mime": "audio/ogg; codecs=\"vorbis\"",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "opus.opus",
+      "encoder": "libopus",
+      "mime": "audio/ogg; codecs=\"opus\"",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "pcm.wav",
+      "encoder": "pcm_s16le",
+      "mime": "audio/wav",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "pcm.aiff",
+      "encoder": "pcm_s16be",
+      "mime": "audio/aiff",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "wma.wma",
+      "encoder": "wmav2",
+      "mime": "audio/x-ms-wma",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "wavpack.wv",
+      "encoder": "wavpack",
+      "mime": "audio/wavpack",
+      "video": false,
+      "generated": true
+    },
+    {
+      "name": "fixed.wav",
+      "mime": "audio/wav",
+      "video": false,
+      "generated": true
+    }
+  ],
+  "native": [
+    {
+      "name": "h264.mp4",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "h264.m4v",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "hevc.mkv",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "vp9.webm",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "mpeg4.avi",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "h264.mov",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "mpeg2.mpeg",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2400,
+      "error": ""
+    },
+    {
+      "name": "mpeg2.mpg",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2400,
+      "error": ""
+    },
+    {
+      "name": "h264.ts",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 4000,
+      "error": ""
+    },
+    {
+      "name": "wmv.wmv",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 7,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "mp3.mp3",
+      "progress": true,
+      "before_ms": 240,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2160,
+      "error": ""
+    },
+    {
+      "name": "flac.flac",
+      "progress": true,
+      "before_ms": 234,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2176,
+      "error": ""
+    },
+    {
+      "name": "aac.m4a",
+      "progress": true,
+      "before_ms": 234,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2176,
+      "error": ""
+    },
+    {
+      "name": "aac.aac",
+      "progress": true,
+      "before_ms": 234,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2176,
+      "error": ""
+    },
+    {
+      "name": "vorbis.ogg",
+      "progress": true,
+      "before_ms": 225,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2166,
+      "error": ""
+    },
+    {
+      "name": "opus.opus",
+      "progress": true,
+      "before_ms": 233,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2173,
+      "error": ""
+    },
+    {
+      "name": "pcm.wav",
+      "progress": true,
+      "before_ms": 256,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2170,
+      "error": ""
+    },
+    {
+      "name": "pcm.aiff",
+      "progress": true,
+      "before_ms": 213,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2170,
+      "error": ""
+    },
+    {
+      "name": "wma.wma",
+      "progress": true,
+      "before_ms": 214,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2176,
+      "error": ""
+    },
+    {
+      "name": "wavpack.wv",
+      "progress": true,
+      "before_ms": 234,
+      "video_frames": 0,
+      "seekable": true,
+      "seek_progress": true,
+      "after_seek_ms": 2176,
+      "error": ""
+    }
+  ],
+  "webengine": [
+    {
+      "name": "h264.mp4",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_NO_SUPPORTED_STREAMS: FFmpegDemuxer: no supported streams"
+      }
+    },
+    {
+      "name": "h264.m4v",
+      "can_play_type": "maybe",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_NO_SUPPORTED_STREAMS: FFmpegDemuxer: no supported streams"
+      }
+    },
+    {
+      "name": "hevc.mkv",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_NO_SUPPORTED_STREAMS: FFmpegDemuxer: no supported streams"
+      }
+    },
+    {
+      "name": "vp9.webm",
+      "can_play_type": "probably",
+      "progress": true,
+      "before": 0.205007,
+      "video_width": 160,
+      "frames": 4,
+      "seek_progress": true,
+      "after_seek": 2.170314
+    },
+    {
+      "name": "mpeg4.avi",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "h264.mov",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_NO_SUPPORTED_STREAMS: FFmpegDemuxer: no supported streams"
+      }
+    },
+    {
+      "name": "mpeg2.mpeg",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "mpeg2.mpg",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "h264.ts",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "wmv.wmv",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "mp3.mp3",
+      "can_play_type": "probably",
+      "progress": true,
+      "before": 0.205306,
+      "video_width": 0,
+      "frames": 0,
+      "seek_progress": true,
+      "after_seek": 2.165482
+    },
+    {
+      "name": "flac.flac",
+      "can_play_type": "probably",
+      "progress": true,
+      "before": 0.216222,
+      "video_width": 0,
+      "frames": 0,
+      "seek_progress": true,
+      "after_seek": 2.165689
+    },
+    {
+      "name": "aac.m4a",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_NO_SUPPORTED_STREAMS: FFmpegDemuxer: no supported streams"
+      }
+    },
+    {
+      "name": "aac.aac",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "vorbis.ogg",
+      "can_play_type": "probably",
+      "progress": true,
+      "before": 0.21574,
+      "video_width": 0,
+      "frames": 0,
+      "seek_progress": true,
+      "after_seek": 2.165071
+    },
+    {
+      "name": "opus.opus",
+      "can_play_type": "probably",
+      "progress": true,
+      "before": 0.216591,
+      "video_width": 0,
+      "frames": 0,
+      "seek_progress": true,
+      "after_seek": 2.16401
+    },
+    {
+      "name": "pcm.wav",
+      "can_play_type": "maybe",
+      "progress": true,
+      "before": 0.21615,
+      "video_width": 0,
+      "frames": 0,
+      "seek_progress": true,
+      "after_seek": 2.165849
+    },
+    {
+      "name": "pcm.aiff",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "wma.wma",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "wavpack.wv",
+      "can_play_type": "",
+      "rejected": "NotSupportedError",
+      "progress": false,
+      "before": 0,
+      "video_width": 0,
+      "frames": 0,
+      "error": {
+        "code": 4,
+        "message": "DEMUXER_ERROR_COULD_NOT_OPEN: FFmpegDemuxer: open context failed"
+      }
+    },
+    {
+      "name": "fixed.wav",
+      "can_play_type": "maybe",
+      "progress": true,
+      "before": 0.206924,
+      "video_width": 0,
+      "frames": 0,
+      "end_position": 0.999646,
+      "ended": true
+    }
+  ],
+  "native_growing": {
+    "name": "pcm.wav",
+    "initial_verified_bytes": 94208,
+    "total_bytes": 384078,
+    "revealed_after_s": 1.2,
+    "progress": true,
+    "before_ms": 256,
+    "progress_before_reveal": false,
+    "video_frames": 0,
+    "past_original_prefix": true,
+    "final_verified_bytes": 384078,
+    "final_ms": 1792,
+    "error": ""
+  },
+  "loaded_runtime_files": [
+    "PySide6/Qt/lib/libQt6Concurrent.so.6",
+    "PySide6/Qt/lib/libQt6Core.so.6",
+    "PySide6/Qt/lib/libQt6DBus.so.6",
+    "PySide6/Qt/lib/libQt6FFmpegStub-crypto.so.3",
+    "PySide6/Qt/lib/libQt6FFmpegStub-ssl.so.3",
+    "PySide6/Qt/lib/libQt6FFmpegStub-va-drm.so.2",
+    "PySide6/Qt/lib/libQt6FFmpegStub-va-x11.so.2",
+    "PySide6/Qt/lib/libQt6FFmpegStub-va.so.2",
+    "PySide6/Qt/lib/libQt6Gui.so.6",
+    "PySide6/Qt/lib/libQt6Multimedia.so.6",
+    "PySide6/Qt/lib/libQt6MultimediaWidgets.so.6",
+    "PySide6/Qt/lib/libQt6Network.so.6",
+    "PySide6/Qt/lib/libQt6OpenGL.so.6",
+    "PySide6/Qt/lib/libQt6Positioning.so.6",
+    "PySide6/Qt/lib/libQt6PrintSupport.so.6",
+    "PySide6/Qt/lib/libQt6Qml.so.6",
+    "PySide6/Qt/lib/libQt6QmlMeta.so.6",
+    "PySide6/Qt/lib/libQt6QmlModels.so.6",
+    "PySide6/Qt/lib/libQt6QmlWorkerScript.so.6",
+    "PySide6/Qt/lib/libQt6Quick.so.6",
+    "PySide6/Qt/lib/libQt6QuickWidgets.so.6",
+    "PySide6/Qt/lib/libQt6WebChannel.so.6",
+    "PySide6/Qt/lib/libQt6WebEngineCore.so.6",
+    "PySide6/Qt/lib/libQt6WebEngineWidgets.so.6",
+    "PySide6/Qt/lib/libQt6Widgets.so.6",
+    "PySide6/Qt/lib/libQt6XcbQpa.so.6",
+    "PySide6/Qt/lib/libavcodec.so.63",
+    "PySide6/Qt/plugins/multimedia/libffmpegmediaplugin.so",
+    "PySide6/libpyside6.abi3.so.6.12",
+    "PySide6/libpyside6qml.abi3.so.6.12",
+    "shiboken6/libshiboken6.abi3.so.6.12"
+  ],
+  "webengine_helper_executed": true
+}

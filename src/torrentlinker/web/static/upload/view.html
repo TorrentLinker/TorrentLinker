@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="../panel/base.css" />
+    <link rel="stylesheet" href="view.css" />
+    <link rel="stylesheet" href="../panel/toast.css" />
+    <link rel="stylesheet" href="../panel/info.css" />
+    <script src="../panel/info.js" defer></script>
+    <script src="../panel/i18n.js" defer></script>
+    <script src="../panel/toast.js" defer></script>
+    <script src="../panel/transport.js" defer></script>
+    <script src="transport.js" defer></script>
+    <script src="rules.js" defer></script>
+    <script src="view.js" defer></script>
+    <script src="preparation.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <nav class="tabs" aria-label="Espaces Upload">
+        <button class="on" data-tab="sources">
+          Sources <span class="count" id="sources-count"></span></button
+        ><button data-tab="c411" id="c411-tab">
+          Demandes c411 <span class="count" id="c411-count"></span></button
+        ><button data-tab="drafts">
+          Brouillons <span class="count" id="drafts-count"></span></button
+        ><button data-tab="tracking">
+          Suivi <span class="count" id="tracking-count"></span>
+        </button>
+      </nav>
+      <div id="content"></div>
+    </main>
+    <dialog id="dialog"><div id="dialog-content"></div></dialog>
+  </body>
+</html>

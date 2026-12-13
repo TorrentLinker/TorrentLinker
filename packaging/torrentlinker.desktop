@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=TorrentLinker
+Comment=Reseed the files you already have
+Exec=torrentlinker
+Icon=torrentlinker
+Categories=Network;FileTransfer;
+StartupWMClass=TorrentLinker
+Terminal=false
+Actions=SoftwareRendering;
+
+[Desktop Action SoftwareRendering]
+Name=Start with software rendering
+Name[fr]=Démarrer avec le rendu logiciel
+Exec=torrentlinker --software-rendering

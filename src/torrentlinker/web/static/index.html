@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en" data-members="{{ members_enabled }}" data-jellyfin="{{ jellyfin_enabled }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TorrentLinker {{ app_version }}</title>
+    <link rel="icon" href="static/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="static/panel/base.css" />
+    <link rel="stylesheet" href="static/panel/toast.css" />
+    <link rel="stylesheet" href="static/app.css" />
+    <link rel="stylesheet" href="static/media.css" />
+    <link rel="stylesheet" href="static/reading.css" />
+    <link rel="stylesheet" href="static/library.css" />
+    <link rel="stylesheet" href="static/reseed.css" />
+    <link rel="stylesheet" href="static/panel/info.css" />
+    <script src="static/panel/info.js" defer></script>
+    <script src="static/panel/toast.js" defer></script>
+    <script src="static/app.js" defer></script>
+    <script src="static/shell_host.js" defer></script>
+    <script src="static/who.js" defer></script>
+    <script src="static/categories.js" defer></script>
+    <script src="static/documentation.js" defer></script>
+    <script src="static/library.js" defer></script>
+    <script src="static/reseed.js" defer></script>
+    <script src="static/zen.js" defer></script>
+    <script src="static/seeding.js" defer></script>
+    <script src="static/settings.js" defer></script>
+    <script src="static/profile.js" defer></script>
+    <script src="static/community.js" defer></script>
+    <script src="static/plan.js" defer></script>
+    <script src="static/catalogue.js" defer></script>
+    <script src="static/reading-audio.js" defer></script>
+    <script src="static/reading.js" defer></script>
+    <link rel="stylesheet" href="static/live-players.css" />
+    <script src="static/live-players.js" defer></script>
+    <script src="static/feeds.js" defer></script>
+    <script src="static/torrents.js" defer></script>
+    <script src="static/files.js" defer></script>
+    <script src="static/search-workspace.js" defer></script>
+    <script src="static/assistant_panel.js" defer></script>
+    <script src="static/media/common.js" defer></script>
+    <script src="static/player_host.js" defer></script>
+    <script src="static/preroll-playback.js" defer></script><script src="static/media_stream.js" defer></script><script src="static/media.js" defer></script>
+    <script src="static/request-capacity.js" defer></script>
+    <script src="static/requests.js" defer></script>
+    <script src="static/member-workspace.js" defer></script>
+    <script src="static/member-assistant.js" defer></script>
+    <script src="static/notifications.js" defer></script>
+    <link rel="stylesheet" href="static/panel/profile-cards.css" />
+    <link rel="stylesheet" href="static/requests.css" />
+    <script src="static/media_panel.js" defer></script>
+    <script src="static/upload-workspace.js" defer></script>
+  <link rel="stylesheet" href="static/panel/capacity-forecast.css" />
+    <script defer src="static/panel/capacity-forecast.js"></script>
+  </head>
+  <body>
+    <section id="startup-screen" class="welcome" aria-live="polite">
+      <img class="brandmark" src="static/favicon.svg" alt="TorrentLinker" width="64" height="64" />
+      <p id="startup-error" role="alert" hidden></p>
+      <button type="button" id="startup-retry" data-en="Retry" data-fr="Réessayer" hidden>Retry</button>
+    </section>
+    <section id="login-screen" class="welcome" hidden>
+      <img class="brandmark" src="static/favicon.svg" alt="" width="64" height="64" />
+      <h1 class="app-wordmark">Torrent<span>Linker</span></h1>
+      <p data-i18n="welcome">Your torrents, wherever they live.</p>
+      <form id="login-form" class="card">
+        <label for="login-name" id="login-name-label" data-en="Sign-in name" data-fr="Identifiant"
+          >Sign-in name</label
+        ><input id="login-name" autocomplete="username" maxlength="100" />
+        <label for="login-password" id="login-password-label" data-en="Password" data-fr="Mot de passe"
+          >Password</label
+        ><input
+          id="login-password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+        <label class="login-shared"><input type="checkbox" id="login-shared" /> <span data-en="This screen is shared" data-fr="Cet écran est partagé">This screen is shared</span></label>
+        <label for="login-screen-name" id="login-screen-name-label" data-en="Name of this screen" data-fr="Nom de cet écran" hidden>Name of this screen</label><input id="login-screen-name" maxlength="60" hidden />
+        <small id="login-screen-help" class="muted" hidden data-en="It asks who watches, and stays signed in for 90 days of disuse. You can forget it from your account." data-fr="On y demandera qui regarde ; il reste connecté 90 jours sans usage. Vous pourrez l’oublier depuis votre compte.">It asks who watches, and stays signed in for 90 days of disuse. You can forget it from your account.</small>
+        <p id="login-error" class="field-error" role="alert"></p>
+        <button class="primary" data-i18n="signIn">Sign in</button>
+        <p class="muted" id="login-help" data-en="Forgot your password? Ask the owner for a new link." data-fr="Mot de passe oublié ? Demandez un nouveau lien au propriétaire.">
+          Forgot your password? Ask the owner for a new link.
+        </p>
+      </form>
+      <button type="button" id="login-jellyfin" hidden data-en="Sign in with Jellyfin" data-fr="Se connecter avec Jellyfin">Sign in with Jellyfin</button>
+      <button type="button" class="linkish" id="login-owner" data-en="I am the owner" data-fr="Je suis le propriétaire">I am the owner</button>
+    </section>
+    <section id="who-screen" class="welcome who" aria-live="polite" hidden></section>
+    <dialog id="who-pin" class="who-pin"></dialog>
+    <div id="workspace" hidden>
+      <div id="navigation-backdrop" aria-hidden="true"></div><aside class="sidebar" id="app-sidebar"><iframe id="shell-navigation-frame" title="Navigation" src="static/shell/view.html"></iframe></aside>
+      <main>
+        <header><button id="navigation-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true"><span aria-hidden="true">☰</span><span class="sr-only" data-i18n="navigation">Navigation</span></button><iframe id="shell-header-frame" title="Workspace" src="static/shell/view.html"></iframe><button id="notice-count" type="button" hidden>Notifications</button><button id="work-status" class="badge" type="button" aria-label="Jobs" aria-live="polite"></button></header>
+        <div id="shell-update-host" hidden><iframe id="shell-update-frame" title="Update notice" src="static/shell/view.html"></iframe></div>
+        <section id="media-player-shell" aria-label="Media player" hidden>
+          <div class="toolbar media-player-heading"><h2 id="media-now-playing">Now playing</h2></div>
+          <p id="media-stream-wait" role="status" hidden></p>
+          <p id="media-preview-state" class="media-preview-state" role="status" hidden></p>
+          <div id="media-video-stage" class="media-video-stage" tabindex="0" aria-label="Video playback"><video id="media-video" playsinline preload="metadata" hidden></video><iframe id="player-frame" title="Media player controls" src="static/player/view.html" allow="fullscreen"></iframe></div><audio id="media-audio" preload="metadata" hidden></audio>
+          <iframe id="player-details-frame" title="Now playing" src="static/player-details/view.html" hidden></iframe>
+          <p id="media-codec-error" role="alert" hidden><span id="media-codec-message"></span> <a id="media-external" data-i18n="mediaExternal" target="_blank" rel="noopener" download>Open / download for an external player</a></p>
+        </section>
+        <section id="page-jobs" class="card" hidden aria-label="Page jobs"></section>
+        <section id="view-reading" class="view" hidden></section>
+        <section id="view-media" class="view" data-layout="cinematic" data-kind="video" hidden></section>
+        <section id="view-notifications" class="view" hidden></section>
+        <section id="view-member-assistant" class="view" hidden></section>
+        <section id="view-member-search" class="view" hidden></section>
+        <section id="view-member-queue" class="view" hidden></section>
+        <section id="view-member-torrents" class="view" hidden></section>
+        <section id="view-requests" class="view" hidden></section>
+        <section id="view-assistant" class="view" hidden></section>
+        <section id="view-setup" class="view" hidden></section>
+        <section id="view-torrents" class="view"></section>
+        <section id="view-zen" class="view" hidden>
+          <div class="toolbar" role="tablist" aria-label="Zen">
+            <button id="zen-profile-tab" role="tab" aria-selected="true" aria-controls="zen-profile-panel">Profile</button>
+            <button id="zen-seeding-tab" role="tab" aria-selected="true" aria-controls="zen-seeding-panel" data-i18n="seedingTab">Seeding</button>
+            <button id="zen-plan-tab" role="tab" aria-selected="false" aria-controls="zen-plan-panel" tabindex="-1" data-i18n="planTab">Plan</button>
+            <button id="zen-catalogue-tab" role="tab" aria-selected="false" aria-controls="zen-catalogue-panel" tabindex="-1" data-i18n="catalogueTab">Catalogue</button>
+            <button id="zen-community-tab" role="tab" aria-selected="false" aria-controls="zen-community-panel" tabindex="-1">Community</button>
+          </div>
+          <div class="zen-summary" id="zen-overview">
+            <div class="card">
+              <p data-i18n="dailyZen">Estimated Zen / day</p>
+              <strong id="zen-daily">—</strong>
+            </div>
+            <div class="card">
+              <p data-i18n="seeding">Seeding torrents</p>
+              <strong id="zen-count">—</strong>
+            </div>
+          </div>
+          <section id="zen-community-panel" role="tabpanel" aria-labelledby="zen-community-tab" hidden></section>
+          <section id="zen-profile-panel" role="tabpanel" aria-labelledby="zen-profile-tab"></section>
+          <section id="zen-catalogue-panel" class="card" role="tabpanel" aria-labelledby="zen-catalogue-tab" hidden>
+          </section>
+          <section id="zen-seeding-panel" role="tabpanel" aria-labelledby="zen-seeding-tab"></section>
+          <section class="card" id="zen-plan-panel" role="tabpanel" aria-labelledby="zen-plan-tab" hidden>
+          </section>
+        </section>
+        <section id="view-feeds" class="view" hidden></section>
+        <section id="view-search" class="view" hidden></section>
+        <section id="view-queue" class="view" hidden></section>
+        <section id="view-files" class="view" hidden></section>
+        <section id="view-library" class="view" hidden>
+          <p class="muted" data-en="Explore your folders. Review Candidates. Verify before seeding." data-fr="Parcourir les dossiers. Comparer les candidats. Vérifier avant de seeder.">Explore your folders. Review Candidates. Verify before seeding.</p>
+          <section id="library-reseed" hidden aria-label="Reseed workspace">
+            <div class="reseed-heading"><div><h2 data-en="Reseed" data-fr="Remise en seed">Reseed</h2><p data-en="Find torrents, verify their content and share." data-fr="Retrouvez les torrents, vérifiez leur contenu et partagez.">Find torrents, verify their content and share.</p></div><div class="actions"><button id="reseed-refresh" data-en="Refresh" data-fr="Actualiser">Refresh</button><button id="reseed-scan" data-en="Scan folders" data-fr="Analyser les dossiers">Scan folders</button><button id="reseed-run-all" class="primary" data-en="Run all steps" data-fr="Tout enchaîner">Run all steps</button></div></div>
+            <div class="actions"><span id="reseed-root-status" class="muted"></span><button id="reseed-settings" type="button" data-en="Client settings" data-fr="Paramètres du client">Client settings</button></div>
+            <div class="reseed-toolbar"><input id="reseed-query" type="search" aria-label="Filter reseed items" placeholder="Filter…" data-placeholder-en="Filter items…" data-placeholder-fr="Filtrer les éléments…"><div class="actions"><span id="reseed-selection"></span><button id="reseed-select-visible" data-en="Select visible" data-fr="Sélectionner les éléments visibles">Select visible</button><button id="reseed-run-selected" data-en="Run selected" data-fr="Enchaîner la sélection">Run selected</button></div></div>
+            <section id="reseed-progress" class="reseed-run" aria-label="Reseed progress" hidden><div class="reseed-run-controls"><strong id="reseed-progress-text" role="status"></strong><div id="reseed-run-buttons" class="actions"><button id="reseed-pause">Pause</button><button id="reseed-stop" data-en="Stop" data-fr="Arrêter">Stop</button></div></div><progress id="reseed-meter" value="0" max="1" aria-label="Items processed"></progress><p id="reseed-current"></p><small data-en="Pause stops between operations. A client hash check may finish while paused. Completed steps are kept." data-fr="La pause prend effet entre les opérations. Une vérification du client peut se terminer pendant la pause. Les étapes terminées sont conservées.">Pause stops between operations. A client hash check may finish while paused. Completed steps are kept.</small></section>
+            <p id="reseed-empty" data-en="Scan your Library Folders to begin." data-fr="Analysez vos dossiers de bibliothèque pour commencer.">Scan your Library Folders to begin.</p>
+            <div id="reseed-board" class="reseed-board" aria-label="Reseed stages"></div>
+          </section>
+          <dialog id="reseed-details" aria-label="Reseed details"><div id="reseed-detail-content"></div></dialog>
+
+        </section>
+        <section id="view-upload" class="view" hidden></section>
+        <section id="view-documentation" class="view" hidden></section>
+        <section id="view-jobs" class="view" hidden>
+          <p data-i18n="jobsHelp">
+            Work belongs to the server. You can close this browser and return
+            later. Interrupted actions are never replayed automatically.
+          </p>
+          <button id="jobs-refresh" type="button" data-en="Refresh" data-fr="Actualiser">Refresh</button><div id="job-list"></div>
+        </section>
+        <div id="shell-band-host" hidden><iframe id="shell-band-frame" title="Zen overview" src="static/shell/view.html"></iframe></div>
+        <dialog id="shell-help-dialog"><iframe id="shell-help-frame" title="Keyboard shortcuts" src="static/shell/view.html"></iframe></dialog>
+      </main>
+      <aside id="media-chat-panel" aria-label="Media Assistant" hidden><div id="media-chat-resize" role="separator" aria-orientation="vertical" tabindex="0"></div><div id="media-chat-content"></div></aside>
+    </div>
+    <dialog id="dialog">
+      <form method="dialog">
+        <button class="close" aria-label="Close">×</button>
+      </form>
+      <div id="dialog-content"></div>
+    </dialog>
+  </body>
+</html>

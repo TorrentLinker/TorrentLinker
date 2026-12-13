@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!src/
+!src/**
+**/__pycache__/
+**/*.pyc
+!docs/
+!docs/README.md
+!docs/guide/
+!docs/guide/**

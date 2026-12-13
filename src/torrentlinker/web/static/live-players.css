@@ -1,0 +1,14 @@
+.live-players { width:min(580px, 96vw); max-height:90dvh; padding:16px; background:var(--bg); }
+.live-player-line { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.live-player-line h2,.live-player-line h3 { margin:0; overflow-wrap:anywhere; }
+.live-player-card { padding:16px; margin-top:12px; background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+.live-player-card p { margin:2px 0; }
+.live-player-card h4 { margin:14px 0 4px; font-size:1em; overflow-wrap:anywhere; }
+.live-player-card input[type=range] { width:100%; min-width:0; margin:0; padding:0; height:26px; accent-color:var(--accent); }
+.live-player-actions .primary:hover { color:var(--ink); }
+.live-player-actions { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:12px 0; }
+.live-player-card button { padding:6px; min-height:40px; }
+.live-player-card label { display:flex; flex-direction:row; align-items:center; flex:1; min-width:0; gap:8px; color:var(--muted); }
+.live-player-card label span,.live-player-line > span { white-space:nowrap; }
+.live-player-playing { color:var(--success); }
+.live-players p:empty { display:none; }

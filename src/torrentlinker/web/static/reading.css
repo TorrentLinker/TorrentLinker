@@ -1,0 +1,15 @@
+#workspace main > #view-reading { flex: 1 1 0; min-height: 240px; overflow: auto; }
+.reading-room { width: min(100%, 680px); margin-inline: auto; padding: 4px 2px 24px; }
+.reading-room :is(nav, .reading-actions) { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 12px; }
+.reading-room [aria-pressed=true] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.reading-room input[type=search], .reading-room select { max-width: 100%; }
+.reading-room input[type=search] { flex: 1 1 190px; }
+.reading-room article, .reading-reader, .reading-player:not(:empty) {
+  padding: 14px; margin-block: 10px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px;
+}
+.reading-room h2, .reading-room h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
+.reading-room p { margin: 6px 0 10px; }
+.reading-room .reading-title { text-align: start; font-size: 1.1rem; overflow-wrap: anywhere; }
+.reading-room .reading-page { white-space: pre-wrap; overflow-wrap: anywhere; font: 1.1rem/1.65 Georgia, serif; }
+.reading-room .reading-page img { display: block; max-width: 100%; height: auto; margin: auto; }
+.reading-room .reading-player audio { display: block; width: 100%; margin-top: 12px; }
