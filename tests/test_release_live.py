@@ -77,9 +77,12 @@ WAIT = 240  # seconds a download and a scan may take: the files are a few dozen 
 class Owner:
     """The Owner's browser: signed in, every call through the HTTP API."""
 
-    def __init__(self) -> None:
+    def __init__(self, base_url: str | None = None) -> None:
         self.http = httpx.Client(
-            base_url=ENV["TL_REL_TL"], timeout=120, headers={"X-TorrentLinker": "1"}
+            base_url=base_url or ENV["TL_REL_TL"],
+            trust_env=False,
+            timeout=120,
+            headers={"X-TorrentLinker": "1"},
         )
         self.calls: list[dict] = []
         self.call("POST", "/api/login", json={"password": ENV["TL_REL_PASSWORD"]})

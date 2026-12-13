@@ -80,6 +80,7 @@ ROLES = (
     "transmission",
     "qbittorrent",
     "deluge",
+    "radarr",
     "indexer",
     "catalogue",
     "proxy",
@@ -134,6 +135,7 @@ def folders(base: Path) -> dict[str, Path]:
         "transmission": base / "transmission" / "config",
         "qbittorrent": base / "qbittorrent",  # the profile of qBittorrent: /config
         "deluge": base / "deluge" / "config",
+        "radarr": base / "config" / "radarr",
         "seeder-config": base / "seeder-config",
         "evidence": base / "evidence",
         "tmp": base / "tmp",
@@ -145,12 +147,22 @@ def runtime_mounts(base: Path, role: str) -> dict[str, Path]:
     return {"/tmp": runtime / "tmp", "/dev/shm": runtime / "shm"}
 
 
-def command(role: str, base: Path) -> list[str]:
+def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
     """The `docker run` of one role. Every one is a tlrel-* container, labelled, on the internal
     network, with no published port."""
     d = folders(base)
     owner = ["-e", f"PUID={os.getuid()}", "-e", f"PGID={os.getgid()}", "-e", "TZ=UTC"]
-    head = ["docker", "run", "-d", "--name", name(role), "--label", LABEL, "--network", NETWORK]
+    head = [
+        "docker",
+        "run",
+        "-d",
+        "--name",
+        name(instance or role),
+        "--label",
+        LABEL,
+        "--network",
+        NETWORK,
+    ]
     for target, source in runtime_mounts(base, role).items():
         head.extend(["-v", f"{source}:{target}"])
     if role == "tracker":
@@ -168,6 +180,11 @@ def command(role: str, base: Path) -> list[str]:
     if role == "deluge":
         mounts = ["-v", f"{d['deluge']}:/config", "-v", f"{d['data']}:/downloads"]
         return [*head, *owner, *mounts, DELUGE]
+    if role == "radarr":
+        from arr_sandbox import APPS
+
+        mounts = ["-v", f"{d['radarr']}:/config", "-v", f"{d['data']}:/data"]
+        return [*head, *owner, *mounts, APPS["radarr"][0]]
     if role == "indexer":
         mounts = ["-v", f"{ROOT / 'scripts'}:/app:ro", "-v", f"{d['indexer']}:/data"]
         serve = ["python", "/app/release_indexer.py", "--catalogue", "/data/releases.json"]
@@ -420,6 +437,7 @@ PROBES = {
     "transmission": ("/transmission/web/", 9091),
     "qbittorrent": ("/api/v2/app/version", 8080),
     "deluge": ("/", 8112),
+    "radarr": ("/ping", 7878),
     "indexer": ("/api?t=caps", 9117),
     "catalogue": ("/__sandbox/ping", CONTROL_PORT),
     "proxy": ("", PROXY_PORT),
@@ -427,18 +445,19 @@ PROBES = {
 }
 
 
-def wait(roles: list[str], seconds: int = 240) -> None:
+def wait(roles: list[str], seconds: int = 240, *, instances: dict[str, str] | None = None) -> None:
     end = time.monotonic() + seconds
     for role in roles:
         path, port = PROBES[role]
+        target = (instances or {}).get(role, role)
         while True:
             try:
                 if role in ("tracker", "proxy"):
                     import socket
 
-                    socket.create_connection((ip(role), port), timeout=3).close()
+                    socket.create_connection((ip(target), port), timeout=3).close()
                 else:
-                    urllib.request.urlopen(f"http://{ip(role)}:{port}{path}", timeout=5)
+                    urllib.request.urlopen(f"http://{ip(target)}:{port}{path}", timeout=5)
                 break
             except urllib.error.HTTPError as error:
                 if error.code < 500:
@@ -604,6 +623,10 @@ def main(argv: list[str]) -> None:
     command_name, roles = rest[0], rest[1:]
     if command_name == "up":
         up(base, roles, build=build)
+    elif command_name == "seed-radarr":
+        from release_radarr import seed_radarr
+
+        seed_radarr(base)
     elif command_name == "seed":
         for row in seed(base):
             print(f"{row['infohash']}  {row['name']}")
