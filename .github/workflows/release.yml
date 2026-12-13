@@ -12,58 +12,47 @@ jobs:
     timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Download the signed and smoke-tested beta.51 app
+        uses: actions/download-artifact@v4
         with:
-          python-version: "3.12"
-      - run: pip install '.[package]'
-      - name: Bundle the Catalogue
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
-          CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
-          MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
-        run: |
-          : "${GH_TOKEN:?The private catalogue is required for release builds}"
-          gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
-          python -c 'import hashlib, os, pathlib; p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "catalogue.json.xz"; assert hashlib.sha256(p.read_bytes()).hexdigest() == "4bb2824be7a752dcf8907eb9d72b23bec8df006fd45c0c4cf8f524ba08a5d24c", "Wrong beta.51 catalogue"'
-          python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
-          test -s src/torrentlinker/assets/catalogue.tlcat
-          test -s src/torrentlinker/assets/media.tlcat
-          test -s src/torrentlinker/_catalogue_key.py
-          rm "$RUNNER_TEMP/catalogue.json.xz"
-          pip install --no-deps .
-      - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
-        working-directory: packaging
-      - name: Smoke test
-        run: |
-          if ! python -c 'import subprocess; subprocess.run(["dist/TorrentLinker.app/Contents/MacOS/torrentlinker", "--smoke-test"], check=True, timeout=120)'; then
-            find "$HOME/Library" -name torrentlinker.log -exec cat {} \; 2>/dev/null
-            exit 1
-          fi
-      - name: Preserve the signed application
-        run: |
-          codesign --verify --deep dist/TorrentLinker.app
-          ditto -c -k --sequesterRsrc --keepParent dist/TorrentLinker.app "$RUNNER_TEMP/TorrentLinker.app.zip"
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: 49176506805
           name: macos-signed-app
-          path: ${{ runner.temp }}/TorrentLinker.app.zip
-          retention-days: 1
-      - name: Disk image
+          path: ${{ runner.temp }}/preserved
+      - name: Package the signed app on an HFS+ volume
+        shell: bash
         run: |
-          mkdir dmg
-          ditto dist/TorrentLinker.app dmg/TorrentLinker.app
-          ln -s /Applications dmg/Applications
-          hdiutil makehybrid -hfs -hfs-volume-name TorrentLinker -o "$RUNNER_TEMP/TorrentLinker.iso" dmg
-          hdiutil convert "$RUNNER_TEMP/TorrentLinker.iso" -format UDZO -o dist/TorrentLinker-macOS-arm64.dmg
-          hdiutil verify dist/TorrentLinker-macOS-arm64.dmg
-          mkdir "$RUNNER_TEMP/verify-macos"
-          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/verify-macos" dist/TorrentLinker-macOS-arm64.dmg
-          trap 'hdiutil detach "$RUNNER_TEMP/verify-macos"' EXIT
-          codesign --verify --deep "$RUNNER_TEMP/verify-macos/TorrentLinker.app"
-          test -s "$RUNNER_TEMP/verify-macos/TorrentLinker.app/Contents/Resources/torrentlinker/assets/catalogue.tlcat"
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXX")
+          mkdir -p "$work/source" "$work/mount" dist
+          ditto -x -k "$RUNNER_TEMP/preserved/TorrentLinker.app.zip" "$work/source"
+          app="$work/source/TorrentLinker.app"
+          codesign --verify --deep "$app"
+          test -s "$app/Contents/Resources/torrentlinker/assets/media.tlcat"
+          size=$(du -sk "$app" | awk '{print int($1/1024*1.25)+128}')
+          hdiutil create -size "${size}m" -fs HFS+ -volname TorrentLinker -format UDRW "$work/staging.dmg"
+          hdiutil attach -nobrowse -noautoopen -mountpoint "$work/mount" "$work/staging.dmg"
+          trap 'hdiutil detach -force "$work/mount" 2>/dev/null || true' EXIT
+          ditto "$app" "$work/mount/TorrentLinker.app"
+          ln -s /Applications "$work/mount/Applications"
+          codesign --verify --deep "$work/mount/TorrentLinker.app"
+          sync
+          hdiutil detach "$work/mount" || hdiutil detach -force "$work/mount"
+          image="$GITHUB_WORKSPACE/dist/TorrentLinker-macOS-arm64.dmg"
+          if ! hdiutil convert "$work/staging.dmg" -format UDZO -o "$image"; then
+            hdiutil convert "$work/staging.dmg" -format UDRO -o "$image" -ov
+          fi
+          test -s "$image"
+          hdiutil verify "$image"
+          hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$image"
+          codesign --verify --deep "$work/mount/TorrentLinker.app"
+          test -s "$work/mount/TorrentLinker.app/Contents/Resources/torrentlinker/assets/catalogue.tlcat"
+          hdiutil detach "$work/mount" || hdiutil detach -force "$work/mount"
+          trap - EXIT
       - uses: actions/upload-artifact@v4
         with:
           name: macos
