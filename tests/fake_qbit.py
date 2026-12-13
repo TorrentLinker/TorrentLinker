@@ -26,6 +26,9 @@ class FakeQbit:
     sequential: list[str] = field(default_factory=list)
     default_path: str = "/downloads"
     priorities_stick: bool = True  # False: the client never takes in a priority change
+    add_stopped: bool | None = False  # the client's own "add stopped" preference; None: unsaid
+    add_stopped_unreadable: bool = False  # True: reading the preference fails
+    stopped_downloads: list[str] = field(default_factory=list)
 
     def default_save_path(self) -> str:
         return self.default_path
@@ -66,14 +69,28 @@ class FakeQbit:
         return meta.infohash
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
         h = self.add(data, save_path, tags)
         if sequential:
             self.sequential.append(h)
-        self._set(h, state="downloading")
+        if stopped:
+            self.stopped_downloads.append(h)
+        else:
+            self._set(h, state="downloading")
         self.downloads.append(h)
         return h
+
+    def add_stopped_default(self) -> bool | None:
+        if self.add_stopped_unreadable:
+            raise RuntimeError("preferences unavailable")
+        return self.add_stopped
 
     def rename_file(self, hash: str, old: str, new: str) -> None:
         self.calls.append(f"rename {old} -> {new}")

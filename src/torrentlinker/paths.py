@@ -195,12 +195,24 @@ class MappedQbit:
         return prepare(meta, match) if prepare else match
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
         target = self._mapper.to_qbit(save_path)
-        if sequential or (self.sequential_video and is_video(data)):
-            return self._inner.download(data, target, tags, sequential=True)
-        return self._inner.download(data, target, tags)
+        sequential = sequential or (self.sequential_video and is_video(data))
+        options = {"sequential": True} if sequential else {}
+        if stopped:
+            options["stopped"] = True
+        return self._inner.download(data, target, tags, **options)
+
+    def add_stopped_default(self) -> bool | None:
+        read = getattr(self._inner, "add_stopped_default", None)
+        return read() if read else None
 
     def rename_file(self, hash: str, old: str, new: str) -> None:
         self._inner.rename_file(hash, old, new)

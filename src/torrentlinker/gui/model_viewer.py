@@ -71,11 +71,15 @@ QML = Path(__file__).with_name("model_view.qml")
 CAPTURE_SIZE = QSize(1200, 900)  # c411 wants at least 1000 px wide
 BACKGROUND = QColor("#eceff1")
 
-# The offscreen renderer draws through an OpenGL context, so Qt Quick must use RHI on OpenGL
-# (Qt falls back to software on the offscreen platform, which cannot draw 3D; Windows
-# defaults to Direct3D). Set before any Qt Quick window exists.
-QQuickWindow.setSceneGraphBackend("rhi")
-QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
+
+def use_opengl_scene_graph() -> None:
+    """The offscreen renderer draws through an OpenGL context, so Qt Quick must use RHI on
+    OpenGL (Qt falls back to software on the offscreen platform, which cannot draw 3D;
+    Windows defaults to Direct3D). Called when a 3D scene or viewer is made, before its Qt
+    Quick window exists, never at import: the choice is process-wide, and merely importing
+    this module would otherwise turn every WebEngine page of the process onto OpenGL."""
+    QQuickWindow.setSceneGraphBackend("rhi")
+    QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.OpenGL)
 
 
 class RenderUnavailable(Exception):
@@ -155,6 +159,7 @@ class OffscreenScene:
             raise RenderUnavailable("No application")
         if not gl_is_safe():
             raise RenderUnavailable("OpenGL is not available")
+        use_opengl_scene_graph()
         self.context = QOpenGLContext()
         self.context.setFormat(_context_format())
         self.surface = QOffscreenSurface()
@@ -270,6 +275,7 @@ class ModelViewer(QWidget):
         super().__init__()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        use_opengl_scene_graph()
         self.view = QQuickWidget()
         self.view.setResizeMode(QQuickWidget.ResizeMode.SizeRootObjectToView)
         self.view.setClearColor(BACKGROUND)

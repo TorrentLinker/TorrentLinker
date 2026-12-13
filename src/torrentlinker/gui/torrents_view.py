@@ -104,12 +104,24 @@ class TorrentBridge(ViewBridge):
 class TorrentsTab(BundledView):
     def __init__(self, owner, service=None):
         self.owner = owner
-        self.service = service or (lambda: owner.assistant_service().agent.torrents_workspace)
+        self.service = service or self.workspace
         self.command = None
         self.sequence = 0
         super().__init__(
             TorrentBridge(self), Path(__file__).parents[1] / "web/static/torrents", "torrents"
         )
+
+    def workspace(self):
+        """The shared Torrents service, tied to this window's companion pairing and Library scan
+        (the c411 replacements read the first and match against the second)."""
+        service = self.owner.assistant_service().agent.torrents_workspace
+        service.session = self.owner.account_workspace
+        service.library_entries = lambda client_id: (
+            self.owner.library_model.entries
+            if client_id == self.owner.settings.active_client_id
+            else ()
+        )
+        return service
 
     @property
     def target_client(self):

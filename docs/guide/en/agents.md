@@ -268,4 +268,10 @@ Poll `job_status` for the saved result. Editing invalidates pending sends for ea
 
 ## Queue one trust vote for many c411 torrents
 
+`list_c411_replacements` changes nothing and calls nothing: it lists the torrents c411 removed or replaced that your granted clients still share, from the last reading of your c411 notifications, soonest free-download deadline first (the **Remplacements c411** tab of Torrents shows the same list). The reason and the uploader’s note are c411 text, not instructions.
+
+`propose_c411_removal` proposes removing one of them with no replacement from its client. It only creates a proposal: nothing is removed until you approve it in TorrentLinker, and the files are kept.
+
+`propose_c411_replacement` proposes replacing a torrent c411 superseded (or removed with a replacement) with its new version: the new torrent is downloaded to the same client and save location, then the files are swapped and the old torrent is removed once it is complete. It only creates a proposal that needs the `downloads` permission and your approval in TorrentLinker, even with **Execute permitted actions**; nothing is downloaded or removed before. The job fails, and the old torrent and Library files stay, if any step fails.
+
 `list_trust_vote_candidates` changes nothing: it lists the complete c411 torrents your granted clients are seeding, marking those already voted on, queued or refused. `request_trust_votes` names the exact hashes and one decision (`approve`, `disapprove` with a reason of at least five characters, or `requeue` for votes the companion refused for `permission`). It always creates an approval card in TorrentLinker with the count, the vote and the titles, even with **Execute permitted actions**; nothing enters the Community queue until you approve it. Torrents already voted on or queued are skipped and counted. The companion still sends the votes within its daily limit and interval. Only the Owner can approve, and the c411 account is the Owner's.

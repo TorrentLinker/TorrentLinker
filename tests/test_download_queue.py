@@ -229,7 +229,7 @@ def _exit_after_download_handoff(directory, data):
     )
     client = FakeQbit()
 
-    def accept_then_exit(data, folder, tags):
+    def accept_then_exit(data, folder, tags, **options):
         # Durable stand-in for a Torrent Client accepting the request before the
         # app receives its response. No finally blocks or graceful shutdown run.
         Path(directory / "accepted.json").write_text(
@@ -430,3 +430,30 @@ def test_enqueue_does_not_cache_another_releases_descriptor(tmp_path):
         and entry.reason
         for entry in entries(store)
     )
+
+
+def test_a_batch_follows_the_clients_add_stopped_preference_unless_chosen(tmp_path):
+    for preference, chosen, expected in [
+        (True, None, True),
+        (False, None, False),
+        (None, None, False),  # a client that does not say: started, as before
+        (True, False, False),  # this batch only: started in a client that adds stopped
+        (False, True, True),
+    ]:
+        store, indexer, client, c, data, folder = setup_queue(tmp_path / f"{preference}{chosen}")
+        client.add_stopped = preference
+        report = process(store, indexer, client, stopped=chosen)
+        assert report.added == [c.title]
+        assert (client.stopped_downloads == [c.infohash]) is expected, (preference, chosen)
+        assert report.stopped_in_client is expected
+
+
+def test_an_unreadable_preference_starts_the_batch_as_before(tmp_path):
+    store, indexer, client, c, data, folder = setup_queue(tmp_path)
+    client.add_stopped, client.add_stopped_unreadable = True, True
+    assert process(store, indexer, client).added == [c.title]
+    assert client.stopped_downloads == []
+    store, indexer, client, c, data, folder = setup_queue(tmp_path / "again")
+    client.add_stopped_unreadable = True
+    assert process(store, indexer, client, stopped=True).added == [c.title]
+    assert client.stopped_downloads == [c.infohash]

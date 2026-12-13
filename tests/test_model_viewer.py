@@ -15,6 +15,36 @@ MODELS = Path(__file__).parent / "fixtures" / "models"
 TITLE = "Boite.NOTAG.STL"
 
 
+@pytest.fixture(autouse=True)
+def keep_the_scene_graph_choice_in_this_file():  # type: ignore[no-untyped-def]
+    """Making a 3D scene turns Qt Quick onto OpenGL for the whole process, WebEngine pages
+    included: whatever a test here changed, the tests after it get back."""
+    from PySide6.QtQuick import QQuickWindow
+
+    api, backend = QQuickWindow.graphicsApi(), QQuickWindow.sceneGraphBackend()
+    yield
+    QQuickWindow.setGraphicsApi(api)
+    QQuickWindow.setSceneGraphBackend(backend)
+
+
+def test_importing_the_viewer_leaves_the_process_scene_graph_alone() -> None:
+    # Pytest imports every test module up front: the one setting OpenGL at import turned
+    # every WebEngine page of a whole-suite run onto it and broke their layout tests.
+    import subprocess
+    import sys
+
+    probe = (
+        "from PySide6.QtQuick import QQuickWindow\n"
+        "before = QQuickWindow.graphicsApi(), QQuickWindow.sceneGraphBackend()\n"
+        "import torrentlinker.gui.model_viewer\n"
+        "assert before == (QQuickWindow.graphicsApi(), QQuickWindow.sceneGraphBackend())\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.fixture
 def gl() -> None:
     """Rendering needs OpenGL, which a machine without a display or GPU may lack."""

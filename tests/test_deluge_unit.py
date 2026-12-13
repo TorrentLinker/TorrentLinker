@@ -24,6 +24,7 @@ class FakeWebUi:
 
     def __init__(self, labels: bool = True) -> None:
         self.plugins = ["Label"] if labels else []
+        self.add_paused = False  # Deluge's own "add torrents in paused state" preference
         self.sessions: set[str] = set()
         self.connected = False
         self.logins = 0
@@ -82,7 +83,7 @@ class FakeWebUi:
         return self.plugins
 
     def core_get_config_value(self, key: str) -> str:
-        return {"download_location": "/downloads"}[key]
+        return {"download_location": "/downloads", "add_paused": self.add_paused}[key]
 
     def core_add_torrent_file(self, name: str, dump: str, options: dict[str, Any]) -> str:
         import base64
@@ -317,3 +318,18 @@ def test_tags_and_labels_round_trip() -> None:
     assert tags_of("torrentlinker-zen") == {"torrentlinker", "torrentlinker:zen"}
     assert label_for(["torrentlinker"]) == "torrentlinker"
     assert label_for([]) == "" and tags_of("") == frozenset()
+
+
+def test_a_download_follows_add_paused_and_can_be_asked_to_stop(
+    web: FakeWebUi, tmp_path: Path
+) -> None:
+    api = api_for(web)
+    assert api.add_stopped_default() is False
+    web.add_paused = True
+    assert api.add_stopped_default() is True
+
+    stopped = api.download(torrent(tmp_path), "/dl", [], stopped=True)
+    assert web.torrents[stopped]["options"]["add_paused"] is True
+    web.torrents.clear()
+    started = api.download(torrent(tmp_path), "/dl", [])
+    assert web.torrents[started]["options"]["add_paused"] is False  # explicit, not Deluge's own

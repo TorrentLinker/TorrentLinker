@@ -28,6 +28,7 @@ class FakeRpc:
             "version": "4.1.3",
             "download-dir": "/downloads",
             "rename-partial-files": partial_names,
+            "start-added-torrents": True,
         }
         self.torrents: dict[str, dict[str, Any]] = {}
         self.calls: list[str] = []
@@ -279,3 +280,17 @@ def test_locate_existing_and_native_move_use_distinct_rpc_flags():
         ("torrent-set-location", {"ids": ["abc"], "location": "/links/prepared", "move": False}),
         ("torrent-set-location", {"ids": ["abc"], "location": "/library", "move": True}),
     ]
+
+
+def test_a_download_follows_start_added_torrents_and_can_be_asked_to_stop(tmp_path: Path) -> None:
+    rpc = FakeRpc()
+    api = api_for(rpc)
+    assert api.add_stopped_default() is False
+    rpc.settings["start-added-torrents"] = False
+    assert api.add_stopped_default() is True
+
+    stopped = api.download(pack(tmp_path, "a.epub"), "/dl", [], stopped=True)
+    started = api.download(pack(tmp_path, "b.epub"), "/dl", [])
+
+    assert rpc.torrents[stopped]["status"] == 0
+    assert rpc.torrents[started]["status"] == 4  # an explicit start overrides the setting

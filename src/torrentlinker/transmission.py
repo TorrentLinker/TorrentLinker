@@ -287,9 +287,19 @@ class TransmissionApi:
         return self._add(data, save_path, tags, paused=True)
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
-        return self._add(data, save_path, tags, paused=False, sequential=sequential)
+        return self._add(data, save_path, tags, paused=stopped, sequential=sequential)
+
+    def add_stopped_default(self) -> bool | None:
+        added = self._session_get("start-added-torrents").get("start-added-torrents")
+        return None if added is None else not added
 
     def _add(
         self, data: bytes, save_path: str, tags: list[str], paused: bool, sequential=False

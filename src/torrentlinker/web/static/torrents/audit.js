@@ -14,6 +14,10 @@ const auditReasons = () => ({
     "Deux 404 espacés d’au moins 60 s",
     "Two 404s at least 60 seconds apart",
   ),
+  notified: t(
+    "Supprimé, annoncé par une notification c411",
+    "Deleted, announced by a c411 notification",
+  ),
   rate_limited: t("Limite de requêtes", "Rate limited"),
   key_refused: t("Clé refusée", "Key refused"),
   timeout: t("Délai dépassé", "Timeout"),

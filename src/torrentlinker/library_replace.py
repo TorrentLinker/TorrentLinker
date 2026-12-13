@@ -11,6 +11,7 @@ for good, and every step is journaled by the file storage.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -23,6 +24,8 @@ from typing import Any
 
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.qbit import Qbit
+
+logger = logging.getLogger(__name__)
 
 MARGIN = 0.10  # a disk keeps this share of its space free
 SEEDING = {"uploading", "stalledup", "forcedup", "seeding", "queuedup", "checkingup"}
@@ -87,6 +90,11 @@ def placement(
     )
 
 
+# How often the host (web service or desktop app) follows the replacements being downloaded.
+FOLLOW_SECONDS = 60.0
+ACTIVE = ("downloading", "seeding-out")
+
+
 class Replacements:
     def __init__(self, directory: Path, storage: FileStorage, now=time.time) -> None:
         self.storage, self.now = storage, now
@@ -112,6 +120,38 @@ class Replacements:
                 self._db.execute("ALTER TABLE replacement ADD COLUMN old_items TEXT DEFAULT '[]'")
             except sqlite3.OperationalError:
                 pass
+
+    @staticmethod
+    def interrupted(directory: Path) -> bool:
+        """Whether a replacement is still to be followed in this data folder, read without
+        opening the runner: a restarted host resumes it, as the web service does."""
+        path = directory / "replacements.sqlite"
+        if not path.exists():
+            return False
+        db = sqlite3.connect(path)
+        try:
+            marks = ",".join("?" * len(ACTIVE))
+            found = db.execute(
+                f"SELECT 1 FROM replacement WHERE state IN ({marks}) LIMIT 1", ACTIVE
+            ).fetchone()
+        except sqlite3.Error:
+            return False
+        finally:
+            db.close()
+        return found is not None
+
+    def active(self) -> set[str]:
+        """The clients that have a replacement still to follow."""
+        return {r["client"] for r in self.runs() if r["state"] in ACTIVE}
+
+    def follow(self, client_for: Callable[[str], Qbit]) -> None:
+        """One pass of the host's loop: tick the clients that have a replacement under way.
+        A client that fails is tried again on the next pass."""
+        for client_id in self.active():
+            try:
+                self.tick(client_for(client_id), client_id)
+            except Exception:  # noqa: BLE001 - tried again a minute later
+                logger.warning("A replacement could not be followed.", exc_info=True)
 
     def close(self) -> None:
         with self._lock:

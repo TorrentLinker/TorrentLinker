@@ -6,7 +6,7 @@ import re
 import secrets
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import asdict
 from typing import Any, Literal
@@ -106,6 +106,15 @@ class TorrentWorkspace:
         self.jobs = jobs
         # The old torrents of replaced films that end their share, with their rule (#204).
         self.ending: Callable[[str], dict[str, dict[str, Any]]] = lambda client_id: {}
+        # The c411 notifications (#322) are read through the companion paired with this session
+        # (the desktop's own, else the Setup's), and the Library items come from the host's scan.
+        self.session: Any = None
+        self.library_entries: Callable[[str], Iterable[Any]] | None = None
+        # Replacing a c411 torrent with its new version (#324) swaps the Library files through the
+        # host's Replace runner (`library_replace.Replacements`); a host without one cannot.
+        self.swaps: Any = None
+        self.swap_items: Callable[[str, list[str]], list[str]] = lambda client_id, paths: []
+        self.swap_access: Callable[[], Any] = lambda: nullcontext(True)
         self.lock = threading.RLock()
         self.updated: dict[str, float] = {}
         self.observed_at: dict[str, float] = {}
@@ -118,8 +127,13 @@ class TorrentWorkspace:
             from torrentlinker.torrent_audit import TorrentAudit
 
             if not hasattr(root, "_torrent_audit"):
+                from torrentlinker.c411_replacements import notified_deleted
+
                 root._torrent_audit = TorrentAudit(
-                    setup.path.parent / "torrent-audits", self.audit_collect, setup.indexer
+                    setup.path.parent / "torrent-audits",
+                    self.audit_collect,
+                    setup.indexer,
+                    notified=lambda: notified_deleted(setup.store),
                 )
             self.audit = root._torrent_audit
             existing = getattr(root, "_client_transfers", None)
@@ -165,6 +179,13 @@ class TorrentWorkspace:
         # while a desktop worker holds the application coordinator.
         if action == "tracker-job":
             return self.tracker_request(action, body)
+        if action in {
+            "replacements",
+            "replacement-refresh",
+            "replacement-remove",
+            "replacement-replace",
+        }:
+            return self.replacement_request(action, body)
 
         # Acquire application access before our own lock. Desktop refresh must not
         # nest DesktopOperations' agent context while this request holds it.
@@ -197,6 +218,257 @@ class TorrentWorkspace:
                     ]
                 }
             raise ValueError("Unknown torrent operation.")
+
+    def replacement_request(self, action, body):
+        """The torrents c411 removed or superseded (#322). Read-only: reading the notifications
+        waits for the browser, so it holds neither the application nor this workspace's lock."""
+        if action == "replacement-refresh":
+            self.replacements().read()
+        if action == "replacement-remove":
+            return self.replacement_remove(body)
+        if action == "replacement-replace":
+            return self.replacement_replace(body)
+        return self.replacement_state(body.get("client_id") or "all")
+
+    def replacement_remove(self, body):
+        """Remove from its client, data kept, a torrent c411 deleted with no replacement (#323).
+        Only once the owner confirmed. The existing removal action does the work, so a Library
+        file (hard-linked or not) is never touched. A failure is kept on the row and nothing is
+        sent again by itself: an outcome that cannot be told is kept as uncertain."""
+        from torrentlinker.agent.coordination import coordinator
+        from torrentlinker.agent.desktop import DesktopSetup
+
+        if body.get("confirmed") is not True:
+            raise ValueError("Confirm the removal first.")
+        key = str(body.get("id") or "")
+        access = (
+            coordinator.agent(threading.Event())
+            if isinstance(self.setup, DesktopSetup)
+            else nullcontext()
+        )
+        with access, self.lock:
+            replacements = self.replacements()
+            holdings = self.replacement_holdings()
+            item = next(
+                (i for i in replacements.state(holdings, "all")["items"] if i["key"] == key), None
+            )
+            if item is None or item["state"] != "open" or not item["removable"]:
+                raise ValueError("This torrent can no longer be removed here. Refresh the list.")
+            operation = TorrentAction(
+                action="remove",
+                items=[TorrentInstance(client_id=item["client_id"], hash=item["infohash"])],
+            )
+            outcome, detail = "failed", ""
+            try:
+                review = self.action("review", operation)
+                result = self.action(
+                    "apply", operation.model_copy(update={"token": review["token"]})
+                )
+                outcome, detail = (
+                    ("removed", "")
+                    if result["rows"][0]["outcome"] in {"sent", "missing"}
+                    else ("failed", result["rows"][0]["detail"] or "The client did not remove it.")
+                )
+            except Exception as error:  # noqa: BLE001 - what happened is asked of the client below
+                detail = safe_error(error)
+            if outcome != "removed":
+                outcome = self.replacement_outcome(item)
+            replacements.record(key, outcome, "" if outcome == "removed" else detail, item)
+            if outcome == "removed":
+                target = self.target(item["client_id"])
+                target.observed = [t for t in target.observed if t.hash.lower() != item["infohash"]]
+            state = replacements.state(
+                self.replacement_holdings(), body.get("client_id") or "all", self.swap_statuses
+            )
+            return {**state, "result": {"outcome": outcome, "detail": detail}}
+
+    def replacement_replace(self, body):
+        """Replace a torrent c411 superseded with its new version (#324), once the owner
+        confirmed: the new torrent is fetched and sent to the same client and save location, and
+        the Replace runner swaps the files and removes the old torrent only when it is complete.
+        Any failure here leaves the old torrent and the Library files as they were; nothing is
+        sent twice, and a send nobody can confirm is kept as uncertain."""
+        from torrentlinker.agent.coordination import coordinator
+        from torrentlinker.agent.desktop import DesktopSetup
+
+        if body.get("confirmed") is not True:
+            raise ValueError("Confirm the replacement first.")
+        if self.swaps is None:
+            raise ValueError("This host cannot replace a torrent.")
+        key = str(body.get("id") or "")
+        access = (
+            coordinator.agent(threading.Event())
+            if isinstance(self.setup, DesktopSetup)
+            else nullcontext()
+        )
+        with self.swap_access() as allowed, access, self.lock:
+            if not allowed:
+                raise ValueError("Replacing files is switched off in Settings.")
+            replacements = self.replacements()
+            item = next(
+                (
+                    i
+                    for i in replacements.state(self.replacement_holdings(), "all", None)["items"]
+                    if i["key"] == key
+                ),
+                None,
+            )
+            if item is None or item["state"] != "open" or not item["replaceable"]:
+                raise ValueError("This torrent can no longer be replaced here. Refresh the list.")
+            outcome, detail = self.replacement_send(item)
+            if outcome != "replacing":
+                outcome = "replace-" + outcome
+            replacements.record(key, outcome, detail, item)
+            state = replacements.state(
+                self.replacement_holdings(), body.get("client_id") or "all", self.swap_statuses
+            )
+            return {
+                **state,
+                "result": {
+                    "outcome": {"replacing": "replacing", "replace-uncertain": "uncertain"}.get(
+                        outcome, "failed"
+                    ),
+                    "detail": "" if outcome == "replacing" else detail,
+                },
+            }
+
+    def replacement_send(self, item):
+        """The steps up to the new torrent reaching the client, and the run that follows it.
+        Returns ("replacing", run id), ("failed", why) or ("uncertain", why); before the send
+        nothing has changed anywhere."""
+        from torrentlinker import c411_replace
+        from torrentlinker.library_replace import FinRule
+        from torrentlinker.media_replace import _top_level
+        from torrentlinker.paths import PathMapper
+
+        replacement = item["replacement"]
+        try:
+            setup = self.target(item["client_id"]).setup
+            client = setup.client()
+            old = client.torrent(item["infohash"], with_files=True)
+            if old is None:
+                return (
+                    "failed",
+                    "The Torrent Client no longer holds this torrent. Refresh the list.",
+                )
+            if client.torrent(replacement["infohash"], with_files=False) is not None:
+                return "failed", "The replacement is already in the Torrent Client."
+            if (replacement["name"] or "").casefold() == old.name.casefold():
+                return (
+                    "failed",
+                    "The replacement has the old torrent's name: their files would collide.",
+                )
+            mapper = PathMapper(setup.settings.path_mappings)
+            old_paths = _top_level(old, mapper)
+            self.swaps.storage.refuse_owned(*old_paths)
+            folder = setup.path_under_root(mapper.to_local(str(old.save_path)))
+        except Exception as error:  # noqa: BLE001 - nothing was sent: the old torrent stays
+            return "failed", safe_error(error)
+        outcome, detail = c411_replace.send(
+            setup, replacement["infohash"], replacement["name"] or old.name, folder
+        )
+        if outcome != c411_replace.SENT:
+            return outcome, detail
+        try:
+            run = self.swaps.start(
+                item["client_id"],
+                "c411:" + item["key"],
+                new_hash=replacement["infohash"],
+                old_hash=item["infohash"],
+                old_paths=old_paths,
+                replace=True,
+                wait=True,  # an old torrent still seeding follows the Fin du partage rule
+                rule=FinRule(),
+                actor="c411",
+                old_items=self.swap_items(item["client_id"], [str(p) for p in old_paths]),
+            )
+        except Exception as error:  # noqa: BLE001 - the new torrent is in the client, unfollowed
+            return "uncertain", (
+                "The replacement was sent but could not be followed, so nothing is swapped: "
+                f"{safe_error(error)}"
+            )
+        return "replacing", run
+
+    def swap_statuses(self, outcomes):
+        """How far the replacement of each key has come, from the Replace runner and the client."""
+        if self.swaps is None:
+            return {}
+        runs = {r["id"]: r for r in self.swaps.runs()}
+        found = {}
+        for key, outcome in outcomes.items():
+            run = runs.get(outcome["detail"]) if outcome["outcome"] == "replacing" else None
+            if run is None:
+                continue
+            progress = None
+            if run["state"] == "downloading":
+                try:
+                    new = (
+                        self.target(run["client"])
+                        .setup.client()
+                        .torrent(run["new_hash"], with_files=False)
+                    )
+                    progress = new.progress if new is not None else 0.0
+                except Exception:  # noqa: BLE001 - the client does not answer: no progress shown
+                    progress = None
+            found[key] = {"state": run["state"], "progress": progress, "error": run["error"]}
+        return found
+
+    def replacement_outcome(self, item):
+        """After a removal that did not report success: removed if the client no longer holds
+        the torrent, failed if it still does, uncertain if the client cannot be asked."""
+        try:
+            held = {
+                t.hash.lower()
+                for t in self.target(item["client_id"]).setup.client().torrents(with_files=False)
+            }
+        except Exception:  # noqa: BLE001 - an unreachable client leaves the outcome unknown
+            return "uncertain"
+        return "failed" if item["infohash"] in held else "removed"
+
+    def replacement_state(self, client_id="all"):
+        """The last reading of the c411 notifications, matched with what the clients hold. No
+        call to c411 is made."""
+        from torrentlinker.agent.coordination import coordinator
+        from torrentlinker.agent.desktop import DesktopSetup
+
+        access = (
+            coordinator.agent(threading.Event())
+            if isinstance(self.setup, DesktopSetup)
+            else nullcontext()
+        )
+        with access, self.lock:
+            return self.replacements().state(
+                self.replacement_holdings(), client_id, self.swap_statuses
+            )
+
+    def replacements(self):
+        from torrentlinker.c411_replacements import Replacements
+
+        return Replacements(self.setup.store, self.session or self.setup.profile_workspace())
+
+    def replacement_holdings(self):
+        """What every enabled Torrent Client holds, with the Library items its torrents cover
+        (hard links included); a client that does not answer holds nothing."""
+        from torrentlinker.c411_replacements import Holding, library_by_hash
+
+        holdings = []
+        for profile in self.setup.settings.client_profiles:
+            if not profile.enabled:
+                continue
+            try:
+                target = self.target(profile.id)
+                # The list the Torrents tab just refreshed, else the client's own.
+                observed = target.observed or target.setup.client().torrents(with_files=False)
+                torrents = {t.hash.lower(): t.name for t in observed}
+                entries = (
+                    self.library_entries(profile.id)
+                    if self.library_entries
+                    else target.library.entries
+                )
+            except Exception:  # noqa: BLE001 - one client down hides no other
+                continue
+            holdings.append(Holding(profile.id, profile.name, torrents, library_by_hash(entries)))
+        return holdings
 
     def tracker_request(self, action, body):
         if self.jobs is None:

@@ -92,6 +92,20 @@ docker stop tl-deluge
 
 Transmission works the same way, with `scripts/transmission_sandbox.py`, `tests/test_transmission_integration.py` and `tests/test_transmission_docker_paths.py`: their docstrings have the commands.
 
+The release sandbox runs the release candidate as a TorrentLinker container beside real Transmission clients, opentracker and a local Torznab indexer, on the internal network `tl-release-net` (no Internet, no published port). Test media is generated with ffmpeg, so nothing is downloaded. `tests/test_release_live.py` follows a film through the HTTP API, downloads it from the seeder and checks that it is Seeded; it is opt-in and never runs in CI:
+
+```bash
+python scripts/release_sandbox.py up      # builds torrentlinker:sandbox-beta52 when missing
+python scripts/release_sandbox.py seed    # media, .torrent files, indexer catalogue, seeder
+export $(python scripts/release_sandbox.py env)
+.venv/bin/pytest tests/test_release_live.py
+python scripts/release_sandbox.py down    # removes the tlrel-* containers; data and evidence stay
+```
+
+Data lives under `build/release-beta52/` (`--base` changes it) and each scenario's evidence under `evidence/<scenario>/`. `down` removes only containers named `tlrel-*` that carry the label `tl.throwaway=release-beta52`, and that network.
+
+Metadata (#301): `tlrel-proxy` (Squid) is the only container on the second network `tl-release-egress`, the only one with Internet access. It allows MusicBrainz, Cover Art Archive, Open Library and its covers, Podnapisi and Gestdown, plus the sandbox's own names when they resolve inside the sandbox, and refuses and logs everything else (`docker exec tlrel-proxy cat /var/log/squid/access.log`). TorrentLinker's own proxy setting points at it, set through Settings. `tlrel-catalogue` answers `api.themoviedb.org` and `image.tmdb.org` over HTTPS with invented and public-domain titles (`scripts/release_tmdb.py`); its certificate authority is trusted only by the TorrentLinker container (`SSL_CERT_FILE`), so the shipped image and code are unchanged. Switch its error modes with `PUT $TL_REL_CATALOGUE/__sandbox/mode` (`rate_limit`, `unauthorized`, `not_found`, `slow`); every request is logged and a request to a route it does not serve fails `test_the_catalogue_contract_...`.
+
 Search c411 for a real file (enter the API key in Settings → Connections first):
 
 ```bash

@@ -338,17 +338,29 @@ class UtorrentApi:
         raise self._error("Piece verification is not yet supported with µTorrent Classic")
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
         # µTorrent's Web UI cannot set sequential download: it is left off.
         with self._lock:
             hash = self._add_stopped(data, save_path, tags, reseed=False)
+            if stopped:
+                return hash
             try:
                 self.start(hash)
             except Exception:
                 self.remove(hash)
                 raise
             return hash
+
+    def add_stopped_default(self) -> bool | None:
+        # Sending requires its "do not start automatically" setting: it is not a choice.
+        return None
 
     def _add_stopped(self, data: bytes, save_path: str, tags: list[str], *, reseed: bool) -> str:
         meta = read_torrent(data)

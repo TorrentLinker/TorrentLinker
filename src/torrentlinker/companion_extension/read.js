@@ -11,6 +11,9 @@ export async function readPages(commands) {
     // c411 release requests (#187): one page of the open or pending ones, or one request.
     /^\/api\/requests\?status=(?:open|pending)&sort=newest&limit=100&page=[1-9][0-9]{0,2}$/,
     /^\/api\/requests\/[1-9][0-9]{0,8}$/,
+    // c411 notifications of removed and superseded torrents (#322): read only, a page at a
+    // time. Marking one read is a separate write call; this script only ever reads.
+    /^\/api\/notifications\?offset=(?:0|[1-9][0-9]{0,5})&perPage=50&types=torrent_deleted,slot_seeder_superseded$/,
   ];
   const get = (path) => fetch(path, {
     credentials: "same-origin", redirect: "error", cache: "no-store",
@@ -47,7 +50,7 @@ export async function readPages(commands) {
       // to wait and stop the rest of this batch instead of running into a 429.
       const left = Number(response.headers.get("x-ratelimit-remaining"));
       const reset = Number(response.headers.get("x-ratelimit-reset"));
-      const nearly = command.path.startsWith("/api/requests") &&
+      const nearly = /^\/api\/(?:requests|notifications)/.test(command.path) &&
         response.headers.get("x-ratelimit-remaining") !== null && Number.isFinite(left) && left <= 25;
       if (nearly && done.status === 200)
         done.slow = Number.isFinite(reset) && reset > 0 ? Math.min(3600, Math.max(5, Math.ceil(reset - Date.now() / 1000))) : 60;

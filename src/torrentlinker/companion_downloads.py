@@ -32,6 +32,12 @@ READ_ROUTES = (
         r"/api/requests\?status=(?:open|pending)&sort=newest&limit=100&page=[1-9][0-9]{0,2}"
     ),
     re.compile(r"/api/requests/[1-9][0-9]{0,8}"),
+    # c411 notifications (#322): only the two types of removed and superseded torrents, a page
+    # at a time. Marking one read is a PATCH and is never sent.
+    re.compile(
+        r"/api/notifications\?offset=(?:0|[1-9][0-9]{0,5})&perPage=50"
+        r"&types=torrent_deleted,slot_seeder_superseded"
+    ),
 )
 MAX_CONCURRENCY = 16
 DEFAULT_CONCURRENCY = 4  # measured: 2,000 files in 561 s, no refusal

@@ -10,6 +10,7 @@ import threading
 import time
 import uuid
 from collections import Counter
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,8 +24,12 @@ CLASSES = ("present", "deleted", "suspect", "unknown")
 
 
 class TorrentAudit:
-    def __init__(self, directory: Path, collect, indexer, *, confirm_after=CONFIRM_AFTER):
+    def __init__(
+        self, directory: Path, collect, indexer, *, confirm_after=CONFIRM_AFTER, notified=None
+    ):
         self.directory, self.collect, self.indexer = directory, collect, indexer
+        # The info hashes c411 told the member it removed (#322): confirmed without a lookup.
+        self.notified: Callable[[], Iterable[str]] = notified or (lambda: frozenset())
         self.confirm_after = confirm_after
         self.lock = threading.RLock()
         self.running: dict[str, threading.Event] = {}
@@ -215,10 +220,23 @@ class TorrentAudit:
             self._save(report, force=True)  # keep the selected rows even if the process stops
             indexer = self.indexer()
             missing = []
+            try:
+                notified = set(self.notified())
+            except Exception:
+                notified = set()  # a notification list that cannot be read confirms nothing
             with indexer.background():
                 for infohash, rows in by_hash.items():
                     if stop.is_set():
                         break
+                    if infohash in notified:
+                        # c411's own notification stands for the confirmed 404: no lookup.
+                        for row in rows:
+                            row.update(
+                                classification="deleted", reason="notified", checked_at=time.time()
+                            )
+                        report["checked_hashes"] += 1
+                        self._save(report)
+                        continue
                     state, reason = self._lookup(indexer, infohash, stop)
                     if reason == "stopped_before_checking":
                         break

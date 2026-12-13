@@ -331,12 +331,22 @@ class DelugeApi:
         )
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
-        options: dict[str, Any] = {"add_paused": False}
+        options: dict[str, Any] = {"add_paused": stopped}
         if sequential:
             options.update(sequential_download=True, prioritize_first_last_pieces=True)
         return self._add(data, save_path, tags, options)
+
+    def add_stopped_default(self) -> bool | None:
+        paused = self._call("core.get_config_value", "add_paused")
+        return None if paused is None else bool(paused)
 
     def _add(self, data: bytes, save_path: str, tags: list[str], options: dict[str, Any]) -> str:
         if tags:

@@ -47,6 +47,7 @@ PERMISSIONS = {
     "enqueue": "queue",
     "edit-queue-selection": "queue",
     "send-queue": "downloads",
+    "c411-replace": "downloads",
     "manage": "controls",
     "tracker-update": "controls",
     "reseed": "reseed",
@@ -96,6 +97,7 @@ class AgentRequest(JobRequest):
     exclude_selection_id: str = Field(default="", max_length=64)
     exclude_only_on_client_id: str = Field(default="", max_length=64)
     keep: list[str] = Field(default_factory=list, max_length=200)
+    replacement_key: str = Field(default="", max_length=120)  # c411-replace: the list's item key
     model_config = ConfigDict(extra="forbid")
 
     def requires_owner_approval(self) -> bool:
@@ -104,7 +106,13 @@ class AgentRequest(JobRequest):
             or (self.kind == "tracker-update" and self.tracker_action != "add-backup")
             or (self.kind == "edit-queue-selection" and self.queue_action == "remove")
             or self.kind
-            in {"upload-send", "upload-reset", "configure-download-folder", "trust-votes"}
+            in {
+                "upload-send",
+                "upload-reset",
+                "configure-download-folder",
+                "trust-votes",
+                "c411-replace",
+            }
             or (
                 self.kind == "feed-action"
                 and self.feed_definition.get("mode") == "automatic_download"
@@ -334,6 +342,21 @@ class AgentService:
             return workspace.community.queue_votes(
                 account, body.selection_rows, body.trust_decision.vote, body.trust_decision.reason
             )
+
+    def apply_c411_replacement(self, actor, body, approved):
+        """Replace a superseded c411 torrent with its new version, only once the Owner approved
+        this exact proposal. A failure fails the job: the old torrent and the Library files stay."""
+        if not approved:
+            raise ValueError("Owner approval is required.")
+        if body.client_id not in self.access.grant(actor).clients:
+            raise ValueError("This torrent is not on a Torrent Client this connection may use.")
+        state = self.torrents_workspace.replacement_replace(
+            {"id": body.replacement_key, "client_id": body.client_id, "confirmed": True}
+        )
+        result = state["result"]
+        if result["outcome"] != "replacing":
+            raise ValueError(result["detail"] or "The replacement did not start.")
+        return {"outcome": "replacing", "detail": "The replacement is downloading."}
 
     def folder_requirement(self, actor: str, error) -> dict:
         return {
@@ -863,6 +886,8 @@ class AgentService:
                             raise ValueError("Owner approval is required.")
                     if body.kind == "trust-votes":
                         return self.apply_trust_votes(actor, body, approved)
+                    if body.kind == "c411-replace":
+                        return self.apply_c411_replacement(actor, body, approved)
                     if body.kind == "feed-action":
                         return self.feed_action(actor, body, approved=approved)
                     if body.kind == "refine-selection":
@@ -1344,6 +1369,28 @@ class AgentService:
                 "count": len(body.selection_rows),
                 "vote": body.trust_decision.vote,
                 "reason": body.trust_decision.reason,
+            }
+        if body.kind == "c411-replace":
+            item = next(
+                (
+                    i
+                    for i in self.torrents_workspace.replacement_state(body.client_id)["items"]
+                    if i["key"] == body.replacement_key
+                ),
+                None,
+            )
+            if item is None or item["state"] != "open" or not item["replaceable"]:
+                raise ValueError("This torrent can no longer be replaced. Refresh the list.")
+            return {
+                "operation": body.model_dump(),
+                "client": target.setup.settings.profile().name,
+                "title": item["title"],
+                "old": item["name"],
+                "replacement": item["replacement"],
+                "free_until": item["free_until"],
+                "passed": item["passed"],
+                "warning": "The new torrent is downloaded; the old one is removed only once it "
+                "is complete.",
             }
         if body.kind == "manage" and body.client_ids:
             groups = []

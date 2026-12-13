@@ -514,10 +514,13 @@ class MainWindow(QMainWindow):
         self.open_settings(agents=True)
 
     def start_saved_agent_access(self) -> None:
+        from torrentlinker.library_replace import Replacements
         from torrentlinker.web.daily_plan import PlanSchedule
 
         directory = self.settings_path.parent
         enabled = PlanSchedule.saved(directory).enabled
+        # A replacement interrupted by the last quit resumes with the runner that follows it.
+        enabled = enabled or Replacements.interrupted(directory)
         if not enabled and (directory / "agents.sqlite").exists():
             from torrentlinker.agent.access import Access
 

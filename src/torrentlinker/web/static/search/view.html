@@ -246,6 +246,15 @@
         <p id="queue-summary" role="status"></p>
         <section class="panel queue-table" id="queue-table"></section>
         <div class="toolbar queue-foot">
+          <!-- Follows the client's own "add stopped" preference; changeable for this batch only. -->
+          <span class="add-stopped" id="add-stopped-box"
+            ><label
+              ><input type="checkbox" id="add-stopped" /><span
+                data-en="Add stopped"
+                data-fr="Ajouter à l’arrêt"
+              ></span></label
+            ><span class="info-slot" id="add-stopped-info"></span
+          ></span>
           <button
             id="start-queue"
             data-en="Start queue"

@@ -55,6 +55,7 @@ async function loadQueue() {
   void refreshQueueForecast();
   const value = await request("state");
   queueActive = value.active;
+  updateAddStopped(value.add_stopped);
   showQueueCount(value.rows.length);
   const snapshot = JSON.stringify([value, language]);
   if (snapshot !== queueSnapshot) {
@@ -168,10 +169,11 @@ async function queueAction(action, body = {}) {
     await loadQueue();
   }
 }
-$("start-queue").onclick = (event) => guard(() => queueAction("start"), event.currentTarget);
+$("start-queue").onclick = (event) => guard(() => queueAction("start", addStoppedBody()), event.currentTarget);
 $("start-selected-queue").onclick = (event) =>
   guard(() =>
     queueAction("start", {
+      ...addStoppedBody(),
       keys: selectedQueue()
         .filter((r) => r.status === "queued")
         .map((r) => r.key),
@@ -492,3 +494,40 @@ window.addEventListener("message", (event) => {
 });
 
 $("queue-refresh").onclick = (event) => guard(loadQueue, event.currentTarget);
+
+/* « Ajouter à l’arrêt » (#328). The box shows the selected client's own preference
+   (add_stopped.default: true = stopped, false = start, null = the client does not say) and can be
+   changed for the next send only; the next send, or another client, brings the preference back. */
+const addStopped = { client: null, preferred: false, readable: true, value: false, touched: false, sent: false };
+function updateAddStopped(info) {
+  const preferred = info?.default === true, readable = info?.default === true || info?.default === false;
+  if (addStopped.client !== env.client) Object.assign(addStopped, { client: env.client, touched: false, sent: false });
+  Object.assign(addStopped, { preferred, readable });
+  // The batch being sent keeps showing what it was sent with; the box returns to the preference after it.
+  if (!queueActive && addStopped.sent) Object.assign(addStopped, { sent: false, touched: false });
+  if (!addStopped.touched && !addStopped.sent) addStopped.value = preferred;
+  $("add-stopped").checked = addStopped.value;
+  $("add-stopped").disabled = !!queueActive;
+  const name = info?.client_name || "";
+  $("add-stopped-info").innerHTML = TLInfo.html(
+    readable
+      ? say(
+          `Follows the "do not start automatically" preference of ${name}. Untick or tick it to change it for this send only.`,
+          `Reprend la préférence « ne pas démarrer automatiquement » de ${name}. Cochez ou décochez pour cet envoi seulement.`,
+        )
+      : say(
+          `The preference of ${name} cannot be read: torrents start as before. Tick the box to add them stopped this time.`,
+          `La préférence de ${name} est illisible : les torrents démarrent comme avant. Cochez la case pour les ajouter à l’arrêt cette fois.`,
+        ),
+    say("About adding stopped", "À propos de l’ajout à l’arrêt"),
+  );
+}
+$("add-stopped").onchange = (event) => {
+  addStopped.value = event.currentTarget.checked;
+  addStopped.touched = addStopped.value !== addStopped.preferred;
+};
+function addStoppedBody() {
+  const body = { add_stopped: $("add-stopped").checked };
+  addStopped.sent = true; // for this batch only: back to the preference once it is sent
+  return body;
+}

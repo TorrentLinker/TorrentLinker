@@ -16,6 +16,7 @@ restent dans **Zen → Profil**.
 | Synchroniser les statistiques du compte | Actualise l'identité, le solde Zen, la Classe, le niveau, les transferts, la durée totale de seed, les uploads validés et le nombre de seeds actifs toutes les deux minutes. |
 | Compléter l'historique Zen | Toutes les six heures, lit environ trois mois de votre historique Zen c411 (la date et le montant de chaque opération, jamais leur motif) pour que la courbe Zen du Profil couvre les jours antérieurs aux relevés de TorrentLinker. Les jours relevés par l'API ne sont jamais remplacés. |
 | Lire les demandes c411, et proposer une release | Lit les [demandes c411](upload.md#répondre-à-une-demande-c411) ouvertes avec votre session, en lecture seule, pour **Upload → Demandes c411**. Elle n’envoie une proposition à une demande que si vous la confirmez dans TorrentLinker, pour un torrent que vous avez publié sur c411. |
+| Lire les retraits et remplacements c411 | Lit uniquement vos notifications sur les [torrents retirés ou remplacés](torrents.md#torrents-retirés-ou-remplacés-sur-c411), les plus récentes d’abord, jusqu’à la dernière déjà transmise à TorrentLinker. Elle ne marque jamais une notification comme lue. |
 | Récupérer les fichiers `.torrent` avec la session navigateur | Facultatif et désactivé par défaut. Utilise le compte c411 connecté lorsque TorrentLinker demande les métadonnées d'un torrent, notamment pour vérifier des candidats de la Bibliothèque ou envoyer une file ou un Plan. |
 
 L'extension complète le profil API ; elle ne remplace ni ses valeurs ni vos

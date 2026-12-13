@@ -192,3 +192,36 @@ def test_a_rename_refused_while_the_previous_one_is_applied_is_tried_again(monke
     api._client = busy = Busy()
     api.rename_file("a" * 40, "old.mkv", "new.mkv")
     assert busy.calls == 3
+
+
+def test_a_download_is_added_started_or_stopped_as_asked(tmp_path: Path) -> None:
+    api = QbitApi("http://127.0.0.1:1", "", "")
+    api._client = client = Recording()
+
+    api.download(torrent(tmp_path), str(tmp_path), [])
+    assert client.added["is_stopped"] is False
+    api.download(torrent(tmp_path), str(tmp_path), [], stopped=True)
+    assert client.added["is_stopped"] is True
+
+
+@pytest.mark.parametrize(
+    "preferences,expected",
+    [
+        ({"add_stopped_enabled": True}, True),
+        ({"add_stopped_enabled": False}, False),
+        ({"start_paused_enabled": True}, True),  # before qBittorrent 5.0
+        ({"add_stopped_enabled": False, "start_paused_enabled": True}, False),
+        ({}, None),
+    ],
+)
+def test_the_add_stopped_preference_is_read_under_its_name_in_each_version(
+    preferences: dict[str, object], expected: bool | None
+) -> None:
+    class Preferences:
+        def app_preferences(self) -> dict[str, object]:
+            return preferences
+
+    api = QbitApi("http://127.0.0.1:1", "", "")
+    api._client = Preferences()
+
+    assert api.add_stopped_default() is expected

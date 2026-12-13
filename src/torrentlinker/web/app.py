@@ -166,6 +166,7 @@ def create_app(
     service_override: Setup | None = None,
     operation_factory=Operations,
     monitor_verifications: bool = True,
+    follow_replacements: bool = False,
     assistant_transport=None,
     members_enabled: bool = False,
     companion_dir: Path | None = None,
@@ -455,8 +456,7 @@ def create_app(
                     return
 
         def replace_loop() -> None:
-            """Follow the better releases being downloaded to replace library films, and
-            evaluate the cleanup rules every half hour."""
+            """Evaluate the cleanup rules every half hour."""
             last_cleanup = 0.0
             while not shutdown.wait(60):
                 with activities["files"].operation() as allowed:
@@ -470,16 +470,31 @@ def create_app(
                             logger.warning(
                                 "The cleanup rules could not be evaluated.", exc_info=True
                             )
-                    active = {
-                        r["client"]
-                        for r in replacements.runs()
-                        if r["state"] in {"downloading", "seeding-out"}
-                    }
-                    for client_id in active:
-                        try:
-                            replacements.tick(for_client(client_id).setup.client(), client_id)
-                        except Exception:  # noqa: BLE001 - tried again a minute later
-                            logger.warning("A replacement could not be followed.", exc_info=True)
+
+        def follow_loop() -> None:
+            """Follow the better releases being downloaded, to replace library films and c411
+            torrents. The desktop app runs this same loop (#329)."""
+            from torrentlinker.agent.coordination import coordinator
+            from torrentlinker.agent.desktop import DesktopSetup
+            from torrentlinker.library_replace import FOLLOW_SECONDS
+
+            while not shutdown.wait(FOLLOW_SECONDS):
+                if not replacements.active():
+                    continue  # nothing to follow: the desktop's workers are not held up
+                # The desktop's own workers and the swap never touch the files at once.
+                access = (
+                    coordinator.agent(shutdown)
+                    if isinstance(service, DesktopSetup)
+                    else nullcontext()
+                )
+                try:
+                    with activities["files"].operation() as allowed, access:
+                        if allowed:
+                            replacements.follow(
+                                lambda client_id: for_client(client_id).setup.client()
+                            )
+                except Exception:  # noqa: BLE001 - tried again a minute later
+                    logger.warning("The replacements could not be followed.", exc_info=True)
 
         def auto_tidy_loop() -> None:
             """Range the downloads that finished in a provenance with Auto on."""
@@ -563,12 +578,16 @@ def create_app(
             for target, name in (
                 (auto_tidy_loop, "auto-tidy"),
                 (trash_loop, "trash-purge"),
-                (replace_loop, "replacements"),
+                (replace_loop, "cleanup-rules"),
                 (recover_media_metadata, "media-registrations"),
             ):
                 worker = threading.Thread(target=target, name=name, daemon=True)
                 worker.start()
                 storage_workers.append(worker)
+        if monitor_verifications or follow_replacements:
+            worker = threading.Thread(target=follow_loop, name="replacements", daemon=True)
+            worker.start()
+            storage_workers.append(worker)
         if monitor_verifications:
             threading.Thread(target=catalogue_loop, daemon=True, name="catalogue-refresh").start()
             CrossSeedRunner(
@@ -966,6 +985,14 @@ def create_app(
         *file_storage.trashed_in_place(),
     ]
     agent_service.torrents_workspace.ending = replacements.ending
+    # "Remplacer" on a c411 replacement swaps the files through the same runner (#324).
+    from torrentlinker.media_replace import old_item_ids
+
+    agent_service.torrents_workspace.swaps = replacements
+    agent_service.torrents_workspace.swap_items = lambda client_id, paths: old_item_ids(
+        agent_service.media, client_id, paths
+    )
+    agent_service.torrents_workspace.swap_access = activities["files"].operation
     app.mount("/mcp", mcp_app)
     owner_routes(app, agent_access, service, agent_service)
     from torrentlinker.assistant.routes import routes as assistant_routes

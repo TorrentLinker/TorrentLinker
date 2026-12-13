@@ -226,7 +226,7 @@ def test_a_torrent_added_meanwhile_by_a_reseed_is_refused_not_failed(tmp_path: P
     plan, data = two_releases(tmp_path)
     qbit = FakeQbit()
 
-    def added_meanwhile(data: bytes, save_path: str, tags: list[str]) -> str:
+    def added_meanwhile(data: bytes, save_path: str, tags: list[str], **options: object) -> str:
         raise AlreadyInClient()
 
     qbit.download = added_meanwhile  # type: ignore[method-assign]

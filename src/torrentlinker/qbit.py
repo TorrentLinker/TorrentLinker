@@ -52,11 +52,22 @@ class Qbit(Protocol):
         ...
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
-        """Add started, to download into `save_path` with the original layout and
-        automatic management off; return hash. `sequential` downloads pieces in order,
-        first and last first, so a video plays while it downloads."""
+        """Add to download into `save_path` with the original layout and automatic
+        management off; return hash. Started, unless `stopped`. `sequential` downloads
+        pieces in order, first and last first, so a video plays while it downloads."""
+        ...
+
+    def add_stopped_default(self) -> bool | None:
+        """The client's own "do not start automatically" preference: True adds stopped,
+        False starts, None when the client does not say. May raise when it cannot be read."""
         ...
 
     def set_file_priority(self, hash: str, indexes: list[int], priority: int) -> None: ...
@@ -435,9 +446,23 @@ class QbitApi:
         return self._add(data, save_path, tags, stopped=True, use_download_path=False)
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
-        return self._add(data, save_path, tags, stopped=False, sequential=sequential)
+        return self._add(data, save_path, tags, stopped=stopped, sequential=sequential)
+
+    def add_stopped_default(self) -> bool | None:
+        # `start_paused_enabled` before qBittorrent 5.0.
+        preferences = self._client.app_preferences()
+        for key in ("add_stopped_enabled", "start_paused_enabled"):
+            if key in preferences:
+                return bool(preferences[key])
+        return None
 
     def _add(
         self,

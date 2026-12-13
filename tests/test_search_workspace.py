@@ -249,3 +249,92 @@ def test_queue_edits_leave_another_senders_claim_intact(operations, tmp_path):
         assert service.request("state", {})["rows"][0]["status"] == "sending"
     finally:
         jobs.close()
+
+
+def queued_service(operations, tmp_path, client):
+    """A service with two releases waiting in the queue and `client` as the Torrent Client."""
+    import httpx
+
+    from tests.test_send import release
+    from torrentlinker.indexer import Indexer
+    from torrentlinker.store import CatalogueRow
+    from torrentlinker.torrent_meta import read_torrent
+
+    data = {str(n): release(tmp_path, f"Film{n}") for n in range(2)}
+    hashes = [read_torrent(value).infohash for value in data.values()]
+    operations.setup.store.save_catalogue(
+        [
+            CatalogueRow(h, f"Film{n}", 5001, 2, 2030, f"https://indexer.test/{n}", "", 1)
+            for n, h in enumerate(hashes)
+        ]
+    )
+    operations.setup._indexer = Indexer(
+        "https://indexer.test",
+        "key",
+        http=httpx.Client(
+            transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, content=data[req.url.path[1:]])
+            )
+        ),
+    )
+    operations.setup._client = client
+    jobs = Jobs(tmp_path)
+    service = SearchWorkspace(operations, jobs)
+    assert wait_job(service, service.request("job", {"kind": "enqueue", "hashes": hashes})["job"])[
+        "status"
+    ] == ("completed")
+    return service, jobs, hashes
+
+
+def test_the_queue_shows_the_clients_preference_and_one_batch_can_differ(operations, tmp_path):
+    from tests.fake_qbit import FakeQbit
+
+    client = FakeQbit(add_stopped=True)
+    service, jobs, hashes = queued_service(operations, tmp_path, client)
+    try:
+        shown = service.request("state", {})["add_stopped"]
+        assert shown["default"] is True and shown["client_name"]
+        rows = service.request("state", {})["rows"]
+        # Started for this batch although the client adds stopped.
+        job = service.request("start", {"keys": [rows[0]["key"]], "add_stopped": False})["job"]
+        result = wait_job(service, job)["result"]
+        assert client.stopped_downloads == [] and client.downloads == [hashes[0]]
+        assert [r["reason"] for r in result["rows"]] == ["Started in the client"]
+        # The next batch, without a choice, follows the client.
+        result = wait_job(service, service.request("start", {})["job"])["result"]
+        assert client.stopped_downloads == [hashes[1]]
+        assert [r["reason"] for r in result["rows"]] == ["Stopped in the client"]
+    finally:
+        jobs.close()
+
+
+def test_the_queue_says_when_the_clients_preference_is_unreadable(operations, tmp_path):
+    import pytest
+
+    from tests.fake_qbit import FakeQbit
+
+    client = FakeQbit(add_stopped=True, add_stopped_unreadable=True)
+    service, jobs, hashes = queued_service(operations, tmp_path, client)
+    try:
+        assert service.request("state", {})["add_stopped"]["default"] is None
+        with pytest.raises(ValueError, match="true or false"):
+            service.request("start", {"add_stopped": "yes"})
+        wait_job(service, service.request("start", {})["job"])
+        assert client.stopped_downloads == [] and sorted(client.downloads) == sorted(hashes)
+    finally:
+        jobs.close()
+
+
+def test_the_queue_state_survives_a_client_that_cannot_be_reached(operations, tmp_path):
+    from tests.fake_qbit import FakeQbit
+
+    service, jobs, hashes = queued_service(operations, tmp_path, FakeQbit())
+    try:
+
+        def unreachable():
+            raise ConnectionError("refused")
+
+        operations.setup.client = unreachable
+        assert service.request("state", {})["add_stopped"]["default"] is None
+    finally:
+        jobs.close()

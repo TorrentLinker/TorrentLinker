@@ -62,6 +62,7 @@ class JobRequest(BaseModel):
         "tracker-update",
         "feed-action",
         "trust-votes",
+        "c411-replace",
         "refresh",
         "select-torrents",
         "select-catalogue",
@@ -156,6 +157,8 @@ class JobRequest(BaseModel):
     selection_rows: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     queue_binding: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     queue_action: Literal["remove", "retry", "priority"] = "remove"
+    # send-queue: add this batch stopped (True) or started (False); None follows the client.
+    add_stopped: bool | None = None
     priority: int = Field(default=0, ge=-1000, le=1000)
     queue_selection: QueueCriteria = Field(default_factory=QueueCriteria)
     selection_fingerprint: str = Field(default="", max_length=64)
@@ -730,21 +733,44 @@ class Operations:
 
         self.validate(request)
         interactive = job_lane(request.kind, request.model_dump()) == "interactive"
-        access = (
-            self.setup.indexer().background(stop)
-            if request.kind in BACKGROUND
+        access: Any = nullcontext()
+        if (
+            request.kind in BACKGROUND
             and not interactive
             and not (request.kind == "plan" and request.cached_only)
-            else nullcontext()
-        )
+        ):
+            access = self._pacing(stop, background=True)
         if interactive and (
             request.kind not in {"library-evidence", "candidate-inspector"}
             or request.kind == "candidate-inspector"
             and request.inspector_action in {"review", "check", "search", "details"}
         ):
-            access = self.setup.indexer().foreground(stop)
+            access = self._pacing(stop, background=False)
         with access:
             return self._run(request, stop, progress, interactive=interactive)
+
+    def _queue_indexer(self, queued: list[Any]) -> Any:
+        """The Indexer a send starts from: c411's. With no c411 key it is the first other Indexer
+        of the queue, whose entries are fetched through their own; a c411 entry is then refused
+        by the changed-Indexer check."""
+        try:
+            return self.setup.indexer()
+        except ValueError:
+            other = next((e for e in queued if e.candidate.tracker not in ("", "c411")), None)
+            if other is None:
+                raise
+            return self.setup.indexer_for(other.candidate.tracker)
+
+    def _pacing(self, stop: threading.Event, *, background: bool) -> Any:
+        """c411's request pacing for this job. With no c411 key there is none to keep: the job
+        reaches the Owner's other Indexers, and one that needs c411 asks for the key itself."""
+        from contextlib import nullcontext
+
+        try:
+            indexer = self.setup.indexer()
+        except ValueError:
+            return nullcontext()
+        return indexer.background(stop) if background else indexer.foreground(stop)
 
     def _run(self, request, stop, progress, *, interactive=False):
         library = self.library.snapshot() if interactive else self.library
@@ -1385,13 +1411,14 @@ class Operations:
                 self.setup.store,
                 self.setup.tracker_indexer(request.tracker_id)
                 if request.tracker_id != "c411"
-                else self.setup.indexer(),
+                else self._queue_indexer(queued_entries),
                 client,
                 self.setup.settings.indexer_categories,
                 stop,
                 lambda p: progress(asdict(p)),
                 only={e.key for e in queued_entries} if request.hashes else None,
                 resolve=lambda entry: self.setup.indexer_for(entry.candidate.tracker),
+                stopped=request.add_stopped,
                 **send_options,
             )
             after = {e.key: e for e in entries(self.setup.store)}
@@ -1410,6 +1437,12 @@ class Operations:
                         ),
                         "reason": self.setup.secrets.redact(after[e.key].reason)
                         if e.key in after and after[e.key].reason
+                        else (
+                            "Stopped in the client"
+                            if report.stopped_in_client
+                            else "Started in the client"
+                        )
+                        if e.key in report.sent_keys
                         else "",
                     }
                     for e in queued_entries

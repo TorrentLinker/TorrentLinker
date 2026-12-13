@@ -376,6 +376,21 @@ def test_valider_sends_the_release_through_the_queue_into_the_download_folder(wo
     assert len(fetch) == 1 and fetch[0].url.params["apikey"] == KEY
 
 
+def test_valider_sends_another_indexers_release_with_no_c411_key_at_all(world):
+    """An Owner with Torznab Indexers only (no c411 account) sends what a follow found."""
+    world.setup.secrets.update({"indexer-api-key": ""})
+    world.setup._indexer = None
+    made = follow(world)
+    a_fresher(world, item(NAME, world.hash, world.indexers.url(), tmdb=DUNE))
+    world.follows.tick()
+    sent = world.browser.post(f"/api/follows/{made['id']}/validate")
+    assert sent.status_code == 200, sent.text
+    done = finished(world.browser, sent.json()["job"])
+    assert done["status"] == "completed", done.get("error")
+    assert world.client.downloads == [world.hash]
+    assert listed(world)["state"] == "sent"
+
+
 def test_the_catalogue_index_gives_a_verified_release_without_any_search(world):
     import json
 

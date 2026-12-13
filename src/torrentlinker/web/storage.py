@@ -18,7 +18,13 @@ class DownloadClient(MappedQbit):
         self.setup = setup
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
         if self.setup.download_guard is not None:
             try:
@@ -35,4 +41,4 @@ class DownloadClient(MappedQbit):
                 if current.is_symlink():
                     raise Refused("A torrent path crosses a symbolic link.")
                 current = current.parent
-        return super().download(data, str(root), tags, sequential=sequential)
+        return super().download(data, str(root), tags, sequential=sequential, stopped=stopped)

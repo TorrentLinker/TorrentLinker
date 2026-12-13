@@ -258,25 +258,29 @@ class DesktopServer:
         self.port = port
         self.url = f"http://127.0.0.1:{port}/mcp/"
 
+    def make_app(self, password: str | None = None) -> Any:
+        from torrentlinker.web.app import create_app
+
+        return create_app(
+            self.directory,
+            password=password or secrets.token_urlsafe(32),
+            service_override=self.setup,
+            operation_factory=DesktopOperations,
+            monitor_verifications=False,
+            follow_replacements=True,  # Replace completes on desktop as on the web (#329)
+        )
+
     def start(self) -> None:
         if self.thread and self.thread.is_alive():
             return
         import uvicorn
-
-        from torrentlinker.web.app import create_app
 
         listener = socket.socket()
         try:
             listener.bind(("127.0.0.1", self.port))
             listener.listen(128)
             self.url = f"http://127.0.0.1:{listener.getsockname()[1]}/mcp/"
-            self.app = create_app(
-                self.directory,
-                password=secrets.token_urlsafe(32),
-                service_override=self.setup,
-                operation_factory=DesktopOperations,
-                monitor_verifications=False,
-            )
+            self.app = self.make_app()
             # The Windows GUI executable has no stdout/stderr. Keep the desktop's
             # file logging instead of Uvicorn's console formatter and handlers.
             self.server = uvicorn.Server(

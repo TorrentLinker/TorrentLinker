@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import time
+import weakref
 from typing import Any
 
 from torrentlinker.category_tags import category_path
 from torrentlinker.download_queue import entries
 from torrentlinker.web.jobs import Jobs
 from torrentlinker.web.operations import JobRequest, Operations
+
+PREFERENCE_AGE = 30.0  # seconds: the queue asks on every refresh, the client need not
+_preferences: weakref.WeakKeyDictionary[Any, tuple[float, bool | None]] = (
+    weakref.WeakKeyDictionary()
+)  # per client setup
 
 
 class SearchWorkspace:
@@ -18,6 +25,23 @@ class SearchWorkspace:
         from torrentlinker.poster_cache import shared_poster_cache
 
         self.posters = shared_poster_cache(self.setup.path.parent / "posters")
+
+    def add_stopped(self) -> dict[str, Any]:
+        """The client's own "add stopped" preference, for the queue's checkbox: true adds
+        stopped, false starts, null when the client does not say or cannot be read."""
+        from torrentlinker.send import client_add_stopped
+
+        found = _preferences.get(self.setup)
+        if found is None or time.monotonic() - found[0] > PREFERENCE_AGE:
+            try:
+                value = client_add_stopped(self.setup.client())
+            except Exception:  # no client is connected yet, or it does not answer
+                value = None
+            found = _preferences[self.setup] = (time.monotonic(), value)
+        return {
+            "default": found[1],
+            "client_name": self.setup.settings.profile().name,
+        }
 
     def estimates(self, rows, candidates):
         from urllib.parse import urlsplit
@@ -177,6 +201,9 @@ class SearchWorkspace:
                 if self.request("state", {})["active"]:
                     raise ValueError("The download queue is already running.")
                 keys = set(body["keys"]) if "keys" in body else None
+                add_stopped = body.get("add_stopped")
+                if add_stopped is not None and type(add_stopped) is not bool:
+                    raise ValueError("Add stopped must be true or false.")
                 rows = [
                     row
                     for row in queue_rows(self.setup)
@@ -185,7 +212,10 @@ class SearchWorkspace:
                 if not rows or len(rows) > 1000:
                     raise ValueError("Select between 1 and 1000 queued torrents.")
                 request = JobRequest(
-                    kind="send-queue", hashes=[str(row["hash"]) for row in rows], queue_binding=rows
+                    kind="send-queue",
+                    hashes=[str(row["hash"]) for row in rows],
+                    queue_binding=rows,
+                    add_stopped=add_stopped,
                 )
                 return {
                     "job": self.jobs.submit(
@@ -292,6 +322,7 @@ class SearchWorkspace:
                 "score_active": score_preferences.active,
                 "rows": queued_rows,
                 "active": active,
+                "add_stopped": self.add_stopped(),
                 "last": sends[0] if sends else None,
                 "search": search_rows,
             }

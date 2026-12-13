@@ -624,3 +624,67 @@ def test_adult_content_adds_and_removes_the_xxx_pill(tmp_path, monkeypatch):
             browser.close()
     finally:
         server.should_exit = True
+
+
+@pytest.mark.parametrize("preference", [True, False, None])
+def test_download_queue_add_stopped_box_follows_the_client_for_one_send(
+    tmp_path, monkeypatch, preference
+):
+    from playwright.sync_api import expect, sync_playwright
+
+    from torrentlinker.download_queue import enqueue
+    from torrentlinker.indexer import Candidate, Indexer
+
+    fake_net(monkeypatch, [])
+
+    class Preferring(Client):
+        def add_stopped_default(self):
+            return preference
+
+    server, base = serve(tmp_path, connector=lambda *a: Preferring())
+    try:
+        # The queue holds one release for the connected client.
+        store = server.config.app.state.agent_service.setup.store
+        folder = tmp_path / "films"
+        folder.mkdir()
+        enqueue(
+            store,
+            Indexer("https://c411.org/api", "private-key"),
+            Candidate("Release.1", 5001, "https://c411.org/get?apikey=k", 3, "a" * 40),
+            folder,
+        )
+        with sync_playwright() as playwright:
+            browser, page, errors = open_search(playwright, base)
+            panel = page.frame_locator("#search-frame")
+            panel.locator("#search-tab-queue").click()
+            box = panel.locator("#add-stopped")
+            expect(panel.locator("#queue-table")).to_contain_text("Release.1")
+            expect(panel.locator("#add-stopped-info")).to_be_visible()
+            if preference:
+                expect(box).to_be_checked()
+            else:  # started, or a client that does not say: unticked
+                expect(box).not_to_be_checked()
+            starts = []
+            page.route(
+                "**/api/search/workspace/start?**",
+                lambda route: (
+                    starts.append(route.request.post_data_json),
+                    route.fulfill(json={"job": "simulated"}),
+                ),
+            )
+            box.set_checked(not bool(preference))  # this send differs from the client
+            # The click returns before the page sends the request: wait for the request itself.
+            with page.expect_request("**/api/search/workspace/start?**"):
+                panel.locator("#start-queue").click()
+            expect(box).to_be_checked(checked=not bool(preference))
+            assert [s["add_stopped"] for s in starts] == [not bool(preference)]
+            # Once sent, the box is back on the client's preference.
+            panel.locator("#queue-refresh").click()
+            if preference:
+                expect(box).to_be_checked()
+            else:
+                expect(box).not_to_be_checked()
+            assert not errors
+            browser.close()
+    finally:
+        server.should_exit = True

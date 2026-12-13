@@ -1042,3 +1042,8 @@ html[data-theme="dark"] button.release-score-pill.score-red {
 .usenet-item { text-align: left; display: grid; font: inherit; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
 .usenet-item:hover { background: var(--raised, #eef2f5); }
 .usenet-item small { opacity: .7; }
+
+/* « Ajouter à l'arrêt » beside the send buttons. */
+.add-stopped { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
+.add-stopped label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.add-stopped input { width: 18px; height: 18px; margin: 0; }

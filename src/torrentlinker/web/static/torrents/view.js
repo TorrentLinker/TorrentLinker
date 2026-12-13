@@ -172,6 +172,7 @@ function paint() {
         : `<div class="empty">${{ empty: t("Aucun torrent pour ces filtres.", "No torrents match these filters."), loading: t("Chargement des torrents…", "Loading torrents…"), error: escape(TLToast.translate(lastError)) }[scenario]}${scenario === "error" ? `<p><button id="retry">${t("Réessayer", "Retry")}</button></p>` : ""}</div>`
     }<div class="status"><small>${data.length < snapshot.total ? t(`${count(data.length)} sur ${count(snapshot.total)} torrents affichés · la suite se charge au défilement`, `${count(data.length)} of ${count(snapshot.total)} torrents shown · more load as you scroll`) : t(`${count(snapshot.total)} torrents, tous affichés`, `All ${count(snapshot.total)} torrents shown`)}</small></div></section><section class="panel inspector" id="inspector"></section></div>`;
   unregistered_inject();
+  replacements_inject();
   bind();
   inspect();
 }

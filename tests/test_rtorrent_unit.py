@@ -380,3 +380,16 @@ def test_the_web_refuses_deleting_files_before_asking_to_confirm(tmp_path: Path)
         )
     assert response.status_code == 400, response.text
     assert "rTorrent cannot delete a torrent's files" in response.text
+
+
+def test_a_download_can_be_added_stopped_in_a_folder_that_exists(tmp_path: Path) -> None:
+    fake = FakeRtorrent()
+    api = api_for(fake)
+    assert api.add_stopped_default() is None  # rTorrent has no such preference
+
+    h = api.download(pack(tmp_path), "/data/new folder", ["zen"], stopped=True)
+
+    methods = [m for m, _ in fake.calls]
+    assert "load.raw" in methods and "load.raw_start" not in methods
+    assert ("execute.throw", ("", "mkdir", "-p", "--", "/data/new folder")) in fake.calls
+    assert api.torrent(h, with_files=False).state != "downloading"  # type: ignore[union-attr]

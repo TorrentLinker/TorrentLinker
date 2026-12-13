@@ -654,3 +654,36 @@ dialog[data-tracker-dialog] {
 .unreg-head .grow { flex: 1; }
 .filters #query { min-width: 90px; }
 .unreg-chip { flex: none; white-space: nowrap; }
+
+/* « Remplacements c411 » (#299, #322): its own tab in Torrents. */
+.repl-tabs { margin: 0 0 6px; }
+.repl-tab-panel { padding: 8px 16px 16px; margin-top: 12px; }
+.repl-panel { padding: 4px 12px; }
+.repl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.repl-row { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 4px; border-top: 1px solid var(--line); }
+.repl-row:first-child { border-top: 0; }
+.repl-main { min-width: 0; display: grid; gap: 4px; flex: 1; }
+.repl-title b { overflow-wrap: anywhere; }
+.repl-meta { color: var(--muted); font-size: 13px; }
+.repl-lib { color: var(--accent); }
+.repl-state { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.repl-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--tint); color: var(--accent); }
+.repl-tag.removed { background: #edbf7333; color: var(--warning); }
+.repl-deadline { font-size: 13px; color: var(--muted); }
+.repl-deadline.soon { color: var(--warning); font-weight: 600; }
+.repl-deadline.late { color: var(--danger); }
+.repl-new { font-size: 13px; }
+.repl-actions { flex: none; }
+.repl-row.done { opacity: .72; }
+.repl-tag.ok { background: #4ad39433; color: var(--success); }
+.repl-sub { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.repl-error { font-size: 13px; color: var(--danger); }
+.repl-tag.work { background: #64c9c033; color: var(--link); }
+.repl-warn { color: var(--danger); }
+.repl-row .progress { max-width: 320px; }
+#dialog .kv { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 650px) {
+  .repl-row { flex-direction: column; gap: 8px; }
+  .repl-actions button { width: 100%; }
+  .repl-tab-panel { padding: 4px 10px 12px; }
+}

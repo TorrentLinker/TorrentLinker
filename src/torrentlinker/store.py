@@ -54,6 +54,24 @@ CREATE TABLE IF NOT EXISTS c411_request_ignored (
     account TEXT NOT NULL, request_id INTEGER NOT NULL,
     PRIMARY KEY (account, request_id)
 );
+-- c411 notifications of removed and superseded torrents (#322), read incrementally per c411
+-- account. `read_at` is when TorrentLinker read the row; the state table holds the last read.
+CREATE TABLE IF NOT EXISTS c411_notifications (
+    account TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL, infohash TEXT NOT NULL,
+    payload TEXT NOT NULL, read_at REAL NOT NULL,
+    PRIMARY KEY (account, id)
+);
+CREATE INDEX IF NOT EXISTS c411_notifications_hash ON c411_notifications(infohash);
+CREATE TABLE IF NOT EXISTS c411_notification_state (
+    account TEXT PRIMARY KEY, read_at REAL NOT NULL
+);
+-- What happened when the owner removed a notified torrent from a client (#323). `snapshot` is the
+-- row as it was listed, so a removed torrent stays listed under "done".
+CREATE TABLE IF NOT EXISTS c411_replacement_outcomes (
+    account TEXT NOT NULL, key TEXT NOT NULL, outcome TEXT NOT NULL, detail TEXT NOT NULL,
+    at REAL NOT NULL, snapshot TEXT NOT NULL,
+    PRIMARY KEY (account, key)
+);
 CREATE TABLE IF NOT EXISTS client_plan (
     client_id TEXT PRIMARY KEY,
     payload TEXT NOT NULL
@@ -1324,6 +1342,82 @@ class Store:
             self._db.execute(
                 "INSERT OR REPLACE INTO c411_requests(account, read_at, payload) VALUES (?,?,?)",
                 (account, read_at, json.dumps(payload)),
+            )
+
+    def c411_notification_ids(self, account: str) -> set[str]:
+        with self._lock:
+            return {
+                r[0]
+                for r in self._db.execute(
+                    "SELECT id FROM c411_notifications WHERE account=?", (account,)
+                )
+            }
+
+    def c411_notifications(self, account: str) -> list[dict]:
+        """The kept notifications of one c411 account, each with the time it was read."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT payload, read_at FROM c411_notifications WHERE account=?", (account,)
+            ).fetchall()
+        return [{**json.loads(payload), "read_at": read_at} for payload, read_at in rows]
+
+    def c411_all_notifications(self) -> list[dict]:
+        """Every kept notification of every account (a deletion is c411's, not an account's)."""
+        with self._lock:
+            rows = self._db.execute("SELECT payload FROM c411_notifications").fetchall()
+        return [json.loads(payload) for (payload,) in rows]
+
+    def c411_notifications_read(self, account: str | None = None) -> tuple[str, float] | None:
+        """The account and time of its last notifications read; with no account, the latest."""
+        with self._lock:
+            row = (
+                self._db.execute(
+                    "SELECT account, read_at FROM c411_notification_state WHERE account=?",
+                    (account,),
+                ).fetchone()
+                if account
+                else self._db.execute(
+                    "SELECT account, read_at FROM c411_notification_state "
+                    "ORDER BY read_at DESC LIMIT 1"
+                ).fetchone()
+            )
+        return (row[0], row[1]) if row else None
+
+    def save_c411_notifications(self, account: str, read_at: float, records: list[dict]) -> None:
+        with self._lock, self._db:
+            self._db.executemany(
+                "INSERT OR REPLACE INTO c411_notifications(account, id, type, infohash, payload,"
+                " read_at) VALUES (?,?,?,?,?,?)",
+                [
+                    (account, r["id"], r["type"], r["infohash"], json.dumps(r), read_at)
+                    for r in records
+                ],
+            )
+            self._db.execute(
+                "INSERT OR REPLACE INTO c411_notification_state(account, read_at) VALUES (?,?)",
+                (account, read_at),
+            )
+
+    def c411_replacement_outcomes(self, account: str) -> dict[str, dict]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT key, outcome, detail, at, snapshot FROM c411_replacement_outcomes"
+                " WHERE account=?",
+                (account,),
+            ).fetchall()
+        return {
+            key: {"outcome": outcome, "detail": detail, "at": at, "snapshot": json.loads(snapshot)}
+            for key, outcome, detail, at, snapshot in rows
+        }
+
+    def save_c411_replacement_outcome(
+        self, account: str, key: str, outcome: str, detail: str, at: float, snapshot: dict
+    ) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO c411_replacement_outcomes(account, key, outcome, detail,"
+                " at, snapshot) VALUES (?,?,?,?,?,?)",
+                (account, key, outcome, detail, at, json.dumps(snapshot)),
             )
 
     def c411_ignored(self, account: str) -> set[int]:

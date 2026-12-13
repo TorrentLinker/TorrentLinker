@@ -21,6 +21,7 @@ from torrentlinker.send import (
     SendProgress,
     SendReport,
     UncertainSend,
+    resolve_stopped,
     send_one,
 )
 from torrentlinker.store import CatalogueRow, Store
@@ -33,6 +34,7 @@ SEARCH_TAG = "torrentlinker:search"
 class QueueSendReport(SendReport):
     # Preserve exact receipts after successful entries leave the persistent queue.
     sent_keys: list[str] = field(default_factory=list)
+    stopped_in_client: bool = False  # how this batch was added
 
 
 @dataclass(frozen=True)
@@ -144,11 +146,14 @@ def run_queue(
     only: set[str] | None = None,
     order: list[str] | None = None,
     resolve: Callable[[QueueEntry], Any] | None = None,
+    stopped: bool | None = None,
 ) -> QueueSendReport:
     """Send in order, removing successful entries while retaining unfinished work. `resolve`
     names the Indexer an entry is fetched through when it is not `indexer`'s (ADR-0032): its
-    pacer and limits then apply to that download."""
+    pacer and limits then apply to that download. `stopped` adds this batch stopped or started;
+    None follows the client's own preference."""
     report = QueueSendReport()
+    report.stopped_in_client = resolve_stopped(client, stopped)
     pending = [
         entry
         for entry in entries(store)
@@ -254,7 +259,7 @@ def _send_pending(
             planned = PlanCandidate(
                 meta.infohash, c.title, c.size, c.seeders, category, entry.folder
             )
-            send_one(client, planned, data, tags=tags)
+            send_one(client, planned, data, tags=tags, stopped=report.stopped_in_client)
             accepted = True
             store.save_catalogue(
                 [

@@ -339,18 +339,29 @@ class RtorrentApi:
         return self._add(data, save_path, tags, start=False)
 
     def download(
-        self, data: bytes, save_path: str, tags: list[str], *, sequential: bool = False
+        self,
+        data: bytes,
+        save_path: str,
+        tags: list[str],
+        *,
+        sequential: bool = False,
+        stopped: bool = False,
     ) -> str:
         # rTorrent has no sequential download: it is left off.
-        return self._add(data, save_path, tags, start=True)
+        return self._add(data, save_path, tags, start=not stopped, folder=True)
 
-    def _add(self, data: bytes, save_path: str, tags: list[str], *, start: bool) -> str:
+    def add_stopped_default(self) -> bool | None:
+        return None  # rTorrent has no such preference
+
+    def _add(
+        self, data: bytes, save_path: str, tags: list[str], *, start: bool, folder: bool = False
+    ) -> str:
         meta = read_torrent(data)
         key = meta.infohash.upper()
         with self._lock:
             if key in self._hashes():  # rTorrent ignores a duplicate without saying so
                 raise AlreadyInClient(self.torrent(key, with_files=False))
-            if start:  # rTorrent leaves a torrent inactive when its folder is missing
+            if start or folder:  # rTorrent leaves a torrent inactive when its folder is missing
                 self._make_folder(save_path)
             commands = [f'd.directory.set="{_quoted(save_path)}"']
             if tags:

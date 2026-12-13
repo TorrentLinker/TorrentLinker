@@ -21,6 +21,8 @@ const TLToast = (() => {
   // The server always sends English. Every known user-facing sentence has its French here, so
   // a panel shows the user's language; an unknown sentence stays as the server wrote it.
   const french = {
+    "Stopped in the client": "À l’arrêt dans le client",
+    "Started in the client": "Démarré dans le client",
     "The tracker did not respond (HTTP 522). Retry in one minute.": "Le tracker ne répond pas (HTTP 522). Réessayez dans une minute.",
     "No free download unit is available on C411.": "Votre solde de DL gratuits C411 est épuisé.",
     "C411 did not return a free-download receipt. The torrent was not sent.": "C411 n’a pas renvoyé de reçu pour le DL gratuit. Le torrent n’a pas été envoyé au client.",

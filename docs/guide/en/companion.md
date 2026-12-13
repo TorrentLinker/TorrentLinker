@@ -15,6 +15,7 @@ account statistics in **Zen → Profile**.
 | Fill earlier Zen history | Every six hours, reads about three months of your c411 Zen ledger (the date and amount of each entry, never its reason) so the Profile's Zen curve covers days before TorrentLinker started recording. Days recorded from the API are never replaced. |
 | Read XXX search results | With **Show XXX content** on, Search reads the XXX category through your c411 session. Update the extension for this. The first read can take about 30 seconds. |
 | Read c411 requests, and propose one release | Reads the open [c411 requests](upload.md#answer-a-c411-request) through your session, read-only, for **Upload → c411 requests**. It sends one proposal to a request only when you confirm it in TorrentLinker, for a torrent you published on c411. |
+| Read c411 removals and replacements | Reads only your notifications about [removed or replaced torrents](torrents.md#c411-removed-and-replaced-torrents), newest first, until the last one it already gave TorrentLinker. It never marks a notification read. |
 | Fetch `.torrent` files through your browser session | Optional, off by default. Uses the signed-in c411 account when TorrentLinker needs torrent metadata, including Library checks, queue sends and Plan sends. |
 
 The companion supplements the API profile; it does not replace API values or your

@@ -417,3 +417,16 @@ def test_settings_roundtrip_and_app_factory(qtbot, tmp_path):
     window = MainWindow(saved, tmp_path / "settings.json", Store(tmp_path / "s.db"))
     qtbot.addWidget(window)
     assert isinstance(window.qbit()._inner, UtorrentApi)
+
+
+def test_a_download_can_stay_stopped_and_the_preference_is_not_a_choice(tmp_path):
+    f = tmp_path / "new.txt"
+    f.write_bytes(b"disposable" * 100)
+    web = WebUI()
+    api = api_for(web)
+    assert api.add_stopped_default() is None  # sending requires "start stopped": not a choice
+
+    api.download(make_torrent(f), "C:\\Downloads\\Books", [], stopped=True)
+
+    actions = [c.get("action") for c in web.calls]
+    assert "add-file" in actions and "start" not in actions

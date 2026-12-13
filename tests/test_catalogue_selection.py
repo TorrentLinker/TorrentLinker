@@ -342,7 +342,19 @@ def test_send_selection_only_sends_its_queued_rows(catalogue_app, monkeypatch):
 
     sent = []
 
-    def send(store, indexer, client, categories, stop, progress, *, only, resolve=None, order=None):
+    def send(
+        store,
+        indexer,
+        client,
+        categories,
+        stop,
+        progress,
+        *,
+        only,
+        resolve=None,
+        order=None,
+        stopped=None,
+    ):
         report = QueueSendReport()
         for entry in entries(store):
             if entry.key in only:

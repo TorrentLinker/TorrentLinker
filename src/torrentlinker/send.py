@@ -81,10 +81,33 @@ def existing_targets(folder: Path, meta: TorrentMeta) -> list[Path]:
     return found
 
 
+def client_add_stopped(client: Qbit) -> bool | None:
+    """The client's own "add stopped" preference; None when it does not say or cannot be read."""
+    read = getattr(client, "add_stopped_default", None)
+    if read is None:
+        return None
+    try:
+        return read()
+    except Exception:
+        return None
+
+
+def resolve_stopped(client: Qbit, stopped: bool | None) -> bool:
+    """Whether a download goes in stopped: the caller's choice, else the client's own
+    preference, else started (as before the preference was read)."""
+    return stopped if stopped is not None else client_add_stopped(client) is True
+
+
 def send_one(
-    qbit: Qbit, candidate: PlanCandidate, data: bytes, *, tags: list[str] | None = None
+    qbit: Qbit,
+    candidate: PlanCandidate,
+    data: bytes,
+    *,
+    tags: list[str] | None = None,
+    stopped: bool | None = None,
 ) -> str:
-    """Add one Plan torrent, started, into its Download Folder; return its hash."""
+    """Add one Plan torrent into its Download Folder, stopped or started as the client's
+    preference says unless `stopped` chooses; return its hash."""
     if candidate.folder is None:
         raise Refused("no Download Folder")
     meta = read_torrent(data)
@@ -93,7 +116,12 @@ def send_one(
     if existing := existing_targets(candidate.folder, meta):
         raise Refused(f"would overwrite {existing[0]}")
     try:
-        return qbit.download(data, str(candidate.folder), tags if tags is not None else [ZEN_TAG])
+        return qbit.download(
+            data,
+            str(candidate.folder),
+            tags if tags is not None else [ZEN_TAG],
+            stopped=resolve_stopped(qbit, stopped),
+        )
     except AlreadyInClient as e:  # added meanwhile, e.g. by a Reseed
         raise Refused(str(e)) from e
     except Refused:
