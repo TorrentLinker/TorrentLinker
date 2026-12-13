@@ -21,6 +21,8 @@ Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
 
 ## Local application and releases
 
+Before a push, tag, dispatch, or retry that would start GitHub Actions, read the full workflow at the exact commit and every script, action definition, and packaging file it invokes. Trace the triggers, job dependencies, permissions, inputs, artifact paths, and publication targets. Check platform-specific commands against the tool’s supported options and test them locally where possible. If a required check is unresolved, keep the run stopped. For a retry, read the failing job’s log, verify the cause and correction, and reuse successful artifacts.
+
 When updating the app or publishing a release:
 
 - Prefer the canonical checkout for routine edits. Use another worktree only when the task needs branch isolation, then reconcile it with the launch checkout before completion.
