@@ -1,0 +1,175 @@
+"use strict";
+function requestReleaseTable(options, selected, choose) {
+  const scroll = requestNode("div", undefined, "request-comparison");
+  const table = requestNode("table"), heading = table.createTHead().insertRow();
+  for (const label of ["Release", "Tracker", say("Size", "Taille"), say("Seeds", "Sources"), "ReleaseScore", "Note C411", "Zen/j"]) {
+    const th = requestNode("th", label); th.scope = "col"; heading.append(th);
+  }
+  const body = table.createTBody();
+  for (const release of options) {
+    const tr = body.insertRow(), label = requestNode("label"), input = requestNode("input");
+    input.type = "radio"; input.name = "request-release"; input.checked = release.hash === selected;
+    input.onchange = () => choose(release.hash);
+    label.append(input, document.createTextNode(release.name)); tr.insertCell().append(label);
+    const decimal = v => v == null ? "—" : Number(v).toLocaleString(undefined, {maximumFractionDigits: 2});
+    for (const value of [release.tracker || "—", requestBytes(release.size), release.seeders ?? "—", release.score ?? "—", decimal(release.torrent_note), decimal(release.estimated_zen_per_day)]) tr.insertCell().textContent = value;
+  }
+  scroll.append(table);
+  const assumptions = options.find(r => r.hash === selected)?.zen_assumptions;
+  if (assumptions) {
+    const details = requestNode("details"); details.append(requestNode("summary", say("C411 estimate assumptions", "Hypothèses de l’estimation C411")));
+    const a = assumptions;
+    details.append(requestNode("p", typeof a === "string" ? a : [
+      a.class, `${a.seed_hours} h/j`, `${a.seed_days} ${say("days seeded", "jours de partage")}`,
+      `+${a.additional_seeders} ${say("seeders", "sources")}`,
+      `${say("Tree bonus", "Bonus arbre")} ${(a.tree_bonus * 100).toLocaleString()} %`, `${say("Badge bonus", "Bonus badge")} ${(a.badge_bonus * 100).toLocaleString()} %`,
+      say("Standalone estimate; current seeding portfolio excluded.", "Estimation individuelle hors portefeuille en seed."),
+    ].join(" · "))); scroll.append(details);
+  }
+  return scroll;
+}
+function requestTotals(selection) {
+  const releases = [...new Map(selection.map(s => [s.release.hash, s.release])).values()];
+  const c411 = release => String(release.tracker || "").toLowerCase().includes("c411");
+  const selectedIds = new Set(selection.map(s => s.row.id)), hashes = new Set(releases.map(r => r.hash));
+  const margin = requestReview.margin;
+  const transferring = new Set((margin.transfers || []).filter(t => !t.client_id || t.client_id === margin.client_id).map(t => t.hash));
+  const other = Array.isArray(margin.reservations)
+    ? margin.reservations.filter(r => c411(r) && !transferring.has(r.hash) && !hashes.has(r.hash) && !r.request_ids.every(id => selectedIds.has(id))).reduce((n,r) => n + c411ProjectedVolume(r, margin), 0)
+    : Math.max(0, (margin.pending || 0) - selection.reduce((n,s) => n + (s.row.size || 0), 0));
+  const known = releases.every(r => Number.isFinite(r.size));
+  const size = known ? releases.reduce((n,r) => n+r.size, 0) : null;
+  const debit = known && releases.every(r => r.tracker) ? releases.filter(r => c411(r) && !transferring.has(r.hash)).reduce((n,r) => n+c411ProjectedVolume(r, margin), 0) : null;
+  const free = Number.isFinite(margin.capacity) && Number.isFinite(margin.downloading) ? margin.capacity - c411ProjectedVolume({size: margin.downloading}, margin) - other : null;
+  return {size, debit, other, free, after: free != null && debit != null ? free - debit : null};
+}
+function requestStat(label, value, detail) {
+  const card = requestNode("article", undefined, "pf-panel request-stat");
+  card.append(requestNode("small", label), requestNode("strong", value), requestNode("span", detail));
+  return card;
+}
+function requestCapacity(selection) {
+  const root = $("request-capacity"); if (!root) return;
+  const chosenIds = new Set(selection.map(s => s.row.id));
+  const covered = new Set(chosenIds), reserved = [];
+  const prior = new Map();
+  for (const release of requestReview.margin.reservations || [])
+    for (const id of release.request_ids) prior.set(id,release);
+  for (const row of requestReview.rows) {
+    if (row.state !== "pending" || chosenIds.has(row.id)) continue;
+    const options = requestReview.wishResults.get(row.id) || row.releases;
+    const release = requestReview.picks.has(row.id)
+      ? options.find(r => r.hash === requestReview.picks.get(row.id)) : prior.get(row.id);
+    if (release) { reserved.push(release); covered.add(row.id); }
+  }
+  renderCapacityForecast(root, {storage:requestReview.storage, margin:requestReview.margin,
+    queue:requestReview.queue, selected:selection.map(s => s.release), reservations:reserved,
+    missing:requestReview.rows.filter(r => r.state === "pending" && !covered.has(r.id)).length, say});
+  requestDestinationControl(selection.length > 0);
+}
+function requestImpact(panel, selection) {
+  panel.replaceChildren();
+  if (!selection.length) return;
+  const t = requestTotals(selection);
+  const c = requestStat(say("C411 after acceptance", "Marge C411 après acceptation"), requestBytes(t.after), `${say("Selection", "Sélection")} ${requestBytes(t.debit)}`);
+  if (t.after != null && t.after < 0) c.classList.add("request-warning");
+  panel.append(c);
+  for (const {free, stale, paths, bytes} of requestDiskImpact(selection)) {
+    const after = free != null && bytes != null ? free - bytes : null;
+    const disk = requestStat(say("Destination after acceptance", "Destination après acceptation"), requestDiskBytes(after),
+      [...paths, `${say("Selection", "Sélection")} ${requestBytes(bytes)}`, stale && say("Stale", "Ancienne")].filter(Boolean).join(" · "));
+    if (after == null || stale) disk.append(requestNode("small", say("A current verified destination is required.", "Une mesure vérifiée et à jour est requise.")));
+    if (after != null && after < 0) disk.classList.add("request-warning");
+    panel.append(disk);
+  }
+  const groupSizes = new Map(), members = new Map();
+  for (const {release} of selection) groupSizes.set(release.hash, (groupSizes.get(release.hash) || 0) + 1);
+  for (const {row,release} of selection) {
+    const size = Math.ceil(release.size / groupSizes.get(release.hash));
+    const share = Math.ceil(Math.min(size, row.quoted ?? size) / row.participants.length);
+    for (const p of row.participants) {
+      const item = members.get(p.account) || {reserved: 0, charge: 0, count: 0, limits: p.limits};
+      item.reserved += p.reserved; item.charge += share; item.count++; members.set(p.account, item);
+    }
+  }
+  for (const [id, item] of members) {
+    const m = requestReview.members.find(v => v.id === id);
+    const quota = requestStat(m?.name || id, requestRemaining(m?.bytes_limit, m ? m.bytes_used - item.reserved + item.charge : undefined, requestBytes),
+      `${say("Member charge", "Part du membre")} ${requestBytes(item.charge)} · ${say("Already reserved", "Déjà réservé")} ${requestBytes(item.reserved)}`);
+    if ((item.limits.bytes_left != null && item.charge > item.limits.bytes_left) || (item.limits.count_left != null && item.count > item.limits.count_left)) {
+      quota.classList.add("request-warning");
+      quota.append(requestNode("strong", say("Weekly quota exceeded. The override will be recorded.", "Quota hebdomadaire dépassé. La dérogation sera consignée.")));
+    }
+    panel.append(quota);
+  }
+}
+function requestDiskFree(destination) {
+  if (!destination?.verified) return null;
+  return requestReview.storage?.disks.find(d => d.id === destination.disk_id)?.available_bytes ?? null;
+}
+function requestDiskImpact(selection) {
+  const charges = new Map(), unique = new Map(selection.map(s => [s.release.hash, s.release]));
+  for (const release of unique.values()) {
+    const s = requestReview.storageByCategory?.get(String(release.category || ""));
+    const d = s?.destination;
+    const disk = d?.verified && s.disks.find(v => v.id === d.disk_id);
+    const id = disk?.id || "?";
+    const charge = charges.get(id) || {free: disk?.available_bytes, stale: disk?.stale, paths: new Set(), bytes: 0};
+    charge.paths.add(d?.client_path || say("Destination unknown", "Destination inconnue"));
+    charge.bytes = charge.bytes == null || release.size == null ? null : charge.bytes + release.size;
+    charges.set(id, charge);
+  }
+  return [...charges.values()];
+}
+async function loadRequestStorage(category = "", selection = []) {
+  const client = requestReview.client;
+  const categories = [...new Set([String(category || ""), ...selection.map(s => String(s.release.category || ""))])];
+  const key = JSON.stringify([client, categories, requestReview.destinationId || ""]);
+  if (requestReview.storageKey === key) return;
+  const version = ++requestReview.storageVersion;
+  requestReview.storageKey = key; requestReview.storage = null; requestReview.storageByCategory = null;
+  const results = await Promise.all(categories.map(async value => {
+    const query = new URLSearchParams({client_id:client});
+    if (value) query.set("category", value);
+    if (requestReview.destinationId) query.set("destination_id", requestReview.destinationId);
+    let result;
+    try { result = await api("requests/storage-options?" + query); }
+    catch { result = {disks: [], transfers: [], destinations: [], clients: []}; }
+    result.destination = result.destinations.find(d => d.id === result.selected_id);
+    return [value, result];
+  }));
+  if (requestReview.storageVersion !== version || requestReview.client !== client) return;
+  requestReview.storageByCategory = new Map(results);
+  const result = results[0][1]; requestReview.storage = result;
+  requestReview.destination = requestReview.destinationId && result.destination?.verified ? result.destination.local_path : "";
+  const refresh = requestReview.updateImpact;
+  if (refresh) refresh(); else requestCapacity([]);
+}
+function requestDiskBytes(bytes) {
+  if (!Number.isFinite(bytes)) return say("Unavailable", "Indisponible");
+  const large = Math.abs(bytes) >= 1024 ** 4;
+  const value = bytes / (large ? 1024 ** 4 : 1024 ** 3);
+  return value.toLocaleString(say("en", "fr"), {maximumFractionDigits: large ? 2 : 1})
+    + (large ? say(" TiB", " To") : say(" GiB", " Go"));
+}
+function requestDestinationControl(show) {
+  const s = requestReview.storage, detail = $("request-storage");
+  if (!detail) return;
+  detail.replaceChildren();
+  if (!s || !show) return;
+  const controls = requestNode("div", undefined, "toolbar");
+  const destination = requestNode("select"); destination.setAttribute("aria-label", say("Destination", "Destination"));
+  destination.append(new Option(say("Automatic destination", "Destination automatique"), ""));
+  for (const d of s.destinations) {
+    const option = new Option(d.client_path || d.local_path, d.id); option.disabled = !d.verified; destination.append(option);
+  }
+  destination.value = requestReview.destinationId || "";
+  destination.onchange = () => {
+    requestReview.destinationId = destination.value; requestReview.destination = "";
+    if (requestReview.updateImpact) requestReview.updateImpact();
+    else { void loadRequestStorage(); requestCapacity([]); }
+  };
+
+  if (s.destinations.length) controls.append(destination);
+  detail.append(controls);
+}

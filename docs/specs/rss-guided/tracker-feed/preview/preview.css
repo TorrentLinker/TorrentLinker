@@ -1,0 +1,25 @@
+/* Preview chrome only: the toolbar and the #180 marks. Not part of the real view. */
+#preview-bar {
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  margin: -12px -16px 10px -8px; padding: 6px 12px; background: var(--raised); border-bottom: 1px solid var(--line); font-size: 12px;
+}
+#preview-bar select, #preview-bar button { padding: 3px 8px; font-size: 12px; }
+.pv-switch { display: inline-flex; gap: 4px; align-items: center; }
+.n180, .n180g { position: relative; }
+html.show-180 .n180 { outline: 1.5px dashed #e0a100; outline-offset: 2px; }
+html.show-180 .n180::after {
+  content: "#180"; position: absolute; top: -9px; right: 2px; z-index: 2; padding: 0 4px; border-radius: 3px;
+  background: #e0a100; color: #000; font: 700 9px/13px system-ui; pointer-events: none; letter-spacing: .3px;
+}
+html.show-180 .n180g { outline: 1.5px dashed #2a9d8f; outline-offset: 2px; }
+html.show-180 .n180g::after {
+  content: "#genre"; position: absolute; top: -9px; right: 2px; z-index: 2; padding: 0 4px; border-radius: 3px;
+  background: #2a9d8f; color: #000; font: 700 9px/13px system-ui; pointer-events: none; letter-spacing: .3px;
+}
+html.show-180 .tracker-badge.n180g::after, html.show-180 .tracker-cell .n180g::after { content: none; }
+html.show-180 th.n180 { top: -2px; }
+/* Small inline badges get the outline only: a label would cover the subscription name above. */
+html.show-180 .tracker-badge.n180::after, html.show-180 .tracker-cell.n180::after, html.show-180 .state-cell.n180::after { content: none; }
+@media (max-width: 700px) {
+  #preview-bar { margin: -8px -8px 8px -8px; }
+}

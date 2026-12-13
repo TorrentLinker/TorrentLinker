@@ -1,0 +1,51 @@
+# Standalone example: copy this file into an empty folder as compose.yaml, no checkout needed.
+#   1. Put the web password (12 characters or more) in web-password.txt next to it, mode 600.
+#   2. Set the media path and the image tag below, then run: docker compose up -d
+#   3. Open http://localhost:8787 and follow the setup assistant.
+# Tags: beta (latest preview, recommended), latest (stable), or a fixed version such as 1.0.0-beta.16.
+services:
+  torrentlinker:
+    image: ghcr.io/torrentlinker/torrentlinker:beta
+    # The image runs as UID/GID 1000; to read media owned by another account, set user: "UID:GID"
+    # and make the config volume writable by it. PUID/PGID initialization is opt-in:
+    # set user: "0:0", add PUID and PGID to environment, and add
+    # cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID] alongside cap_drop below.
+    ports:
+      - "127.0.0.1:8787:8787"  # host only; use the host's LAN address for LAN access
+    environment:
+      TL_WEB_PASSWORD_FILE: /run/secrets/web_password
+      # Portainer or no file? Replace the line above with: TL_WEB_PASSWORD: ${WEB_PASSWORD}
+      TL_STORAGE_ROOTS: /data
+      # Behind an HTTPS reverse proxy:
+      # TL_SECURE_COOKIE: "1"
+      # TL_ROOT_PATH: /torrentlinker
+      # A reverse proxy can sign users in instead of this password: see the Web UI guide;
+      # compose.traefik.yaml is a Traefik example.
+      # Self-updating browser companion (guide: companion.md, "Automatic updates"):
+      # TL_COMPANION_DIR: /companion
+      # TL_PUBLIC_URL: https://torrentlinker.example.org
+      # TL_COMPANION_HOST_DIR: /home/me/torrentlinker-companion  # path shown in Settings
+      # Optional secret files instead of typing keys in the web UI:
+      # TL_INDEXER_API_KEY_FILE: /run/secrets/indexer_api_key
+    secrets:
+      - web_password
+    volumes:
+      - config:/config
+      - /srv/media:/data:ro  # the folder your torrent client downloads into
+      # - /home/me/torrentlinker-companion:/companion  # with TL_COMPANION_DIR above
+    # Reach a client running on the Docker host as http://host.docker.internal:8080
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  web_password:
+    file: ./web-password.txt
+  # indexer_api_key:
+  #   file: ./indexer-api-key.txt
+
+volumes:
+  config:

@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Web server deployment credentials and local state
+/deploy/web-password.txt
+/torrentlinker-data/
+
+# Local SearXNG service, configuration and secrets
+/deploy/searxng/
+
+# The bundled Catalogue and its key: made by the release build, never committed (ADR-0019)
+/src/torrentlinker/assets/catalogue.tlcat
+/src/torrentlinker/_catalogue_key.py
+/catalogue.json.xz
+
+/src/torrentlinker/assets/media.tlcat

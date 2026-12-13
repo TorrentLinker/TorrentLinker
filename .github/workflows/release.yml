@@ -1,0 +1,237 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    # Skipped while releases are built locally (scripts/release_local.sh); container and release follow
+    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && github.ref == 'refs/heads/release/beta51-migration' }}
+    runs-on: ubuntu-22.04
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Qt runtime libraries
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libxcb-cursor0 libpulse0 libva2 libva-drm2 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 desktop-file-utils pulseaudio
+      - run: pip install '.[package]'
+      - name: Bundle the Catalogue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
+          CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
+          MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
+        run: |
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
+          gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
+          python -c 'import hashlib, os, pathlib; p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "catalogue.json.xz"; assert hashlib.sha256(p.read_bytes()).hexdigest() == "4bb2824be7a752dcf8907eb9d72b23bec8df006fd45c0c4cf8f524ba08a5d24c", "Wrong beta.51 catalogue"'
+          python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
+          rm "$RUNNER_TEMP/catalogue.json.xz"
+          pip install --no-deps .
+      - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
+        working-directory: packaging
+      - name: Bundled audio dependency
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          assert list(Path('dist/torrentlinker').rglob('libpulse.so.0')), 'PulseAudio library missing from bundle'
+          PY
+      - run: packaging/build_appimage.sh
+      - name: Verify host graphics runtime policy
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          root = Path('build/AppDir')
+          forbidden = [p for pattern in ('libstdc++.so*', 'libgcc_s.so*') for p in root.rglob(pattern)]
+          assert not forbidden, f'Compiler runtimes would shadow system Mesa dependencies: {forbidden}'
+          PY
+      - name: Smoke test
+        env:
+          QT_AUDIO_BACKEND: pulseaudio
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci
+          pactl set-default-sink ci
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout 240 dist/TorrentLinker-x86_64.AppImage --smoke-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/TorrentLinker-x86_64.AppImage
+
+  windows:
+    # Skipped while releases are built locally (scripts/release_local.sh); container and release follow
+    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && github.ref == 'refs/heads/release/beta51-migration' }}
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install '.[package]'
+      - name: Bundle the Catalogue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
+          CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
+          MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
+        run: |
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
+          gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
+          python -c 'import hashlib, os, pathlib; p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "catalogue.json.xz"; assert hashlib.sha256(p.read_bytes()).hexdigest() == "4bb2824be7a752dcf8907eb9d72b23bec8df006fd45c0c4cf8f524ba08a5d24c", "Wrong beta.51 catalogue"'
+          python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
+          rm "$RUNNER_TEMP/catalogue.json.xz"
+          pip install --no-deps .
+      - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
+        working-directory: packaging
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\TorrentLinker.exe -ArgumentList "--smoke-test" -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            $p.Kill()
+            throw "smoke test exceeded 120 seconds"
+          }
+          if ($p.ExitCode -ne 0) {
+            throw "smoke test failed with exit code $($p.ExitCode)"
+          }
+      - name: Collect Windows smoke diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:APPDATA\TorrentLinker" -Filter torrentlinker.log -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/TorrentLinker.exe
+
+  macos:
+    # Skipped while releases are built locally (scripts/release_local.sh); container and release follow
+    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && github.ref == 'refs/heads/release/beta51-migration' }}
+    # Apple Silicon only; the app is ad-hoc signed, not notarized, so Gatekeeper asks once
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install '.[package]'
+      - name: Bundle the Catalogue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
+          CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
+          MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
+        run: |
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
+          gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
+          python -c 'import hashlib, os, pathlib; p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "catalogue.json.xz"; assert hashlib.sha256(p.read_bytes()).hexdigest() == "4bb2824be7a752dcf8907eb9d72b23bec8df006fd45c0c4cf8f524ba08a5d24c", "Wrong beta.51 catalogue"'
+          python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
+          rm "$RUNNER_TEMP/catalogue.json.xz"
+          pip install --no-deps .
+      - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
+        working-directory: packaging
+      - name: Smoke test
+        run: |
+          if ! python -c 'import subprocess; subprocess.run(["dist/TorrentLinker.app/Contents/MacOS/torrentlinker", "--smoke-test"], check=True, timeout=120)'; then
+            find "$HOME/Library" -name torrentlinker.log -exec cat {} \; 2>/dev/null
+            exit 1
+          fi
+      - name: Disk image
+        run: |
+          mkdir dmg && cp -R dist/TorrentLinker.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname TorrentLinker -srcfolder dmg -ov -format UDZO dist/TorrentLinker-macOS-arm64.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/TorrentLinker-macOS-arm64.dmg
+
+  container:
+    # Built and tested on every run; pushed to GHCR only for a tag, once every desktop build passed
+    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' }}
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/torrentlinker/torrentlinker
+      DOCKER_BUILD_RECORD_UPLOAD: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: Bundle the Catalogue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
+          CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
+          MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
+        run: |
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
+          gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
+          python -c 'import hashlib, os, pathlib; p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "catalogue.json.xz"; assert hashlib.sha256(p.read_bytes()).hexdigest() == "4bb2824be7a752dcf8907eb9d72b23bec8df006fd45c0c4cf8f524ba08a5d24c", "Wrong beta.51 catalogue"'
+          python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
+          rm "$RUNNER_TEMP/catalogue.json.xz"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build for the smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: torrentlinker:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test
+        run: |
+          echo smoke-password > "$RUNNER_TEMP/pw"
+          chmod 644 "$RUNNER_TEMP/pw"
+          docker run -d --name tl -p 8787:8787 -e TL_WEB_PASSWORD_FILE=/run/pw -v "$RUNNER_TEMP/pw:/run/pw:ro" torrentlinker:smoke
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:8787/healthz && exit 0; sleep 2; done
+          docker logs tl
+          exit 1
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=1.0.0-beta.51
+            type=raw,value=beta
+      - if: github.ref == 'refs/heads/release/beta51-migration'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.ref == 'refs/heads/release/beta51-migration'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+

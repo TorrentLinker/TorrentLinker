@@ -1,0 +1,57 @@
+General
+Complete name                            : /tmp/media/vid/film_webdl_1080p.mp4
+Format                                   : MPEG-4
+Format profile                           : Base Media
+Codec ID                                 : isom (isom/iso2/avc1/mp41)
+File size                                : 95.3 KiB
+Duration                                 : 1 s 0 ms
+Overall bit rate                         : 781 kb/s
+Frame rate                               : 2.000 FPS
+Writing application                      : Lavf63.1.102
+
+Video
+ID                                       : 1
+Format                                   : AVC
+Format/Info                              : Advanced Video Codec
+Format profile                           : High 4:4:4 Predictive@L4
+Format settings                          : 1 Ref Frames
+Format settings, CABAC                   : No
+Format settings, Reference frames        : 1 frame
+Codec ID                                 : avc1
+Codec ID/Info                            : Advanced Video Coding
+Duration                                 : 1 s 0 ms
+Bit rate                                 : 637 kb/s
+Maximum bit rate                         : 6 000 kb/s
+Width                                    : 1 920 pixels
+Height                                   : 1 080 pixels
+Display aspect ratio                     : 16:9
+Frame rate mode                          : Constant
+Frame rate                               : 2.000 FPS
+Chroma subsampling                       : 4:4:4
+Bit depth                                : 8 bits
+Scan type                                : Progressive
+Bits/(Pixel*Frame)                       : 0.154
+Stream size                              : 77.7 KiB (82%)
+Codec configuration box                  : avcC
+
+Audio
+ID                                       : 2
+Format                                   : AAC LC
+Format/Info                              : Advanced Audio Codec Low Complexity
+Codec ID                                 : mp4a-40-2
+Duration                                 : 1 s 0 ms
+Source duration                          : 1 s 23 ms
+Source_Duration_LastFrame                : -22 ms
+Bit rate mode                            : Constant
+Bit rate                                 : 128 kb/s
+Channel(s)                               : 2 channels
+Channel layout                           : L R
+Sampling rate                            : 44.1 kHz
+Frame rate                               : 43.066 FPS (1024 SPF)
+Compression mode                         : Lossy
+Stream size                              : 15.6 KiB (16%)
+Source stream size                       : 16.0 KiB (17%)
+Language                                 : French
+Default                                  : Yes
+Alternate group                          : 1
+

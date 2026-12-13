@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>TorrentLinker companion</title
+  ><link rel="stylesheet" href="style.css" />
+  <main>
+    <small>TORRENTLINKER · BROWSER COMPANION</small>
+    <h1>Your profile stays up to date.</h1>
+    <p>
+      Click Connect companion in TorrentLinker once. This browser keeps the
+      connection across restarts and updates your profile every two minutes
+      while a signed-in c411 tab is open.
+    </p>
+    <section>
+      <h2>Connection</h2>
+      <p id="destination">Not connected</p>
+      <p role="status" id="status"></p>
+      <p id="last-sync"></p>
+      <button id="pause" disabled>Pause companion</button>
+      <button id="forget" disabled>Disconnect and forget</button>
+    </section>
+    <section>
+      <h2>tr4ker</h2>
+      <p id="t4k-destination">Not connected</p>
+      <p role="status" id="t4k-status"></p>
+      <p id="t4k-last-sync"></p>
+      <p>
+        Read in a signed-in tr4ker tab: account, ratio, credits and your seedtime
+        payouts. Your API key, passkey, cookies and two-factor details never leave
+        the browser.
+      </p>
+      <button id="t4k-pause" disabled>Pause tr4ker</button>
+      <button id="t4k-forget" disabled>Disconnect tr4ker</button>
+    </section>
+    <section>
+      <h2>What is synced</h2>
+      <p>
+        Account identity, Zen balance, class, level, transfer totals, total seed
+        time, validated upload count and active seed count. When you import or enable
+        Community, active seed titles/hashes, writable general/class channels and
+        action counters are also sent to your connected TorrentLinker app.
+        Cookies, CSRF tokens and API keys stay in the browser.
+      </p>
+      <p>
+        Sign in to c411 with the account shown in TorrentLinker. If your session
+        expires or the account changes, updates wait until that account is
+        signed in again.
+      </p>
+    </section>
+    <section>
+      <h2>Actions you schedule</h2>
+      <p>Manage comments, votes and general/class chat in Zen → Community.
+        Only drafts you explicitly queue can be sent, while the queue is enabled.
+        The app controls timers and daily limits. Pausing this companion pauses
+        profile updates, descriptor downloads and community actions.</p>
+      <p>Posting receipts are retained until the app acknowledges them, including
+        across browser restarts and reconnects. An uncertain send is never repeated
+        automatically. No media uploads are performed.</p>
+    </section>
+    <section>
+      <h2>Share a Community preset</h2>
+      <p>Choose an exported RSS, ReleaseScore or prompt JSON. The linked app removes private data and returns a preview. Only your confirmed preview is sent to torrentlinker.fr.</p>
+      <label>Preset JSON <input id="creation-file" type="file" accept=".json,application/json"></label>
+      <label>Public title <input id="creation-title" maxlength="120"></label>
+      <label>Description <textarea id="creation-description" maxlength="4000"></textarea></label>
+      <label>Licence <select id="creation-license"><option>CC-BY-4.0</option><option>CC-BY-SA-4.0</option><option>CC0-1.0</option><option>MIT</option><option>own-work</option></select></label>
+      <button id="creation-prepare">Prepare sanitized preview</button>
+      <pre id="creation-preview"></pre>
+      <label><input id="creation-rights" type="checkbox">I reviewed this preview and can share it under this licence.</label>
+      <button id="creation-publish" disabled>Publish reviewed preset</button>
+      <p id="creation-status" role="status"></p>
+    </section>
+  </main>
+  <script type="module" src="companion.js"></script>
+</html>
