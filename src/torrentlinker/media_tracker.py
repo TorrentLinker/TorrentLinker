@@ -18,7 +18,9 @@ from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin
 
+import httpx
 from guessit import guessit
 
 from torrentlinker import media_artwork
@@ -749,20 +751,37 @@ class TrackerRows:
             )
         site = best.get("tracker", DEFAULT_TRACKER)
         indexer = setup.indexer() if site == DEFAULT_TRACKER else setup.tracker_indexer(site)
+        store = self._site_store(setup, site)
+        if site == DEFAULT_TRACKER and not indexer.is_c411:
+            # The primary slot can be a private Torznab endpoint. Older suggestions
+            # store only the hash; the catalogue still holds its own redacted enclosure.
+            row = store.catalogue_row(infohash)
+            if row is None or not row.download_url:
+                raise ValueError("This release has no download link from its Indexer.")
+            url = urljoin(indexer.url, indexer.unredact(row.download_url))
+            endpoint, target = httpx.URL(indexer.url), httpx.URL(url)
+            if (
+                target.scheme not in {"http", "https"}
+                or target.scheme != endpoint.scheme
+                or target.netloc != endpoint.netloc
+                or target.userinfo
+            ):
+                raise ValueError("This release's download link is outside its Indexer.")
+            details = row.details_url
+        else:
+            url = indexer.unredact(best.get("download_url") or download_url(infohash))
+            details = f"{tracker(site).origin}/torrents/{infohash}"
         candidate = Candidate(
             best["name"],
             best["size"],
-            indexer.unredact(best.get("download_url") or download_url(infohash)),
+            url,
             best["seeders"],
             infohash,
-            f"{tracker(site).origin}/torrents/{infohash}",
+            details,
             categories=(category,) if category is not None else (),
         )
         added = enqueue(
-            self._site_store(setup, site),
-            indexer,
-            candidate,
-            folder or setup.verified_download_folder(category),
+            store, indexer, candidate, folder or setup.verified_download_folder(category)
         )
         return {"queued": bool(added), "title": best["name"], "tracker": site}
 

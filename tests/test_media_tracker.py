@@ -234,6 +234,54 @@ def test_queueing_a_tracker_film_needs_its_download_folder(library, monkeypatch,
         library.tracker_enqueue("default", setup_with(folder=tmp_path), "0" * 40)
 
 
+@pytest.mark.parametrize("endpoint", ["primary", "other host", "other port", "missing"])
+def test_a_local_primary_indexer_supplies_its_own_catalogue_download(library, tmp_path, endpoint):
+    import httpx
+
+    from tests.test_send import release
+    from torrentlinker.download_queue import entries
+    from torrentlinker.indexer import API_KEY_PLACEHOLDER, Indexer
+    from torrentlinker.torrent_meta import read_torrent
+
+    data = release(tmp_path)
+    infohash = read_torrent(data).infohash
+    origin = "http://primary.example:9117"
+    url = f"{origin}/dl/{infohash}?apikey={API_KEY_PLACEHOLDER}"
+    urls = {
+        "primary": url,
+        "other host": url.replace("primary.example", "other.example"),
+        "other port": url.replace("9117", "9118"),
+        "missing": "",
+    }
+    store = library.setup("default").store
+    store.save_catalogue(
+        [CatalogueRow(infohash, REVENANT_RELEASES[0][0], 4 * GB, 5, 2030, urls[endpoint], "", 1)]
+    )
+    requested = []
+
+    def serve(request):
+        requested.append(request.url)
+        return httpx.Response(200, content=data)
+
+    with httpx.Client(transport=httpx.MockTransport(serve)) as http:
+        indexer = Indexer(origin + "/api", "fixture-key", http=http, cache=store)
+        setup = setup_with(store=store, folder=tmp_path)
+        setup.indexer = lambda: indexer
+        film_key, film = next(iter(library._library_films("default").items()))
+        upgrade = library._upgrade(setup, film)
+        library._tracker_save("default", "tracker-upgrade", film_key, upgrade)
+        if endpoint != "primary":
+            with pytest.raises(ValueError, match="Indexer"):
+                library.tracker_enqueue("default", setup, infohash)
+            assert not requested and not entries(store)
+            return
+        assert library.tracker_enqueue("default", setup, infohash)["queued"]
+        assert [str(u) for u in requested] == [indexer.unredact(url)]
+        [queued] = entries(store)
+        assert queued.candidate.download_url == url
+        assert queued.candidate.details_url == ""
+
+
 def test_desktop_media_service_downloads_a_tracker_release_by_its_hash():
     from torrentlinker.media_browser import MediaBrowserService
 
