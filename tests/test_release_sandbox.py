@@ -283,6 +283,31 @@ def test_every_container_is_a_labelled_tlrel_one_on_the_internal_network(role, t
         )
 
 
+def test_each_container_gets_its_own_writable_ssd_temp_and_shared_memory(docker, tmp_path):
+    sandbox.prepare(tmp_path)
+    for role in sandbox.ROLES:
+        cmd = sandbox.command(role, tmp_path)
+        mounts = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-v"]
+        for folder, target in (("tmp", "/tmp"), ("shm", "/dev/shm")):
+            source = tmp_path / "runtime" / role / folder
+            assert f"{source}:{target}" in mounts
+            assert source.is_dir()
+            assert source.stat().st_mode & 0o7777 == 0o1777
+
+
+def test_up_refuses_a_preexisting_container_with_ram_backed_shared_memory(
+    docker, tmp_path, monkeypatch
+):
+    calls, answers = docker
+    monkeypatch.setattr(sandbox, "wait", lambda roles: None)
+    answers["docker ps -aq"] = "previous-tracker"
+    answers["docker network inspect"] = "10.9.0.0/16"
+    answers["docker inspect"] = "[]"
+    with pytest.raises(SystemExit, match="recreate tlrel-tracker"):
+        sandbox.up(tmp_path, ["tracker"])
+    assert ("docker", "start", "tlrel-tracker") not in calls
+
+
 def test_the_torrentlinker_container_is_the_sandbox_image_with_the_data_folder(tmp_path):
     cmd = sandbox.command("tl", tmp_path)
     assert cmd[-1] == "torrentlinker:sandbox-beta52"

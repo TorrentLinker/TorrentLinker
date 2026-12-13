@@ -140,12 +140,19 @@ def folders(base: Path) -> dict[str, Path]:
     }
 
 
+def runtime_mounts(base: Path, role: str) -> dict[str, Path]:
+    runtime = base.resolve() / "runtime" / role
+    return {"/tmp": runtime / "tmp", "/dev/shm": runtime / "shm"}
+
+
 def command(role: str, base: Path) -> list[str]:
     """The `docker run` of one role. Every one is a tlrel-* container, labelled, on the internal
     network, with no published port."""
     d = folders(base)
     owner = ["-e", f"PUID={os.getuid()}", "-e", f"PGID={os.getgid()}", "-e", "TZ=UTC"]
     head = ["docker", "run", "-d", "--name", name(role), "--label", LABEL, "--network", NETWORK]
+    for target, source in runtime_mounts(base, role).items():
+        head.extend(["-v", f"{source}:{target}"])
     if role == "tracker":
         return [*head, "--restart", "no", TRACKER_IMAGE]
     if role == "seeder":
@@ -387,6 +394,10 @@ def build_image() -> None:
 def prepare(base: Path) -> None:
     for path in folders(base).values():
         path.mkdir(parents=True, exist_ok=True)
+    for role in ROLES:
+        for directory in runtime_mounts(base, role).values():
+            directory.mkdir(parents=True, exist_ok=True)
+            directory.chmod(0o1777)  # container users share their own /tmp and /dev/shm
     for folder in ("transmission", "seeder-config"):
         settings = folders(base)[folder] / "settings.json"
         if not settings.exists():
@@ -450,6 +461,16 @@ def up(base: Path, roles: list[str], *, build: bool = False) -> None:
         if role not in chosen:
             continue
         if run("docker", "ps", "-aq", "-f", f"name=^{name(role)}$"):
+            mounts = json.loads(run("docker", "inspect", "-f", "{{json .Mounts}}", name(role)))
+            bound = {
+                mount["Destination"]: Path(mount["Source"])
+                for mount in mounts
+                if mount["Type"] == "bind" and mount["RW"]
+            }
+            if not runtime_mounts(base, role).items() <= bound.items():
+                raise SystemExit(
+                    f"recreate {name(role)} with writable SSD mounts for /tmp and /dev/shm"
+                )
             run("docker", "start", name(role), check=False)
         else:
             run(*command(role, base))
