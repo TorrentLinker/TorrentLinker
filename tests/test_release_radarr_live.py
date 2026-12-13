@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 
@@ -138,13 +139,25 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         if reqs.is_file():
             shutil.copyfile(reqs, folder / "indexer-http.jsonl")
 
-        def ready(page):
-            rss = page.frame_locator("#feeds-frame")
-            rss.get_by_role("tab", name="Suivis", exact=True).click()
-            film = rss.locator("#follows-body tbody tr").filter(has_text=FILM["title"])
-            film.get_by_text(label, exact=True).wait_for()
+        show_torrents = step in {"03-linked", "05-sharing", "06-finished"}
 
-        release_screen(app, ENV["TL_REL_PASSWORD"], folder / "follows.png", "feeds", ready)
+        def ready(page):
+            if show_torrents:
+                client = page.frame_locator("#torrents-frame")
+                row = client.locator("tbody tr").filter(has_text=label)
+                row.wait_for()
+                if step == "05-sharing":
+                    row.locator(".ending-badge").wait_for()
+            else:
+                rss = page.frame_locator("#feeds-frame")
+                rss.get_by_role("tab", name="Suivis", exact=True).click()
+                film = rss.locator("#follows-body tbody tr").filter(has_text=FILM["title"])
+                film.wait_for()
+                if label:
+                    film.get_by_text(label, exact=True).wait_for()
+
+        view = "torrents" if show_torrents else "feeds"
+        release_screen(app, ENV["TL_REL_PASSWORD"], folder / f"{view}.png", view, ready)
 
     try:
         owner.post(
@@ -181,6 +194,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
                         "url": "http://tlrel-l2-indexer:9117/api",
                         "api_key": sandbox.INDEXER_KEY,
                     },
+                    "proxy": {"address": "", "username": "", "torrent_client": False},
                     "tmdb_api_key": "sandbox-tmdb-key",
                 }
             },
@@ -188,6 +202,8 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         owner.post(
             "/api/settings/release_score", {"value": {**release_settings, "threshold": threshold}}
         )
+        for feature in ("files", "organisation", "ranger"):
+            owner.post(f"/api/settings/features/{feature}", {"enabled": True})
         prefix = "/api/files/organisation"
         owner.post(prefix + "/role", {"path": "/data/Movies", "role": "lib", "kind": "films"})
         owner.post(prefix + "/role", {"path": "/data/complete", "role": "prov"})
@@ -272,7 +288,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         assert seeding()
         capture(
             "03-linked",
-            "Dans la bibliothèque",
+            old["name"],
             library=library,
             target=str(target.relative_to(data)),
         )
@@ -280,8 +296,18 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         incoming = path.with_suffix(".new")
         incoming.write_text(json.dumps([old, better]))
         incoming.replace(path)
-        catalogue = owner.job(owner.post("/api/jobs", {"kind": "catalogue"})["id"])
+        catalogue = owner.job(
+            owner.post("/api/jobs", {"kind": "catalogue", "catalogue_root": 1})["id"]
+        )
         assert catalogue["status"] == "completed", catalogue
+        # The job can complete successfully with no categories configured on a fresh install.
+        # Read the actual stored rows before allowing the follow to rank its next release.
+        database = case / "tl/config/catalogue.sqlite"
+        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as db:
+            indexed = dict(
+                db.execute("SELECT infohash, title FROM catalogue WHERE category = 2040")
+            )
+        assert indexed == {r["infohash"]: r["name"] for r in (old, better)}, indexed
         # Re-read library metadata through the application just as the Owner can.
         assert owner.job(owner.post("/api/media/scan")["id"])["status"] == "completed"
         owner.call("PATCH", route, json={"upgrade": True, "upgrade_to": "1080p"}).raise_for_status()
@@ -305,14 +331,14 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         finally:
             capture(
                 "04-upgrade",
-                "Dans la bibliothèque",
+                "",
                 follow=film(),
                 replacements=owner.get("/api/media/replacements"),
             )
         assert run["old_hash"] == old["infohash"] and run["actor"] == "follow" and run["wait"]
 
         def replaced():
-            owner.post("/api/media/replacements/tick")
+            owner.post(f"/api/media/replacements/tick?client_id={run['client']}")
             return replacement()
 
         until(
@@ -325,7 +351,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
             r["hashString"] for r in torrents(host, "uploadRatio") if r["uploadRatio"] >= 1
         ]
         assert not any(d["items"] for d in owner.get("/api/files/trash")["disks"])
-        capture("05-sharing", "Dans la bibliothèque", replacement=replacement())
+        capture("05-sharing", old["name"], replacement=replacement())
         # Only the original generated seed and this downloader have the old payload.
         # Pause that one seed, so the new peer must earn this client's share ratio.
         seeder = sandbox.ip(INSTANCES["seeder"])
@@ -381,7 +407,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         )
         capture(
             "06-finished",
-            "Dans la bibliothèque",
+            better["name"],
             trash=final,
             replacement=replacement(),
             radarr_running=False,
