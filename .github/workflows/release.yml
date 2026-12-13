@@ -21,21 +21,19 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libxcb-cursor0 libpulse0 libva2 libva-drm2 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 desktop-file-utils pulseaudio
       - run: pip install '.[package]'
       - name: Bundle the Catalogue
-        # From the private repository's "catalogue" release; without the token the build
-        # ships no Catalogue and the app falls back to Zen Lab (ADR-0019).
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
           CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
           MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::No CATALOGUE_TOKEN secret: this build ships without a Catalogue"
-            exit 0
-          fi
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
           gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
           # A tagged release refuses an export older than two days (ADR-0019).
           python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
           rm "$RUNNER_TEMP/catalogue.json.xz"
           pip install --no-deps .
       - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
@@ -81,21 +79,19 @@ jobs:
           python-version: "3.12"
       - run: pip install '.[package]'
       - name: Bundle the Catalogue
-        # From the private repository's "catalogue" release; without the token the build
-        # ships no Catalogue and the app falls back to Zen Lab (ADR-0019).
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
           CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
           MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::No CATALOGUE_TOKEN secret: this build ships without a Catalogue"
-            exit 0
-          fi
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
           gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
           # A tagged release refuses an export older than two days (ADR-0019).
           python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
           rm "$RUNNER_TEMP/catalogue.json.xz"
           pip install --no-deps .
       - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
@@ -136,21 +132,19 @@ jobs:
           python-version: "3.12"
       - run: pip install '.[package]'
       - name: Bundle the Catalogue
-        # From the private repository's "catalogue" release; without the token the build
-        # ships no Catalogue and the app falls back to Zen Lab (ADR-0019).
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
           CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
           MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::No CATALOGUE_TOKEN secret: this build ships without a Catalogue"
-            exit 0
-          fi
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
           gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
           # A tagged release refuses an export older than two days (ADR-0019).
           python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
           rm "$RUNNER_TEMP/catalogue.json.xz"
           pip install --no-deps .
       - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build torrentlinker.spec
@@ -188,21 +182,19 @@ jobs:
           python-version: "3.12"
       - run: pip install .
       - name: Bundle the Catalogue
-        # From the private repository's "catalogue" release; without the token the build
-        # ships no Catalogue and the app falls back to Zen Lab (ADR-0019).
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.CATALOGUE_TOKEN }}
           CATALOGUE_REPO: ${{ vars.CATALOGUE_REPO || 'TorrentLinker/torrentlinker-catalogue' }}
           MAX_AGE: ${{ startsWith(github.ref, 'refs/tags/') && '--max-age-hours 48' || '' }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::No CATALOGUE_TOKEN secret: this build ships without a Catalogue"
-            exit 0
-          fi
+          : "${GH_TOKEN:?The private catalogue is required for release builds}"
           gh release download catalogue --repo "$CATALOGUE_REPO" --pattern catalogue.json.xz --dir "$RUNNER_TEMP"
           # A tagged release refuses an export older than two days (ADR-0019).
           python scripts/bundle_catalogue.py "$RUNNER_TEMP/catalogue.json.xz" $MAX_AGE
+          test -s src/torrentlinker/assets/catalogue.tlcat
+          test -s src/torrentlinker/assets/media.tlcat
+          test -s src/torrentlinker/_catalogue_key.py
           rm "$RUNNER_TEMP/catalogue.json.xz"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
