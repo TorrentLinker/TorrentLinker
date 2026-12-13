@@ -470,7 +470,13 @@ def media_routes(app, agent, assistant):
         if not actor(request).owner:
             return {"available": False}
         target = client(client_id)
-        return replace_context(media, target, media.setup(target), tracker_hash(infohash))
+        return replace_context(
+            media,
+            target,
+            media.setup(target),
+            tracker_hash(infohash),
+            app.state.replacements.storage,
+        )
 
     # Tracker Series: what the Trackers hold of series and anime series (#215, #218). The Séries
     # Permission browses the series, the Anime Permission the anime; a Member never gets a release.

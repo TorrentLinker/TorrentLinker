@@ -13,9 +13,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from torrentlinker.domain import Torrent
+from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_replace import SEEDING, FinRule, Placement, placement
 from torrentlinker.media import VIDEO, identity
 from torrentlinker.paths import PathMapper
+from torrentlinker.reconcile import _hardlink
+from torrentlinker.reseed_links import plain_path, relative_path
 
 
 def _top_level(torrent, mapper: PathMapper) -> list[Path]:
@@ -29,7 +33,58 @@ def _free(folder: Path) -> int:
     return stat.f_bavail * stat.f_frsize
 
 
-def replace_context(media, client_id: str, setup, infohash: str) -> dict[str, Any]:
+def _linked_release(
+    path: Path,
+    partners: list[Path],
+    storage: FileStorage,
+    setup,
+    mapper: PathMapper,
+) -> tuple[Torrent, list[Path]]:
+    """Identify a Ranger-linked film from its registered files. A library folder can
+    contain other editions, so only the old release's individual files go to the trash."""
+    names = {path, *partners}
+    inode = _hardlink(plain_path(path))
+    if inode is None or any(_hardlink(plain_path(p)) != inode for p in partners):
+        raise StorageError("The recorded library hardlink no longer matches its download.")
+    client = setup.client()
+    rows = client.torrents(with_files=False)
+    details: dict[str, tuple[Torrent, set[Path]]] = {}
+
+    def matching(paths: set[Path]):
+        for row in rows:
+            top = Path(mapper.to_local(str(row.content_path or row.save_path)))
+            if not any(p.is_relative_to(top) for p in paths):
+                continue
+            if row.hash not in details:
+                torrent = client.torrent(row.hash, with_files=True)
+                if torrent is None:
+                    continue
+                base = Path(mapper.to_local(str(torrent.save_path)))
+                details[row.hash] = torrent, {base / relative_path(name) for name in torrent.files}
+            torrent, files = details[row.hash]
+            if paths.intersection(files):
+                yield torrent, files
+
+    holders = list(matching(names))
+    if len(holders) != 1:
+        raise StorageError("The linked film needs one confirmed source torrent for replacement.")
+    holder, files = holders[0]
+    cleanup = set(files)
+    for file in files:
+        aliases = storage.partners(file)
+        if aliases:
+            identity = _hardlink(plain_path(file))
+            if identity is None or any(_hardlink(plain_path(p)) != identity for p in aliases):
+                raise StorageError("The recorded library hardlink no longer matches its download.")
+            cleanup.update(aliases)
+    if any(t.hash != holder.hash for t, _ in matching(cleanup)):
+        raise StorageError("Another torrent shares files of the linked release.")
+    return holder, sorted(cleanup)
+
+
+def replace_context(
+    media, client_id: str, setup, infohash: str, storage: FileStorage
+) -> dict[str, Any]:
     """The library film this tracker release would replace, or `{"available": False}`."""
     upgrades = media._tracker_cache(client_id, "tracker-upgrade")
     key = next(
@@ -57,27 +112,42 @@ def replace_context(media, client_id: str, setup, infohash: str) -> dict[str, An
     old: dict[str, Any] = {
         "hash": "", "paths": [str(path)], "seeding": False, "hours": 0.0, "ratio": 0.0,
     }  # fmt: skip
-    observed = media.agent.for_client(client_id).observed
-    holder = next(
-        (
-            t
-            for t in observed
-            if any(
-                (Path(mapper.to_local(str(t.save_path))) / name).absolute() == path.absolute()
-                for name in t.files
-            )
-        ),
-        None,
-    )
-    if holder is not None:
-        live = holder
+    live: Torrent | None
+    linked = storage.partners(path)
+    if linked:
         try:
-            live = setup.client().torrent(holder.hash, with_files=False) or holder
-        except Exception:  # noqa: BLE001 - the observed state is good enough
-            pass
+            live, paths = _linked_release(path, linked, storage, setup, mapper)
+        except StorageError as error:
+            return {"available": False, "problem": str(error)}
+        except Exception:  # an offline client cannot confirm which torrent to remove
+            return {
+                "available": False,
+                "problem": "Could not verify the linked film with the Torrent Client.",
+            }
+    else:
+        observed = media.agent.for_client(client_id).observed
+        holder = next(
+            (
+                t
+                for t in observed
+                if any(
+                    (Path(mapper.to_local(str(t.save_path))) / name).absolute() == path.absolute()
+                    for name in t.files
+                )
+            ),
+            None,
+        )
+        live = holder
+        paths = _top_level(holder, mapper) if holder is not None else []
+        if holder is not None:
+            try:
+                live = setup.client().torrent(holder.hash, with_files=False) or holder
+            except Exception:  # noqa: BLE001 - the observed state is good enough
+                pass
+    if live is not None:
         old.update(
-            hash=holder.hash.lower(),
-            paths=[str(p) for p in _top_level(holder, mapper)],
+            hash=live.hash.lower(),
+            paths=[str(p) for p in paths],
             seeding=live.progress >= 1 and live.state.lower() in SEEDING,
             hours=round(live.seeding_time / 3600, 1),
             ratio=round(live.ratio, 2),
@@ -172,8 +242,14 @@ def download_replacing(
     latter sends through `send`, which checks the follows' limits, and is recorded only once
     the send was accepted."""
     context: dict[str, Any] = (
-        replace_context(media, client_id, setup, infohash) if owner else {"available": False}
+        replace_context(media, client_id, setup, infohash, replacements.storage)
+        if owner
+        else {"available": False}
     )
+    if replace and context.get("problem"):
+        raise ValueError(context["problem"])
+    if replace and context["available"]:
+        replacements.storage.refuse_owned(*context["old"]["paths"])
     folder = None
     where: dict[str, Any] | None = None
     if context["available"]:

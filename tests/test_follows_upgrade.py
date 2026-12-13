@@ -5,9 +5,13 @@ the Replace path, with the better release Better versions suggests."""
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+import pytest
 
 from tests.file_features import FILES_ON
 from tests.test_follows import follow, limits, listed, world  # noqa: F401
+from torrentlinker.domain import Torrent
 from torrentlinker.follows import SEARCH_EVERY
 from torrentlinker.media import identity
 
@@ -103,6 +107,99 @@ def test_with_the_switch_on_a_release_above_the_cutoff_replaces_the_film(world):
     assert run["actor"] == "follow" and run["state"] == "downloading"
     row = listed(world)
     assert row["note"] == "upgraded" and NEW_NAME in row["detail"]
+
+
+def linked_film(world):
+    item = hold(world)
+    library_file = world.films / "Dune" / OLD_NAME
+    source = world.films / "complete" / "release" / "original.mkv"
+    source.parent.mkdir(parents=True)
+    source.hardlink_to(library_file)
+    storage = world.app.state.file_storage
+    storage.pair_names(source, library_file)
+    storage.pair_names(source.parent, library_file.parent)
+    old = Torrent(
+        "b" * 40,
+        "release",
+        Path("/downloads/complete"),
+        files={"release/original.mkv": 100},
+        state="uploading",
+    )
+    world.client.by_hash[old.hash] = old
+    return item, source, library_file, old
+
+
+def test_upgrading_a_linked_film_waits_for_its_seed_and_trashes_only_the_old_files(world):
+    item, source, library_file, old = linked_film(world)
+    sibling = library_file.parent / "another-edition.mkv"
+    sibling.write_bytes(b"keep")
+    preview = world.browser.get(f"/api/media/tracker/{NEW_HASH}/replace")
+    assert preview.status_code == 200 and preview.json()["old"]["hash"] == old.hash
+    assert preview.json()["old"]["seeding"] and preview.json()["available"]
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    [run] = runs(world)
+    assert run["wait"] and run["old_hash"] == old.hash
+    assert run["old_items"] == [item]
+    replacements = world.app.state.replacements
+    world.client.by_hash[NEW_HASH] = Torrent(
+        NEW_HASH, NEW_NAME, Path("/downloads"), state="uploading"
+    )
+    replacements.tick(world.client, "default")
+    assert runs(world)[0]["state"] == "seeding-out"
+    assert source.samefile(library_file)
+    assert old.hash in world.client.by_hash
+    world.client._set(old.hash, ratio=2.0)
+    replacements.tick(world.client, "default")
+    assert runs(world)[0]["state"] == "done"
+    assert not library_file.exists() and not source.exists()
+    assert sibling.read_bytes() == b"keep"
+    assert world.client.removed == [(old.hash, False)]
+
+
+@pytest.mark.parametrize("reason", ["two torrents", "no torrent", "changed source", "managed file"])
+def test_a_linked_upgrade_only_sends_after_confirming_ownership(world, reason):
+    _, source, library_file, old = linked_film(world)
+    if reason == "two torrents":
+        from dataclasses import replace
+
+        other = replace(old, hash="e" * 40)
+        world.client.by_hash[other.hash] = other
+    elif reason == "no torrent":
+        del world.client.by_hash[old.hash]
+    elif reason == "changed source":
+        source.unlink()
+        source.write_bytes(b"new")
+    else:
+        world.app.state.file_storage.owner_of = lambda path: (
+            "Managed by Radarr" if path == library_file else ""
+        )
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    assert listed(world)["note"] == "blocked"
+    assert not runs(world) and NEW_HASH not in world.client.by_hash
+    assert library_file.exists() and source.exists()
+
+
+def test_a_second_torrent_sharing_only_a_sidecar_blocks_linked_release_cleanup(world):
+    _, source, _, old = linked_film(world)
+    sidecar = source.parent / "notes.nfo"
+    sidecar.write_bytes(b"notes")
+    client_sidecar = old.save_path / "release" / sidecar.name
+    world.client._set(old.hash, files={**old.files, "release/notes.nfo": 5})
+    other = Torrent(
+        "e" * 40,
+        sidecar.name,
+        client_sidecar.parent,
+        files={sidecar.name: 5},
+        content_path=client_sidecar,
+        state="uploading",
+    )
+    world.client.by_hash[other.hash] = other
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    assert listed(world)["note"] == "blocked"
+    assert not runs(world) and sidecar.is_file()
 
 
 def test_a_film_already_at_its_cutoff_is_not_replaced(world):
