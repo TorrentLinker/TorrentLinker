@@ -139,7 +139,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         if reqs.is_file():
             shutil.copyfile(reqs, folder / "indexer-http.jsonl")
 
-        show_torrents = step in {"03-linked", "05-sharing", "06-finished"}
+        show_torrents = step in {"03-linked", "05-sharing", "06-upgraded-library", "07-finished"}
 
         def ready(page):
             if show_torrents:
@@ -398,6 +398,42 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
             t["hashString"] == better["infohash"] and t["percentDone"] == 1
             for t in torrents(host, "percentDone")
         )
+        better_source = case / "seeder/complete" / better["name"] / better["files"][0]
+        better_download = data / "complete" / better["name"] / better["files"][0]
+        assert not downloaded.exists() and digest(better_download) == digest(better_source)
+        assert not better_download.samefile(better_source)
+        assert digest(better_download) != digest(source)
+
+        # Auto and Ranger poll completions in the background. The library must
+        # end up containing this new file, even after the old two names are trashed.
+        def upgraded_library_file():
+            return next(
+                (p for p in (data / "Movies").rglob("*.mkv") if better_download.samefile(p)),
+                None,
+            )
+
+        try:
+            new_library = until(
+                upgraded_library_file, "the upgraded MKV is absent from the library", 200
+            )
+        finally:
+            capture(
+                "06-upgraded-library",
+                better["name"],
+                replacement=replacement(),
+                auto=owner.get(prefix + "/auto-results"),
+                upgraded_library=str(found.relative_to(data))
+                if (found := upgraded_library_file())
+                else "",
+            )
+        scan = owner.job(owner.post("/api/jobs", {"kind": "scan"})["id"])
+        assert scan["status"] == "completed", scan
+        library = owner.get("/api/library", params={"q": FILM["title"]})["rows"]
+        assert any(
+            row["path"] == "/data/" + str(new_library.relative_to(data))
+            and row["state"] == "seeded"
+            for row in library
+        ), library
         sandbox.run("docker", "stop", sandbox.name(INSTANCES["radarr"]))
         assert (
             sandbox.run(
@@ -406,7 +442,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
             == "false"
         )
         capture(
-            "06-finished",
+            "07-finished",
             better["name"],
             trash=final,
             replacement=replacement(),
