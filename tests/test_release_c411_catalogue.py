@@ -227,3 +227,40 @@ def test_l20_native_fixture_adds_and_controls_only_its_registered_original(tmp_p
         client.resume_hash(h)
         until(lambda: row()["seeding"] and not row()["paused"], "L20 original did not resume", 30)
         assert isinstance(row()["ratio"], (float, int))
+
+
+def test_l20_tracker_pin_requires_the_case_mounts_running_alias_ip_and_exact_hosts(
+    tmp_path, monkeypatch
+):
+    import pytest
+
+    fixture = load("release_completion_client")
+    ip = "172.28.0.4"
+    net = {"IPAddress": ip, "Aliases": [fixture.L20_TRACKER]}
+    tracker = {
+        "State": {"Running": True},
+        "NetworkSettings": {"Networks": {fixture.sandbox.NETWORK: net}},
+    }
+
+    def checked(container, role, mounts):
+        assert container == "tlrel-l20-tracker" and role == "l20-tracker"
+        assert mounts == fixture.sandbox.runtime_mounts(tmp_path, "tracker")
+        return tracker
+
+    monkeypatch.setattr(fixture, "checked", checked)
+    hosts = [f"{ip} {fixture.L20_TRACKER}"]
+
+    def read(*args):
+        assert args == ("docker", "exec", "testcid", "cat", "/etc/hosts")
+        return "\n".join(hosts)
+
+    monkeypatch.setattr(fixture.sandbox, "run", read)
+    fixture.checked_tracker(tmp_path, ip, downloader="testcid")
+    hosts.append(f"127.0.0.1 {fixture.L20_TRACKER}")
+    with pytest.raises(ValueError, match="pin"):
+        fixture.checked_tracker(tmp_path, ip, downloader="testcid")
+    with pytest.raises(ValueError, match="tracker"):
+        fixture.checked_tracker(tmp_path, "172.28.0.5")
+    net["Aliases"] = []
+    with pytest.raises(ValueError, match="tracker"):
+        fixture.checked_tracker(tmp_path, ip)

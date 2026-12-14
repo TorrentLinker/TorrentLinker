@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -151,6 +152,32 @@ def checked(container: str, role: str, expected: dict[str, Path]) -> dict:
     return spec
 
 
+L20_TRACKER = "tk.c411.tw"
+
+
+def checked_tracker(case: Path, host: str, *, downloader: str = "") -> None:
+    address = ipaddress.IPv4Address(host)
+    spec = checked(
+        sandbox.name("l20-tracker"), "l20-tracker", sandbox.runtime_mounts(case, "tracker")
+    )
+    network = spec["NetworkSettings"]["Networks"][sandbox.NETWORK]
+    if (
+        not address.is_private
+        or address.is_loopback
+        or network["IPAddress"] != host
+        or L20_TRACKER not in (network.get("Aliases") or ())
+        or not spec["State"]["Running"]
+    ):
+        raise ValueError("The L20 tracker must be the running tracker for this case")
+    if downloader:
+        entries = sandbox.run("docker", "exec", downloader, "cat", "/etc/hosts").splitlines()
+        pins = {
+            words[0] for line in entries if (words := line.split()) and L20_TRACKER in words[1:]
+        }
+        if pins != {host}:
+            raise ValueError("The L20 downloader must pin its tracker to this case")
+
+
 class Native:
     def __init__(
         self,
@@ -161,10 +188,12 @@ class Native:
         http: httpx.Client,
         *,
         container_id: str = "",
+        tracker_host: str | None = None,
     ):
         self.case, self.kind, self.role, self.host, self.http = case, kind, role, host, http
         self.url = f"http://{sandbox.name(role)}:{KINDS[kind]}"
         self.container_id = container_id
+        self.tracker_host = tracker_host
 
     def configure(self, owner, *, app_role: str | None = None) -> dict:
         scenario = self.role.split("-", 1)[0]
@@ -242,10 +271,14 @@ class Native:
         data = path.read_bytes()
         meta = read_torrent(data)
         t = torf.Torrent.read(path)
+        announce = sandbox.release_media.TRACKER
+        if self.tracker_host is not None:
+            checked_tracker(self.case, self.tracker_host, downloader=self.container_id)
+            announce = f"http://{L20_TRACKER}:6969/announce"
         if (
             meta.infohash != h
             or meta.name != row["name"]
-            or list(t.trackers.flat) != [sandbox.release_media.TRACKER]
+            or list(t.trackers.flat) != [announce]
             or t.webseeds
             or t.httpseeds
             or not t.private
@@ -385,7 +418,9 @@ class Native:
 
 
 @contextmanager
-def client(case: Path, kind: str, *, role: str | None = None) -> Iterator[Native]:
+def client(
+    case: Path, kind: str, *, role: str | None = None, tracker_host: str | None = None
+) -> Iterator[Native]:
     role = role or f"l11-{kind}"
     case = case.resolve()
     cases = Path(os.environ["TL_REL_DATA"]).resolve() / "scenarios"
@@ -407,17 +442,26 @@ def client(case: Path, kind: str, *, role: str | None = None) -> Iterator[Native
     if any(not p.is_dir() or p != p.resolve() for p in mounts.values()):
         raise ValueError("Prepare local L11 client folders before starting it")
     cmd = sandbox.command(kind, case, instance=role)
+    if tracker_host is not None:
+        if not role.startswith("l20-"):
+            raise ValueError("Only L20 clients can pin the synthetic c411 tracker")
+        checked_tracker(case, tracker_host)
+        cmd[2:2] = ["--add-host", f"{L20_TRACKER}:{tracker_host}"]
     cmd.insert(2, "--pull=never")
     cid = sandbox.run(*cmd)
     try:
         spec = checked(cid, role, mounts)
+        if tracker_host is not None:
+            checked_tracker(case, tracker_host, downloader=cid)
         host = spec["NetworkSettings"]["Networks"][sandbox.NETWORK]["IPAddress"]
         sandbox.wait([kind], instances={kind: role})
         address = f"http://{host}:{KINDS[kind]}"
         if kind == "deluge":
             sandbox.run(sys.executable, str(sandbox.ROOT / "scripts/deluge_sandbox.py"), address)
         with httpx.Client(base_url=address, trust_env=False, timeout=30) as http:
-            connection = Native(case, kind, role, host, http, container_id=cid)
+            connection = Native(
+                case, kind, role, host, http, container_id=cid, tracker_host=tracker_host
+            )
             if kind == "deluge" and not connection.deluge("auth.login", "deluge"):
                 raise RuntimeError("The L11 Deluge session was refused")
             yield connection
