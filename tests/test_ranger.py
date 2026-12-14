@@ -2525,3 +2525,36 @@ def test_auto_retries_a_release_when_its_replacement_gives_it_back(world):
         assert top.exists()
     finally:
         tidy.close()
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_missed_completion_keeps_the_followed_tv_library(world, kept):
+    """The backlog can discover a completed episode without an AutoTidy in-progress poll."""
+    from torrentlinker.ranger import BACKLOG_ACTOR
+
+    world.organise()
+    kids = world.root / "Kids TV"
+    kids.mkdir()
+    world.libraries.append(LibraryFolder(kids, kind=ContentKind.SERIES))
+    world.board.set_role(str(kids), "lib", "series")
+    world.board.set_auto(str(world.old), True)
+    world.board.set_link(str(world.old), str(world.series))
+    name = "Harbour.Lights.S01E01.720p.WEB.mkv"
+    source = world.old / name
+    source.write_bytes(b"episode")
+    key = "a" * 40
+    world.client.torrents[key] = Torrent(
+        key, name, world.old, {name: 7}, progress=1, state="uploading"
+    )
+    world.storage.set_link_into_library(True)
+    world.queue.followed_library = lambda client, infohash: (
+        str(kids) if kept and (client, infohash) == ("c", key) else ""
+    )
+    world.board.scan([str(world.old)])
+    world.queue.reconcile()
+    expected, other = (kids, world.series) if kept else (world.series, kids)
+    assert [p for p in expected.rglob("*.mkv") if source.samefile(p)], world.tasks.snapshot()
+    assert not list(other.rglob("Harbour*.mkv"))
+    row = world.queue._db.execute("SELECT keep FROM items WHERE top=?", (str(source),)).fetchone()
+    assert row["keep"] == (str(kids) if kept else "")
+    assert any(t["actor"] == BACKLOG_ACTOR for t in world.tasks.snapshot())

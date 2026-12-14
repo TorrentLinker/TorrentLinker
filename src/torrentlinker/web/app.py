@@ -964,6 +964,7 @@ def create_app(
             detail,
         ),
     )
+    ranger.followed_library = auto_tidy.followed_library
     organisation_routes(app, file_storage, board, ranger)
     if feature_on("ranger"):
         ranger.resume()

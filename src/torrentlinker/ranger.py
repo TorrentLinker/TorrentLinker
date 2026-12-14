@@ -2125,6 +2125,7 @@ class RangerQueue:
         self, directory: Path, board: Board, tasks: Callable[[], Any], now=time.time
     ) -> None:
         self.board, self.tasks, self.now = board, tasks, now
+        self.followed_library: Callable[[str, str], str] = lambda *_: ""
         self._overridden: set[str] = set()  # batches the Owner let into a managed folder
         self._lock = threading.RLock()
         self._db = sqlite3.connect(directory / "ranger.sqlite", check_same_thread=False)
@@ -2475,13 +2476,8 @@ class RangerQueue:
             )
         ):
             return {"error": "Automatic organisation is disabled for this item."}
-        plan = self.board.plan(entry)
+        members = []
         if entry.get("automatic"):
-            paths = {Path(entry["from"])}
-            if plan.get("duplicate"):
-                paths.add(Path(plan["duplicate"]))
-            if plan.get("dest") and plan.get("new_top"):
-                paths.add(Path(plan["dest"]) / Path(plan["new_top"]).name)
             with self._lock:
                 members = [
                     (r["client"], r["hash"])
@@ -2490,15 +2486,36 @@ class RangerQueue:
                         (entry["job"], entry["seq"]),
                     )
                 ]
+        if (
+            entry.get("automatic_backlog")
+            and not entry.get("plan")
+            and not entry.get("keep")
+            and self.board.roles().get(entry["prov"]) != "lib"
+        ):
+            # A fast download can finish between completion polls. Recover the same
+            # follow destination that the completion watcher would have sent with it.
+            destinations = {
+                lib for client, key in members if (lib := self.followed_library(client, key))
+            }
+            if len(destinations) > 1:
+                return {"error": "These followed titles have different destination libraries."}
+            entry["keep"] = next(iter(destinations), "")
+        plan = self.board.plan(entry)
+        if entry.get("automatic"):
+            paths = {Path(entry["from"])}
+            if plan.get("duplicate"):
+                paths.add(Path(plan["duplicate"]))
+            if plan.get("dest") and plan.get("new_top"):
+                paths.add(Path(plan["dest"]) / Path(plan["new_top"]).name)
             if any(self.board.replacement_holds(path, members) for path in paths):
                 return {"skip": "The film replacement is managing these files."}
         if entry.get("automatic_backlog") and plan.get("duplicate"):
             plan = {"error": "Two editions share a destination. Review which edition to keep."}
         with self._lock, self._db:
             self._db.execute(
-                "UPDATE items SET state='running', dest=?, plan=? WHERE job=? AND seq=?",
+                "UPDATE items SET state='running', dest=?, plan=?, keep=? WHERE job=? AND seq=?",
                 (plan.get("dest", ""), json.dumps(plan) if not plan.get("error") else "",
-                 entry["job"], entry["seq"]),
+                 entry.get("keep", ""), entry["job"], entry["seq"]),
             )  # fmt: skip
         return plan
 

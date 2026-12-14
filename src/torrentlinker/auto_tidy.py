@@ -172,7 +172,7 @@ class AutoTidy:
             return ""
         return self._queue(client_id, torrent, where)
 
-    def _kept(self, client_id: str, infohash: str) -> str:
+    def followed_library(self, client_id: str, infohash: str) -> str:
         if self.kept_library is None:
             return ""
         try:
@@ -214,7 +214,7 @@ class AutoTidy:
             rows: list[dict[str, Any]] = [
                 {"top": str(save / t), "prov": str(root), "kind": kind} for t in tops
             ]
-            keep = self._kept(client_id, torrent.hash.lower())
+            keep = self.followed_library(client_id, torrent.hash.lower())
             if keep:
                 for row in rows:
                     row["keep"] = keep
@@ -323,7 +323,7 @@ class AutoTidy:
             )
         kind = "series" if guessit(videos[0]).get("type") == "episode" else "film"
         row: dict[str, Any] = {"top": str(folder), "prov": str(root), "kind": kind}
-        if keep := self._kept(client_id, torrent.hash.lower()):
+        if keep := self.followed_library(client_id, torrent.hash.lower()):
             row["keep"] = keep
         try:
             self.enqueue(f"Ranger {folder.name}", ACTOR, [row])
