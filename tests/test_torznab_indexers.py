@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.torznab_fixtures import CAPS_XML, SEARCH_XML
@@ -186,6 +187,48 @@ def test_owner_imports_and_resyncs_prowlarr_indexers(tmp_path: Path, monkeypatch
         assert row["name"] == "Nebula 2" and not row["missing"]
         assert web.post("/api/indexers/hub/disconnect").status_code == 200
         assert web.get("/api/indexers").json()["indexers"][1]["source"] == ""
+
+
+def test_resync_keeps_each_imported_indexers_rate_limit(tmp_path: Path, monkeypatch) -> None:
+    listing = [{"id": 1, "name": "Nebula"}, {"id": 2, "name": "Orion"}]
+    hub = hub_handler(listing)
+    searches = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("t") != "search":
+            return hub(request)
+        searches.append(request.url.path)
+        if request.url.path == "/1/api":
+            return httpx.Response(429, headers={"Retry-After": "600"})
+        return httpx.Response(200, text=SEARCH_XML)
+
+    monkeypatch.setattr(
+        net, "client", lambda **kw: httpx.Client(transport=httpx.MockTransport(reply))
+    )
+    app = create_app(tmp_path, password="test-password-long")
+    with TestClient(app) as web:
+        web.headers["X-TorrentLinker"] = "1"
+        web.post("/api/login", json={"password": "test-password-long"}).raise_for_status()
+        hub_url = "/api/indexers/hub"
+        web.post(
+            hub_url, json={"service": "prowlarr", "url": "http://hub.example", "api_key": "hubkey"}
+        ).raise_for_status()
+        assert web.post(hub_url + "/import", json={"ids": ["1", "2"]}).json()["added"] == [
+            "Nebula",
+            "Orion",
+        ]
+        ids = {r["name"]: r["id"] for r in web.get("/api/indexers").json()["indexers"]}
+        setup = app.state.agent_service.setup
+        query = SearchQuery(q="film")
+        with pytest.raises(RateLimited):
+            setup.indexer_for(ids["Nebula"]).search(query)
+        listing[0]["name"] = "Nebula renamed"
+        assert web.post(hub_url + "/sync").json()["renamed"] == ["Nebula renamed"]
+        assert setup.indexer_for(ids["Orion"]).search(query)
+        with pytest.raises(RateLimited):
+            setup.indexer_for(ids["Nebula"]).search(query)
+        assert searches == ["/1/api", "/2/api"]
+        assert setup.indexer_for(ids["Nebula"]).name == "Nebula renamed"
 
 
 def test_owner_imports_jackett_indexers(tmp_path: Path, monkeypatch) -> None:

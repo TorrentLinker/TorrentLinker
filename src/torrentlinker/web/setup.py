@@ -961,7 +961,12 @@ class Setup:
                 entry.protocol = found.protocol
                 if self.secrets.get(Settings.indexer_secret(entry.id)) != key:
                     self.secrets.update({Settings.indexer_secret(entry.id): key})
-            self._torznab.clear()
+                held = self._torznab.get(entry.id)
+                if held is not None:
+                    if held[0] == (found.url, key):
+                        held[1].name = name  # keep this source's outstanding rate limit
+                    else:
+                        self._torznab.pop(entry.id)
             hub.last_sync = time.time()
             self.save()
             known = {i.source_id for i in imported}
