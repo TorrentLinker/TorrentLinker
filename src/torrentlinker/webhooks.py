@@ -19,14 +19,18 @@ import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import httpx
 
+if TYPE_CHECKING:
+    from torrentlinker.store import Store
+
 logger = logging.getLogger(__name__)
 FORMATS = ("json", "discord", "ntfy", "gotify")
-CATEGORIES = ("downloads", "requests", "cross-seed", "failures")
+REPLACEMENT_CATEGORY = "c411-replacements"
+CATEGORIES = ("downloads", "requests", "cross-seed", "failures", REPLACEMENT_CATEGORY)
 ATTEMPTS = 4  # the first try and three more
 BACKOFF = 30.0  # seconds, doubled after each failed try
 TIMEOUT = 10.0
@@ -80,10 +84,12 @@ class Webhooks:
         *,
         backoff: float = BACKOFF,
         post: Callable[..., httpx.Response] | None = None,
+        replacement_store: Store | None = None,
     ) -> None:
         """`secrets` has `get(name)` and `update({name: value})` (the credentials store)."""
         self.secrets, self.backoff = secrets, backoff
         self._post = post or self._send
+        self._replacement_store = replacement_store
         self._file = directory / "webhooks.json"
         self._lock = threading.RLock()
         self._wake = threading.Event()
@@ -98,6 +104,19 @@ class Webhooks:
                 "DEFAULT 0, next_at REAL DEFAULT 0, state TEXT DEFAULT 'pending', error TEXT "
                 "DEFAULT '')"
             )
+
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS replacement_cursors "
+                "(hook TEXT PRIMARY KEY, batch INTEGER NOT NULL)"
+            )
+
+    def _subscribe_replacements(self, identifier: str) -> None:
+        if self._replacement_store is not None:
+            with self._db:
+                self._db.execute(
+                    "INSERT OR REPLACE INTO replacement_cursors VALUES (?,?)",
+                    (identifier, self._replacement_store.latest_c411_batch()),
+                )
 
     # Configuration ------------------------------------------------------------------
 
@@ -131,9 +150,12 @@ class Webhooks:
     def add(self, name: str, url: str, fmt: str, categories: list[str]) -> dict[str, Any]:
         name, fmt, categories = self._checked(name, fmt, categories)
         url = check_url(url)
-        hook = {"id": uuid.uuid4().hex[:10], "name": name, "format": fmt, "categories": categories}
+        identifier = uuid.uuid4().hex[:10]
+        hook = {"id": identifier, "name": name, "format": fmt, "categories": categories}
         with self._lock:
-            self.secrets.update({f"webhook:{hook['id']}": url})
+            self.secrets.update({f"webhook:{identifier}": url})
+            if REPLACEMENT_CATEGORY in categories:
+                self._subscribe_replacements(identifier)
             self._save([*self._hooks(), hook])
         return self._public(hook)
 
@@ -149,6 +171,11 @@ class Webhooks:
                 raise KeyError(identifier)
             if url:
                 self.secrets.update({f"webhook:{identifier}": check_url(url)})
+            if (
+                REPLACEMENT_CATEGORY in categories
+                and REPLACEMENT_CATEGORY not in hook["categories"]
+            ):
+                self._subscribe_replacements(identifier)
             hook.update(name=name, format=fmt, categories=categories)
             self._save(hooks)
         return self._public(hook)
@@ -162,6 +189,7 @@ class Webhooks:
             self.secrets.update({f"webhook:{identifier}": ""})
             with self._db:
                 self._db.execute("DELETE FROM deliveries WHERE hook=?", (identifier,))
+                self._db.execute("DELETE FROM replacement_cursors WHERE hook=?", (identifier,))
 
     # Sending ------------------------------------------------------------------------
 
@@ -218,15 +246,65 @@ class Webhooks:
         if category := category_of(event):
             self.notify(category, title, " — ".join(x for x in (state, note) if x))
 
+    def _queue_replacement_batches(self, hooks: dict[str, dict]) -> None:
+        store = self._replacement_store
+        if store is None:
+            return
+        for identifier, hook in hooks.items():
+            if REPLACEMENT_CATEGORY not in hook["categories"]:
+                continue
+            cursor = self._db.execute(
+                "SELECT batch FROM replacement_cursors WHERE hook=?", (identifier,)
+            ).fetchone()
+            if cursor is None:
+                self._subscribe_replacements(identifier)
+                continue
+            batches = store.c411_batches_after(cursor[0])
+            if not batches:
+                continue
+            # Queuing the deliveries and advancing this subscription are one transaction.
+            # A restart replays neither a sent batch nor the gap before opt-in.
+            with self._db:
+                for _, removed, superseded in batches:
+                    parts = []
+                    if removed:
+                        parts.append(
+                            f"{removed} torrent retiré"
+                            if removed == 1
+                            else f"{removed} torrents retirés"
+                        )
+                    if superseded:
+                        parts.append(
+                            f"{superseded} nouvelle version"
+                            if superseded == 1
+                            else f"{superseded} nouvelles versions"
+                        )
+                    self._db.execute(
+                        "INSERT INTO deliveries(hook,category,title,message,created) "
+                        "VALUES (?,?,?,?,?)",
+                        (
+                            identifier,
+                            REPLACEMENT_CATEGORY,
+                            "Remplacements c411",
+                            " · ".join(parts),
+                            time.time(),
+                        ),
+                    )
+                self._db.execute(
+                    "UPDATE replacement_cursors SET batch=? WHERE hook=?",
+                    (batches[-1][0], identifier),
+                )
+
     def deliver(self) -> int:
         """Try every due delivery once; a failure waits longer, the last one is kept as
         failed with its reason. Returns how many were tried."""
         with self._lock:
+            hooks = {h["id"]: h for h in self._hooks()}
+            self._queue_replacement_batches(hooks)
             due = self._db.execute(
                 "SELECT * FROM deliveries WHERE state='pending' AND next_at<=? ORDER BY id",
                 (time.time(),),
             ).fetchall()
-        hooks = {h["id"]: h for h in self._hooks()}
         for row in due:
             hook = hooks.get(row["hook"])
             try:

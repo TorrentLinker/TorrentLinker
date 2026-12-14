@@ -315,7 +315,7 @@ def create_app(
 
     from torrentlinker.webhooks import Webhooks
 
-    webhooks = Webhooks(directory, service.secrets)
+    webhooks = Webhooks(directory, service.secrets, replacement_store=service.store)
 
     def owner_notice(event: str, title: str, state: str, note: str, dedup: str) -> None:
         """A Cross-seed event as the Owner's notice; without Members it goes to the webhooks

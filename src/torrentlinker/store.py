@@ -1467,6 +1467,21 @@ class Store:
                 (account, read_at),
             )
 
+    def latest_c411_batch(self) -> int:
+        with self._lock:
+            return self._db.execute(
+                "SELECT COALESCE(MAX(id),0) FROM c411_notice_batches"
+            ).fetchone()[0]
+
+    def c411_batches_after(self, identifier: int) -> list[tuple[int, int, int]]:
+        """Only anonymous totals are forwarded to a subscribed owner webhook."""
+        with self._lock:
+            return self._db.execute(
+                "SELECT id, removed, superseded FROM c411_notice_batches "
+                "WHERE id>? ORDER BY id LIMIT 100",
+                (identifier,),
+            ).fetchall()
+
     def c411_notice_inbox(self, account: str | None) -> dict:
         with self._lock:
             rows = self._db.execute(

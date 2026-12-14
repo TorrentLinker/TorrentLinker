@@ -212,3 +212,38 @@ def test_the_api_adds_lists_tests_and_removes_a_webhook(tmp_path, stub):
         assert browser.get("/api/webhooks/failures").json() == {"failures": []}
         assert browser.delete(f"/api/webhooks/{hook_id}").json() == {"ok": True}
         assert browser.get("/api/webhooks").json()["webhooks"] == []
+
+
+def test_replacement_hook_starts_at_opt_in_and_resumes_once_per_batch(tmp_path, stub):
+    from tests.test_c411_replacements import FULL_DELETED, FULL_SUPERSEDED
+    from torrentlinker.c411_replacements import parse
+    from torrentlinker.store import Store
+
+    store = Store(tmp_path / "catalogue.sqlite")
+    secrets = Secrets()
+    removed = parse(FULL_DELETED)
+    superseded = parse(FULL_SUPERSEDED)
+    assert removed is not None and superseded is not None
+    hooks = Webhooks(tmp_path, secrets, replacement_store=store)
+    try:
+        # A newly configured receiver must never get the owner's historical notifications.
+        store.save_c411_notifications("42", 1, [removed])
+        entry = hooks.add("Owners", stub.url, "json", ["downloads"])
+        hooks.update(entry["id"], "Owners", "", "json", ["c411-replacements"])
+        store.save_c411_notifications("42", 2, [{**removed, "id": "fresh"}, superseded])
+        hooks.close()
+        hooks = Webhooks(tmp_path, secrets, replacement_store=store)
+        assert hooks.deliver() == 1
+        assert hooks.deliver() == 0
+        body = json.loads(stub.requests[0]["body"])
+        assert body["category"] == "c411-replacements"
+        assert body["message"] == "1 torrent retiré · 1 nouvelle version"
+        assert set(body) == {"category", "time", "title", "message"}
+        assert "infohash" not in str(body) and str(removed["infohash"]) not in str(body)
+        hooks.update(entry["id"], "Owners", "", "json", ["downloads"])
+        store.save_c411_notifications("42", 3, [{**superseded, "id": "while-off"}])
+        hooks.update(entry["id"], "Owners", "", "json", ["c411-replacements"])
+        assert hooks.deliver() == 0
+    finally:
+        hooks.close()
+        store._db.close()
