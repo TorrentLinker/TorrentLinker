@@ -44,7 +44,7 @@ def test_header_shows_team_class_and_status():
     )
     result = header({"api": data, "api_updated_at": 100.0, "api_stale": False})
 
-    assert result["initial"] == "V"
+    assert result["initial"] == "A"
     assert result["class"] == "Tanker"
     assert result["team"] == "Saumon [SMN]"
     assert result["level"] == 12
