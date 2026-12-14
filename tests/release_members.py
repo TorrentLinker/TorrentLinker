@@ -70,9 +70,9 @@ def generate_episodes(case, announce):
 
 
 @contextmanager
-def local_service(case, kind):
+def local_service(case, kind, *, prefix="l6"):
     checks = load("release_completion_client")
-    role = f"l6-{kind}"
+    role = f"{prefix}-{kind}"
     cmd = sandbox.command(kind, case, instance=role)
     if kind == "catalogue":
         # The app pins both TMDb names. Avoid adding aliases to the shared sandbox DNS.
