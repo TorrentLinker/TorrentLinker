@@ -137,3 +137,20 @@ def test_an_nzb_still_downloading_is_not_ranged(usenet):
     usenet.clock_now[0] += 120
     usenet.importer.watch()
     assert ranged == [] and FURIOSA
+
+
+def test_import_finds_only_the_requested_archived_sab_job(usenet):
+    from contextlib import closing
+
+    from torrentlinker.usenet import SabnzbdApi
+
+    finish(usenet)
+    usenet.sab.archive, usenet.sab.history = usenet.sab.history, []
+    with closing(SabnzbdApi(usenet.sab.url, api_key=usenet.sab.KEY)) as sab:
+        assert not sab.jobs()
+    shown = usenet.browser.post("/api/arr/radarr/preview").json()
+    row = next(item for item in shown["adoption"] if item["release"] == NAME)
+    assert row["reason"] == "adopted" and row["progress"] == 100
+    queries = [r for r in usenet.sab.requests if r.get("archive") == "1"]
+    assert queries and any(NZO in r["nzo_ids"].split(",") for r in queries)
+    assert all(0 < int(r["limit"]) == len(r["nzo_ids"].split(",")) for r in queries)

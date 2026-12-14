@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Literal
@@ -18,6 +19,7 @@ from torrentlinker.domain import PathMapping
 from torrentlinker.paths import PathMapper
 from torrentlinker.usenet import (
     MappedUsenet,
+    SabnzbdApi,
     UsenetClientApi,
     UsenetClientSettings,
     UsenetError,
@@ -350,23 +352,30 @@ def torrent_view(job: UsenetJob, mapper: PathMapper, *, local: bool = False):
 
 
 def registrations(setup: Any, wanted: set[str]) -> dict[str, list[tuple]]:
-    """The Usenet jobs whose id is wanted (casefolded), shaped like the torrents the
-    importer matches a Source's downloads to: (client key, torrent, mapper, files). A client
-    that does not answer holds nothing that can be proved."""
+    """The source's Usenet jobs, keyed by casefolded ID, with each job's client, torrent view,
+    path mapper and files. Only jobs confirmed by the native client can prove an import."""
     from collections import defaultdict
 
     found: dict[str, list[tuple]] = defaultdict(list)
     clients = UsenetClients(setup)
     if not wanted:
         return found
+    wanted_keys = {i.casefold() for i in wanted}
     for entry in clients.enabled():
+        jobs: list[UsenetJob] = []
         try:
-            jobs = clients._api(entry).jobs()
-        except Exception:  # noqa: BLE001 - unreachable: nothing to prove here
-            continue
+            with closing(clients._api(entry)) as api:
+                jobs = api.jobs()
+                if isinstance(api, SabnzbdApi):
+                    active = {job.id.casefold() for job in jobs}
+                    jobs.extend(
+                        api.archived_jobs({i for i in wanted if i.casefold() not in active})
+                    )
+        except Exception:  # noqa: BLE001 - retain rows already read if the archive is unavailable
+            pass
         mapper = PathMapper(entry.path_mappings)
         for job in jobs:
-            if job.id.casefold() in wanted:
+            if job.id.casefold() in wanted_keys:
                 torrent, files = torrent_view(job, mapper)
                 found[job.id.casefold()].append((f"usenet:{entry.id}", torrent, mapper, files))
     return found

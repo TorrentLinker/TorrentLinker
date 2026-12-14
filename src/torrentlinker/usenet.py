@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any, Protocol
@@ -67,6 +68,8 @@ class UsenetJob:
 
 
 class UsenetClientApi(Protocol):
+    def close(self) -> None: ...
+
     def check(self) -> str:
         """Log in and return the client's version."""
         ...
@@ -111,6 +114,9 @@ class SabnzbdApi:
         self.host = host.strip().rstrip("/")
         self.username, self.password, self.api_key = username, password, api_key
         self._http = net.client(timeout=TIMEOUT, follow_redirects=True)
+
+    def close(self) -> None:
+        self._http.close()
 
     def _call(self, mode: str, *, files: Any = None, **params: Any) -> dict[str, Any]:
         query = {"mode": mode, "output": "json", **params}
@@ -213,6 +219,21 @@ class SabnzbdApi:
             str(slot.get("fail_message") or ""),
         )
 
+    def archived_jobs(self, identifiers: set[str]) -> Iterator[UsenetJob]:
+        """Completed jobs Sonarr/Radarr removed from SAB's normal history after import."""
+        # SAB compares the comma-separated nzo_ids case-sensitively. Limit each URL and
+        # filter the response too, as older servers may ignore an unfamiliar parameter.
+        ids = sorted(i for i in identifiers if i and "," not in i)
+        batch_size = 32
+        for start in range(0, len(ids), batch_size):
+            batch = ids[start : start + batch_size]
+            history = self._call(
+                "history", archive=1, nzo_ids=",".join(batch), status="Completed", limit=len(batch)
+            ).get("history", {})
+            for slot in history.get("slots", []):
+                if slot.get("nzo_id") in batch and str(slot.get("status")).lower() == COMPLETED:
+                    yield self._historic(slot)
+
     def jobs(self) -> list[UsenetJob]:
         queue = self._call("queue").get("queue", {}).get("slots", [])
         history = self._call("history", limit=200).get("history", {}).get("slots", [])
@@ -237,6 +258,9 @@ class NzbgetApi:
             follow_redirects=True,
             auth=(username, password) if username else None,
         )
+
+    def close(self) -> None:
+        self._http.close()
 
     def _call(self, method: str, *params: Any) -> Any:
         try:
@@ -401,6 +425,9 @@ class MappedUsenet:
 
     def __init__(self, inner: UsenetClientApi, mapper: PathMapper) -> None:
         self.inner, self.mapper = inner, mapper
+
+    def close(self) -> None:
+        self.inner.close()
 
     def check(self) -> str:
         return self.inner.check()

@@ -76,13 +76,14 @@ def registrations(setup, wanted):
     found = defaultdict(list)
     if not wanted:
         return found
+    wanted_keys = {identifier.casefold() for identifier in wanted}
     for profile in setup.settings.client_profiles:
         scope = setup.for_client(profile.id)
         client = scope.client()
         mapper = PathMapper(scope.settings.path_mappings)
         for torrent in client.torrents(with_files=False):
             hash_ = torrent.hash.casefold()
-            if hash_ in wanted:
+            if hash_ in wanted_keys:
                 found[hash_].append((profile.id, torrent, mapper, client.files(torrent.hash)))
     from torrentlinker.usenet_clients import registrations as usenet_registrations
 
@@ -293,11 +294,11 @@ def preview(setup, source, app):
     found = registrations(
         setup,
         {
-            str(row["downloadId"]).casefold()
+            str(row["downloadId"])
             for row in history
             if row.get("downloadId") and str(row.get("eventType", "")).lower() in IMPORTED
         }
-        | {str(row["downloadId"]).casefold() for row in queue if row.get("downloadId")},
+        | {str(row["downloadId"]) for row in queue if row.get("downloadId")},
     )
     records = {bucket: [] for bucket in BUCKETS}
 

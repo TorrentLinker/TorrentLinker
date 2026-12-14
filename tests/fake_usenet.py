@@ -33,6 +33,7 @@ class FakeSabnzbd(_Server):
         self.added: list[tuple[str, bytes, str]] = []
         self.queue: list[dict[str, Any]] = []
         self.history: list[dict[str, Any]] = []
+        self.archive: list[dict[str, Any]] = []
         self.deleted: list[str] = []
         super().__init__(self._handler)
 
@@ -90,6 +91,10 @@ class FakeSabnzbd(_Server):
                 if mode == "queue":
                     return self._answer({"queue": {"slots": outer.queue}})
                 if mode == "history":
+                    if query.get("archive") == "1":
+                        ids = query["nzo_ids"].split(",")
+                        archived = [s for s in outer.archive if s["nzo_id"] in ids]
+                        return self._answer({"history": {"slots": archived}})
                     return self._answer({"history": {"slots": outer.history}})
                 return self._answer({"status": False, "error": "not implemented"})
 
