@@ -266,17 +266,26 @@ def test_a_unit_that_stops_matching_leaves_the_list(world):
     assert pending(world) == []
 
 
-def test_a_seeded_release_waits_for_its_fin_du_partage_rule_first(world):
+@pytest.mark.parametrize("library_hardlink", [False, True])
+def test_a_seeded_release_waits_for_its_fin_du_partage_rule_first(world, library_hardlink):
     film = world.media.item(world.films, "Seed.mkv", added=NOW - 90 * DAY)
     world.media.watch(film, "owner", NOW - 80 * DAY)
     world.media.watch(film, "anna", NOW - 80 * DAY)
     fin = FinRule(use_time=True, hours=48, use_ratio=True, ratio=2.0, combine="all")
     rule(world, watched_by="everyone", older_days=60, grace_days=0, fin=fin)
+    source = world.films / "Seed.mkv"
+    if library_hardlink:
+        source = world.films.parent / "downloads" / "Original release.mkv"
+        source.parent.mkdir()
+        source.hardlink_to(world.films / "Seed.mkv")
     seed = Torrent(
-        "a" * 40, "Seed", world.films, files={"Seed.mkv": 1}, state="uploading",
+        "a" * 40, "Seed", source.parent, files={source.name: 1}, state="uploading",
         seeding_time=3600, ratio=0.5,
     )  # fmt: skip
-    client = Client([seed])
+    other = source.parent / "Different file.mkv"
+    other.write_bytes(source.read_bytes())
+    independent = Torrent("b" * 40, "Other", other.parent, files={other.name: 1}, state="uploading")
+    client = Client([seed, independent])
     world.rules.evaluate(client)
     world.clock.now += DAY
     world.rules.evaluate(client)
@@ -284,12 +293,15 @@ def test_a_seeded_release_waits_for_its_fin_du_partage_rule_first(world):
     assert found["state"] == "waiting-share" and "Fin du partage" in found["reason"]
     assert (world.films / "Seed.mkv").exists() and client.removed == []
     client.held["a" * 40] = Torrent(
-        "a" * 40, "Seed", world.films, files={"Seed.mkv": 1}, state="uploading",
+        "a" * 40, "Seed", source.parent, files={source.name: 1}, state="uploading",
         seeding_time=3 * 24 * 3600, ratio=2.5,
     )  # fmt: skip
     world.rules.evaluate(client)
     assert client.removed == [("a" * 40, False)]  # never with its data
     assert not (world.films / "Seed.mkv").exists()
+    assert independent.hash in client.held and other.exists()
+    if library_hardlink:
+        assert source.read_bytes() == b"x"
 
 
 def test_a_client_that_cannot_be_read_never_cuts_a_seed_short(world):

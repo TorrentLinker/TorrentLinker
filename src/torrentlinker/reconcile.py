@@ -14,6 +14,7 @@ from torrentlinker.matching import IgnoreList
 
 
 def _hardlink(path: Path) -> tuple[int, int] | None:
+    """Identify a regular file with multiple names without following symlinks."""
     try:
         info = path.lstat()
     except OSError:

@@ -27,6 +27,7 @@ from typing import Any, Protocol
 
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_replace import FinRule
+from torrentlinker.reconcile import _hardlink
 
 logger = logging.getLogger(__name__)
 
@@ -445,12 +446,17 @@ class CleanupRules:
         except Exception as error:  # noqa: BLE001 - never cut a seed short blind
             self._set(identifier, row["state"], f"Torrent Client unreachable: {error}")
             return False
-        wanted = {str(p) for p in paths}
+        wanted = set(paths)
+        links = {identity for path in paths if (identity := _hardlink(path))}
+
+        def matches(path: Path) -> bool:
+            return Path(os.path.abspath(path)) in wanted or bool(links and _hardlink(path) in links)
+
         seeds = [
-            t
-            for t in torrents
-            if t.is_seeding
-            and any(os.path.abspath(Path(t.save_path) / name) in wanted for name in t.files)
+            torrent
+            for torrent in torrents
+            if torrent.is_seeding
+            and any(matches(Path(torrent.save_path) / name) for name in torrent.files)
         ]
         waiting = [t for t in seeds if not rule.fin.met(t.seeding_time / 3600, t.ratio)]
         if waiting:
