@@ -59,6 +59,7 @@ class OwnerSeries:
         self.gate: Callable[[dict[str, Any], dict[str, Any]], bool] | None = None
         self.on_sent: Callable[..., None] | None = None
         self._nzb: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
+        self._season_facts_read: dict[str, float] = {}
         with self.lock, self.db:
             self.db.executescript(
                 """
@@ -267,6 +268,7 @@ class OwnerSeries:
     # -- Creating and changing ---------------------------------------------------------------
 
     def _facts(self, tmdb: str) -> dict[str, Any]:
+        self._season_facts_read[tmdb] = self.f.clock()
         client = self.f._tmdb()
         if client is None:
             return {}
@@ -278,14 +280,32 @@ class OwnerSeries:
             return {}
         raw = info.raw
         external = raw.get("external_ids") or {}
+        seasons = {
+            int(s["season_number"]): s
+            for s in raw.get("seasons") or []
+            if isinstance(s, dict) and str(s.get("season_number", "")).isdigit()
+        }
+        # The follow reads these facts even when this show has no Tracker Series entry.
+        # Missing counts in a partial TMDb answer must preserve any previously known counts.
+        counts = [
+            (tmdb, n, str(s.get("name") or ""), s["episode_count"])
+            for n, s in seasons.items()
+            if type(s.get("episode_count")) is int and s["episode_count"] > 0
+        ]
+        if counts:
+            media = self.f.service.media
+            with media.lock, media.db:
+                media.db.executemany(
+                    "INSERT INTO series_season (tmdb,season,name,episodes) VALUES (?,?,?,?)"
+                    " ON CONFLICT(tmdb,season) DO UPDATE SET episodes=excluded.episodes,"
+                    " name=coalesce(nullif(excluded.name,''),series_season.name)",
+                    counts,
+                )
         return {
             "title": info.title, "original_title": info.original_title, "year": info.year,
             "status": str(raw.get("status") or ""), "poster": str(raw.get("poster_path") or ""),
             "tvdb": str(external.get("tvdb_id") or ""), "runtime": self._runtime(raw),
-            "seasons": {
-                int(s["season_number"]) for s in raw.get("seasons") or []
-                if str(s.get("season_number", "")).isdigit()
-            },
+            "seasons": set(seasons),
         }  # fmt: skip
 
     @staticmethod
@@ -623,7 +643,17 @@ class OwnerSeries:
         def score(release: dict[str, Any]) -> dict[str, Any]:
             name, size = release["name"], int(release["size"])
             if release["pack"] == "season":
-                count = counts.get(release["seasons"][0]) if len(release["seasons"]) == 1 else 0
+                if len(release["seasons"]) != 1:
+                    return {}
+                season = release["seasons"][0]
+                last_read = self._season_facts_read.get(row["tmdb"])
+                if season not in counts and (
+                    last_read is None or self.f.clock() - last_read >= SEARCH_EVERY
+                ):
+                    # An existing follow or a newly aired season may predate its stored count.
+                    self._facts(row["tmdb"])
+                    counts.update(self._counts(row["tmdb"]))
+                count = counts.get(season)
                 if not count:
                     return {}
                 name, size = re.sub(r"\b(S\d{1,2})\b", r"\1E01", name, count=1), size // count

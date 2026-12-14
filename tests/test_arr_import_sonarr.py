@@ -303,6 +303,65 @@ def test_the_switches_follow_sonarrs_settings_and_episodes_on_air_is_ticked(sona
     assert not sonarr.importer.never_proposed("31111")  # a film of that number is another title
 
 
+@pytest.mark.parametrize("available", ["at import", "after import", "unknown"])
+def test_imported_season_can_score_a_pack_seen_only_in_rss(sonarr, available):
+    from tests.test_follows import GB, item
+    from tests.test_follows_series import SeriesTmdb
+
+    has_counts = available == "at import"
+
+    class SeasonFacts(SeriesTmdb):
+        def details(self, tmdb_id, media_type):
+            info = super().details(tmdb_id, media_type)
+            info.raw["seasons"] = [
+                {
+                    "season_number": n,
+                    "name": f"Season {n}",
+                    **({"episode_count": 3} if has_counts else {}),
+                }
+                for n in (1, 2)
+            ]
+            return info
+
+    sonarr.service.media.tmdb_client = lambda key: SeasonFacts()
+    run(sonarr)
+    take_over(sonarr)
+    series = series_follows(sonarr)[SEVERANCE]
+    identifier = series["id"]
+    sonarr.browser.patch(
+        f"/api/follows/series/{identifier}", json={"auto": False}
+    ).raise_for_status()
+    name = "Severance.S02.MULTi.1080p.WEB-DL.H265-GRP"
+    infohash = "d" * 40
+    sonarr.indexers.items["c411.org"] = [
+        item(
+            name,
+            infohash,
+            f"https://c411.org/file?h={infohash}",
+            size=6 * GB,
+            tmdb=SEVERANCE,
+            category=5000,
+        )
+    ]
+    feed = {"name": "TV", "categories": [5000], "mode": "review_only", "include_current": True}
+    preview = sonarr.browser.post("/api/feeds/preview", json=feed)
+    assert preview.status_code == 200, preview.text
+    created = sonarr.browser.post("/api/feeds", json={"subscription": feed})
+    assert created.status_code == 200, created.text
+    sonarr.browser.post(f"/api/feeds/{created.json()['id']}/refresh").raise_for_status()
+    has_counts = available == "after import"
+    sonarr.clock.advance(7 * 3600)  # allow the follow to recheck a previously unknown count
+    sonarr.follows.series.search_now(identifier)
+    row = series_follows(sonarr)[SEVERANCE]
+    assert any(t["release"]["hash"] == infohash for t in row["targets"]), row
+    [target] = [t["release"] for t in row["targets"] if t["release"]["hash"] == infohash]
+    assert target["source"] == "rss" and target["kind"] == "season"
+    if available == "unknown":
+        assert target.get("score") is None
+    else:
+        assert isinstance(target.get("score"), (int, float)), target
+
+
 def test_a_series_tmdb_cannot_identify_is_never_followed_by_its_title(sonarr):
     sonarr.sonarr.resources["series"].append(show(7, "No match", KIDS, "", [(1, True)], tvdb=4242))
     result = run(sonarr)
