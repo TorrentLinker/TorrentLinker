@@ -163,12 +163,17 @@ def test_a_download_finishing_in_sonarr_s_category_folder_queues_no_task(world: 
     done = replace(torrent, progress=1.0)
     assert tidy.tick("c", [torrent], roots) == []
     assert tidy.tick("c", [done], roots) == [] and queued == []  # Sonarr's folder: left alone
+    [refused] = tidy.results()
+    assert refused["hash"] == done.hash and refused["state"] == "skipped"
+    assert refused["detail"] == guard.owner(release) == "Sonarr (Disposable) manages this folder."
+    assert tidy.tick("c", [done], roots) == [] and tidy.results() == [refused]
     assert world.queue.enqueue("Ranger", "Rangement automatique", [
         {"top": str(release), "prov": str(category.parent), "kind": "series"}
     ]) == ""  # fmt: skip
     assert world.tasks.snapshot() == []
     connections.disconnect("sonarr")
     assert tidy.tick("c", [done], roots) == ["queued"]  # the guard is gone with the source
+    assert [(r["hash"], r["state"]) for r in tidy.results()] == [(done.hash, "queued")]
 
 
 def test_a_source_that_stops_answering_keeps_its_last_known_folders(world: World):

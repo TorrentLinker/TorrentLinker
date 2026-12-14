@@ -76,6 +76,9 @@ class AutoTidy:
                 CREATE TABLE IF NOT EXISTS tidied (
                     client TEXT, hash TEXT, at REAL, state TEXT, detail TEXT,
                     PRIMARY KEY(client, hash));
+                CREATE TABLE IF NOT EXISTS ownership_refusals (
+                    client TEXT, hash TEXT, at REAL, detail TEXT, name TEXT,
+                    PRIMARY KEY(client, hash));
                 """
             )
             if "name" not in {r["name"] for r in self._db.execute("PRAGMA table_info(tidied)")}:
@@ -95,8 +98,32 @@ class AutoTidy:
     def results(self) -> list[dict[str, Any]]:
         """What Auto did lately, newest first, each with the release's `name` (empty for a row
         recorded before the name was kept)."""
-        rows = self._db.execute("SELECT * FROM tidied ORDER BY at DESC LIMIT 50").fetchall()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT client, hash, at, state, detail, name FROM tidied UNION ALL "
+                "SELECT client, hash, at, 'skipped', detail, name FROM ownership_refusals r "
+                "WHERE NOT EXISTS (SELECT 1 FROM tidied t "
+                "WHERE t.client=r.client AND t.hash=r.hash) "
+                "ORDER BY at DESC LIMIT 50"
+            ).fetchall()
         return [dict(r) for r in rows]
+
+    def _owned(self, client_id: str, torrent, where: Path) -> bool:
+        """Record who declined this completion without marking it as already tidied."""
+        reason = self.owner_of(where)
+        key = (client_id, torrent.hash.lower())
+        with self._lock, self._db:
+            if reason:
+                self._db.execute(
+                    "INSERT INTO ownership_refusals (client, hash, at, detail, name) "
+                    "VALUES (?, ?, ?, ?, ?) ON CONFLICT(client, hash) DO UPDATE SET "
+                    "at=excluded.at, detail=excluded.detail, name=excluded.name "
+                    "WHERE detail != excluded.detail OR name != excluded.name",
+                    (*key, time.time(), reason, torrent.name),
+                )
+            else:
+                self._db.execute("DELETE FROM ownership_refusals WHERE client=? AND hash=?", key)
+        return bool(reason)
 
     def poll(self, client_id: str, client, roots: list[Path]) -> list[str]:
         """Read completion from the mapped client even when no UI refresh is running."""
@@ -152,7 +179,11 @@ class AutoTidy:
                 continue
             if not known and not torrent.downloaded:
                 continue
-            if refusal(torrent) or "check" in torrent.state.lower() or self.owner_of(where):
+            if (
+                refusal(torrent)
+                or "check" in torrent.state.lower()
+                or self._owned(client_id, torrent, where)
+            ):
                 if fresh:
                     observed.discard(infohash)  # reconsider when the check or ownership ends
                 continue
@@ -199,7 +230,7 @@ class AutoTidy:
         where = Path(torrent.save_path)
         if torrent.progress < 1 or "check" in torrent.state.lower() or refusal(torrent):
             return ""
-        if self.owner_of(where):
+        if self._owned(client_id, torrent, where):
             return ""
         if not torrent.files and files is not None:
             try:
