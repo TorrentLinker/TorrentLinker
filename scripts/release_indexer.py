@@ -118,6 +118,18 @@ def feed(rows: list[dict], base: str, *, source: str = "") -> str:
             attrs["tvdbid"] = r["tvdb"]
         if r.get("imdb"):
             attrs["imdb" if usenet else "imdbid"] = r["imdb"].removeprefix("tt")
+        for name in (
+            "musicbrainzArtistId",
+            "musicbrainzReleaseGroupId",
+            "artist",
+            "album",
+            "isbn13",
+            "comicvine_volume",
+            "stashdb",
+            "tpdb",
+        ):
+            if name in r:
+                attrs[name] = r[name]
         items.append(
             f"<item><title>{escape(r['name'])}</title>"
             f'<guid isPermaLink="false">{escape(key)}</guid>'
