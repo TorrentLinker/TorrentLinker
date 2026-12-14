@@ -62,9 +62,11 @@ class Catalogue:
                 )
         media._series_stamp("series-sync:default")
 
-    def add(self, name, pack, seasons, season=0, episode=0, size=6 * GB, seeders=20):
+    def add(
+        self, name, pack, seasons, season=0, episode=0, size=6 * GB, seeders=20, descriptor=None
+    ):
         """Make a release: a real torrent the Indexer serves, and its row in the index."""
-        data = release(self.world.tmp, name)
+        data = descriptor if descriptor is not None else release(self.world.tmp, name)
         infohash = read_torrent(data).infohash
         self.world.indexers.files[infohash] = data
         media = self.world.service.media
@@ -574,6 +576,64 @@ def test_a_season_upgrade_keeps_editions_in_other_tv_libraries(shows):
     shows.follows.tick()
     assert not runs(shows) and shows.client.downloads == []
     assert (other / LOW.format(s=1, e=1)).read_bytes() == b"x" * 100
+
+
+def test_completed_pack_keeps_old_episode_until_its_file_is_in_the_assigned_tv_library(shows):
+    import shutil
+
+    from scripts.release_media import video
+    from tests.torrents import make_torrent
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("ffmpeg is required to generate the two-episode season pack")
+    tv, kids = (shows.films / name for name in ("Main TV", "Kids TV"))
+    kids.mkdir()
+    shows.follows.libraries = lambda: [{"path": str(root)} for root in (tv, kids)]
+    follow_series(shows, upgrade=True, library=str(tv))
+    hold(shows, 1, [2], folder=tv.name)
+    old_library = tv / LOW.format(s=1, e=2)
+    old_source = shows.films / "complete-old" / old_library.name
+    old_source.parent.mkdir()
+    old_source.hardlink_to(old_library)
+    storage = shows.app.state.file_storage
+    storage.pair_names(old_source, old_library)
+    old = old_torrent(shows, old_source.parent.name, [2], LOW, state="uploading")
+
+    origin = shows.tmp / "pack-fixture" / NEW
+    for ep in (1, 2):
+        video(origin / GOOD_T.format(s=1, e=ep), hue=ep, seconds=1, size="64x64")
+    data = make_torrent(origin)
+    pack = shows.catalogue.season(1, descriptor=data)
+    shows.follows.tick()
+    until(lambda: shows.client.downloads == [pack])
+    torrent = shows.client.by_hash[pack]
+    assert torrent.files == read_torrent(data).files and len(torrent.files) == 2
+    for name, size in torrent.files.items():
+        remote = origin.parent / name
+        local = shows.films / name
+        local.parent.mkdir(exist_ok=True)
+        shutil.copyfile(remote, local)
+        assert local.stat().st_size == size and local.read_bytes() == remote.read_bytes()
+
+    first, second = sorted(shows.films / name for name in torrent.files)
+    available = tv / first.name
+    available.hardlink_to(first)
+    storage.pair_names(first, available)
+    # Episode 2 has a library name with matching numbering and identical bytes,
+    # but it belongs to a different series in the other TV root.
+    decoy = kids / "Another.Series.S01E02.1080p.mkv"
+    decoy.hardlink_to(second)
+    storage.pair_names(second, decoy)
+    assert available.samefile(first) and decoy.samefile(second)
+    assert not any(second.samefile(p) for p in tv.iterdir())
+    shows.client._set(pack, progress=1.0, state="uploading")
+    replacements = shows.app.state.replacements
+    replacements.tick(shows.client, "default")
+    assert old_library.samefile(old_source) and old in shows.client.by_hash
+    shows.client._set(old, ratio=2.0)
+    replacements.tick(shows.client, "default")
+    assert old in shows.client.by_hash and old_library.exists() and old_source.exists()
+    assert old_library.samefile(old_source) and runs(shows)[0]["state"] != "done"
 
 
 def test_an_upgrade_obeys_the_follows_daily_limits(shows):
