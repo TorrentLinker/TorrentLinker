@@ -181,17 +181,26 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
     if role == "transmission":
         mounts = ["-v", f"{d['transmission']}:/config", "-v", f"{d['data']}:/downloads"]
         return [*head, *owner, *mounts, TRANSMISSION]
-    if role == "sabnzbd":
-        root = base / "sabnzbd"
+    if role in ("sabnzbd", "news-sabnzbd", "news-nzbget"):
+        root = base / role
+        downloads = d["data"] if role.startswith("news-") else root / "downloads"
+        image = SABNZBD
+        if role.startswith("news-"):
+            kind = role.removeprefix("news-")
+            digest = {
+                "sabnzbd": "b41d0e9402e150fe9f913cb5a69888655df6722444a4dd9fbfe44f60c24db077",
+                "nzbget": "4257ff027ce8974cca69a5d8dc7fb562a54c041953b133537569b025b83fd250",
+            }[kind]
+            image = f"lscr.io/linuxserver/{kind}@sha256:{digest}"
         mounts = [
             "-v",
             f"{root / 'config'}:/config",
             "-v",
-            f"{root / 'downloads'}:/downloads",
+            f"{downloads}:/downloads",
             "-v",
             f"{root / 'run'}:/run",
         ]
-        return [*head, "--pull=never", *owner, *mounts, SABNZBD]
+        return [*head, "--pull=never", *owner, *mounts, image]
     if role == "qbittorrent":
         mounts = ["-v", f"{d['qbittorrent']}:/config", "-v", f"{d['data']}:/downloads"]
         legal = ["-e", "QBT_LEGAL_NOTICE=confirm"]
