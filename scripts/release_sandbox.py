@@ -53,6 +53,7 @@ IMAGE = "torrentlinker:sandbox-beta52"
 TRANSMISSION = "lscr.io/linuxserver/transmission:4.1.3"
 QBITTORRENT = "qbittorrentofficial/qbittorrent-nox:5.3.0-2"  # add stopped, #328
 DELUGE = "lscr.io/linuxserver/deluge:2.2.0"
+SABNZBD = "lscr.io/linuxserver/sabnzbd:latest"
 TRACKER_IMAGE = "lednerb/opentracker-docker:latest"
 PYTHON = "python:3.12-slim"
 SQUID = "ubuntu/squid:latest"
@@ -176,6 +177,17 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
     if role == "transmission":
         mounts = ["-v", f"{d['transmission']}:/config", "-v", f"{d['data']}:/downloads"]
         return [*head, *owner, *mounts, TRANSMISSION]
+    if role == "sabnzbd":
+        root = base / "sabnzbd"
+        mounts = [
+            "-v",
+            f"{root / 'config'}:/config",
+            "-v",
+            f"{root / 'downloads'}:/downloads",
+            "-v",
+            f"{root / 'run'}:/run",
+        ]
+        return [*head, "--pull=never", *owner, *mounts, SABNZBD]
     if role == "qbittorrent":
         mounts = ["-v", f"{d['qbittorrent']}:/config", "-v", f"{d['data']}:/downloads"]
         legal = ["-e", "QBT_LEGAL_NOTICE=confirm"]
