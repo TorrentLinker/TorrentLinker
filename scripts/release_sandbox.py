@@ -205,6 +205,34 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
         serve = ["python", "/app/release_indexer.py", "--catalogue", "/data/releases.json"]
         serve += ["--torrents", "/data/torrents", "--log", "/data/http.jsonl"]
         return [*head, "--user", f"{os.getuid()}:{os.getgid()}", *mounts, PYTHON, *serve]
+    if role == "c411":
+        fixture = base.resolve() / "c411"
+        return [
+            *head,
+            "--network-alias",
+            "c411.org",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--sysctl",
+            "net.ipv4.ip_unprivileged_port_start=0",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+            "-v",
+            f"{ROOT / 'scripts'}:/app:ro",
+            "-v",
+            f"{fixture}:/fixture:ro",
+            "-v",
+            f"{fixture / 'log'}:/log",
+            "-v",
+            f"{d['pki']}:/pki:ro",
+            PYTHON,
+            "python",
+            "-B",
+            "/app/release_c411.py",
+        ]
     if role == "catalogue":
         mounts = ["-v", f"{ROOT / 'scripts'}:/app:ro", "-v", f"{d['catalogue']}:/data"]
         mounts += ["-v", f"{d['pki']}:/pki:ro"]
@@ -301,10 +329,11 @@ def refused(row: dict[str, str]) -> bool:
     return "DENIED" in row["result"] or row["status"] in {"403", "407"}
 
 
-def make_pki(pki: Path) -> None:
+def make_pki(pki: Path, *, c411: bool = False) -> None:
     """The sandbox's certificate authority and the certificate it signs for the catalogue's host
     names. Written once. The CA's private key is dropped as soon as it has signed: nothing can
     issue another certificate, and the CA may only vouch for the catalogue's own names."""
+    hosts = ("c411.org",) if c411 else CATALOGUE_HOSTS
     if (pki / "bundle.pem").exists():
         return
     import certifi
@@ -346,7 +375,7 @@ def make_pki(pki: Path) -> None:
         )
         .add_extension(
             x509.NameConstraints(
-                permitted_subtrees=[x509.DNSName(host) for host in CATALOGUE_HOSTS],
+                permitted_subtrees=[x509.DNSName(host) for host in hosts],
                 excluded_subtrees=None,
             ),
             critical=True,
@@ -356,14 +385,14 @@ def make_pki(pki: Path) -> None:
     key = ec.generate_private_key(ec.SECP256R1())
     server = (
         x509.CertificateBuilder()
-        .subject_name(named(CATALOGUE_HOSTS[0]))
+        .subject_name(named(hosts[0]))
         .issuer_name(ca.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - datetime.timedelta(days=1))
         .not_valid_after(now + datetime.timedelta(days=365))
         .add_extension(
-            x509.SubjectAlternativeName([x509.DNSName(host) for host in CATALOGUE_HOSTS]),
+            x509.SubjectAlternativeName([x509.DNSName(host) for host in hosts]),
             critical=False,
         )
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
@@ -395,7 +424,8 @@ def make_pki(pki: Path) -> None:
         key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
     )
     private.chmod(0o600)
-    (pki / "bundle.pem").write_bytes(Path(certifi.where()).read_bytes() + b"\n" + ca_pem)
+    bundle = ca_pem if c411 else Path(certifi.where()).read_bytes() + b"\n" + ca_pem
+    (pki / "bundle.pem").write_bytes(bundle)
 
 
 def prepare_network(base: Path) -> None:
@@ -447,6 +477,7 @@ def prepare(base: Path) -> None:
 
 CONTROL_PORT = 9120  # the catalogue's plain-HTTP control port: modes and the ping
 PROBES = {
+    "c411": ("", 443),
     "tracker": ("", 6969),
     "seeder": ("/transmission/web/", 9091),
     "transmission": ("/transmission/web/", 9091),
@@ -468,7 +499,7 @@ def wait(roles: list[str], seconds: int = 240, *, instances: dict[str, str] | No
         target = (instances or {}).get(role, role)
         while True:
             try:
-                if role in ("tracker", "proxy"):
+                if not path:
                     import socket
 
                     socket.create_connection((ip(target), port), timeout=3).close()

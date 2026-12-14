@@ -1,5 +1,7 @@
 """L11 records local piece verification independently of payload downloaded on the wire."""
 
+import json
+
 import pytest
 
 from tests.test_release_sandbox import load
@@ -24,6 +26,7 @@ def test_native_transmission_piece_count_ignores_padding_and_preserves_wire_coun
                     "pieceCount": 3,
                     "downloadedEver": 17,
                     "status": 6,
+                    "uploadRatio": 1.25,
                     "addedDate": 1760000000,
                     "doneDate": 1760000008,
                 }
@@ -40,6 +43,8 @@ def test_native_transmission_piece_count_ignores_padding_and_preserves_wire_coun
         "pieces_total": 3,
         "downloaded": 17,
         "seeding": True,
+        "paused": False,
+        "ratio": 1.25,
         "added_at": 1760000000,
         "completed_at": 1760000008,
     }
@@ -133,6 +138,8 @@ def test_deluge_without_metainfo_has_no_verified_piece_count():
                 "pieces": None,
                 "num_pieces": 0,
                 "all_time_download": 0,
+                "ratio": 0.0,
+                "paused": False,
                 "state": "Downloading",
                 "progress": 0,
                 "time_added": 1000,
@@ -201,3 +208,27 @@ def test_real_qbittorrent_rechecks_a_stopped_untagged_local_archive(tmp_path):
         assert verified["seeding"] and verified["pieces_have"] == verified["pieces_total"] > 0
         assert verified["downloaded"] == 0 and verified["tags"] == []
         assert native.snapshot()["session_downloaded"] == initial["session_downloaded"]
+
+
+def test_non_l20_client_and_unrelated_hash_cannot_be_controlled(tmp_path):
+    fixture = load("release_completion_client")
+    ordinary = fixture.Native(tmp_path, "transmission", "l11-transmission", "", None)
+    with pytest.raises(ValueError, match="L20"):
+        ordinary.pause_hash("a" * 40)
+    directory = tmp_path / "c411"
+    directory.mkdir()
+    (directory / "notifications.json").write_text(
+        json.dumps(
+            {
+                "43003": {
+                    "data": {
+                        "supersededTorrent": {"infoHash": "a" * 40},
+                        "alternativeTorrent": {"infoHash": "b" * 40},
+                    }
+                }
+            }
+        )
+    )
+    case = fixture.Native(tmp_path, "transmission", "l20-transmission", "", None)
+    with pytest.raises(ValueError, match="notification"):
+        case.resume_hash("c" * 40)

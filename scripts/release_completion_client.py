@@ -31,6 +31,7 @@ def transmission_snapshot(rpc: Callable) -> dict:
             "pieces",
             "pieceCount",
             "downloadedEver",
+            "uploadRatio",
             "status",
             "addedDate",
             "doneDate",
@@ -53,6 +54,8 @@ def transmission_snapshot(rpc: Callable) -> dict:
             "added_at": row["addedDate"],
             "completed_at": row["doneDate"],
             "seeding": row["status"] == 6,
+            "paused": row["status"] == 0,
+            "ratio": row["uploadRatio"],
         }
     return {"session_downloaded": session, "torrents": torrents}
 
@@ -80,6 +83,8 @@ def qbit_snapshot(http: httpx.Client) -> dict:
             "added_at": row["added_on"],
             "completed_at": row["completion_on"],
             "seeding": row["state"] in ("uploading", "stalledUP", "forcedUP"),
+            "paused": row["state"] in {"stoppedDL", "pausedDL", "stoppedUP", "pausedUP"},
+            "ratio": row["ratio"],
         }
     return {"session_downloaded": session, "torrents": torrents}
 
@@ -97,6 +102,8 @@ def deluge_snapshot(rpc: Callable) -> dict:
             "pieces",
             "num_pieces",
             "all_time_download",
+            "paused",
+            "ratio",
             "state",
             "progress",
             "time_added",
@@ -121,6 +128,8 @@ def deluge_snapshot(rpc: Callable) -> dict:
             "added_at": row["time_added"],
             "completed_at": row["completed_time"],
             "seeding": row["state"] == "Seeding",
+            "paused": row["paused"],
+            "ratio": row["ratio"],
         }
     return {"session_downloaded": session, "torrents": torrents}
 
@@ -143,13 +152,27 @@ def checked(container: str, role: str, expected: dict[str, Path]) -> dict:
 
 
 class Native:
-    def __init__(self, case: Path, kind: str, role: str, host: str, http: httpx.Client):
+    def __init__(
+        self,
+        case: Path,
+        kind: str,
+        role: str,
+        host: str,
+        http: httpx.Client,
+        *,
+        container_id: str = "",
+    ):
         self.case, self.kind, self.role, self.host, self.http = case, kind, role, host, http
         self.url = f"http://{sandbox.name(role)}:{KINDS[kind]}"
+        self.container_id = container_id
 
-    def configure(self, owner, *, app_role: str = "l11-tl") -> dict:
-        if not re.fullmatch(r"l11-(?:[a-z0-9]+-)*tl", app_role):
-            raise ValueError("Unexpected L11 application role")
+    def configure(self, owner, *, app_role: str | None = None) -> dict:
+        scenario = self.role.split("-", 1)[0]
+        app_role = app_role or scenario + "-tl"
+        if scenario not in ("l11", "l20") or not re.fullmatch(
+            scenario + r"-(?:[a-z0-9]+-)*tl", app_role
+        ):
+            raise ValueError("Unexpected release application role")
         config = sandbox.folders(self.case)
         spec = checked(
             sandbox.name(app_role), app_role, {"/config": config["tl"], "/data": config["data"]}
@@ -169,6 +192,82 @@ class Native:
                 "client_path": "/downloads/complete",
             },
         )
+
+    def _l20_adapter(self, infohash: str, *, original: bool = False):
+        from release_c411 import SUPERSEDED_ID
+
+        from torrentlinker.deluge import DelugeApi
+        from torrentlinker.qbit import QbitApi
+        from torrentlinker.transmission import TransmissionApi
+
+        if not re.fullmatch(r"l20-(?:[a-z0-9]+-)*" + re.escape(self.kind), self.role):
+            raise ValueError("Use the dedicated L20 downloader")
+        replacement = json.loads((self.case / "c411/notifications.json").read_text())[
+            SUPERSEDED_ID
+        ]["data"]
+        allowed = {replacement["supersededTorrent"]["infoHash"]}
+        if not original:
+            allowed.add(replacement["alternativeTorrent"]["infoHash"])
+        if not re.fullmatch(r"[a-f0-9]{40}", infohash) or infohash not in allowed:
+            raise ValueError(
+                "The hash does not belong to this scenario's supersession notification"
+            )
+        dirs = sandbox.folders(self.case)
+        spec = checked(
+            self.container_id, self.role, {"/config": dirs[self.kind], "/downloads": dirs["data"]}
+        )
+        if (
+            spec["Id"] != self.container_id
+            or not spec["State"]["Running"]
+            or spec["NetworkSettings"]["Networks"][sandbox.NETWORK]["IPAddress"] != self.host
+        ):
+            raise ValueError("The L20 downloader changed")
+        address = f"http://{self.host}:{KINDS[self.kind]}"
+        if self.kind == "transmission":
+            return TransmissionApi(address)
+        if self.kind == "qbittorrent":
+            return QbitApi(address, "", "")
+        return DelugeApi(address, "deluge")
+
+    def add_original(self, row: dict) -> str:
+        import torf
+
+        from torrentlinker.torrent_meta import read_torrent
+
+        h = row["infohash"]
+        client = self._l20_adapter(h, original=True)
+        path = self.case / "indexer/torrents" / (h + ".torrent")
+        if path != path.resolve():
+            raise ValueError("Use the scenario's own original metainfo")
+        data = path.read_bytes()
+        meta = read_torrent(data)
+        t = torf.Torrent.read(path)
+        if (
+            meta.infohash != h
+            or meta.name != row["name"]
+            or list(t.trackers.flat) != [sandbox.release_media.TRACKER]
+            or t.webseeds
+            or t.httpseeds
+            or not t.private
+            or h in self.snapshot()["torrents"]
+        ):
+            raise ValueError("Use the verified, unregistered local original")
+        added = client.download(data, "/downloads/complete", [])
+        if added != h:
+            raise RuntimeError("The native client did not register the original hash")
+        return added
+
+    def pause_hash(self, infohash: str) -> None:
+        client = self._l20_adapter(infohash)
+        if infohash not in self.snapshot()["torrents"]:
+            raise ValueError("The local torrent is not registered")
+        client.pause(infohash)
+
+    def resume_hash(self, infohash: str) -> None:
+        client = self._l20_adapter(infohash)
+        if infohash not in self.snapshot()["torrents"]:
+            raise ValueError("The local torrent is not registered")
+        client.resume(infohash)
 
     def _local_archive(self, row: dict) -> tuple[bytes, Path, Path]:
         from torrentlinker.torrent_meta import read_torrent
@@ -292,7 +391,7 @@ def client(case: Path, kind: str, *, role: str | None = None) -> Iterator[Native
     cases = Path(os.environ["TL_REL_DATA"]).resolve() / "scenarios"
     if (
         kind not in KINDS
-        or not re.fullmatch(r"l11-(?:[a-z0-9]+-)*" + re.escape(kind), role)
+        or not re.fullmatch(r"(?:l11|l20)-(?:[a-z0-9]+-)*" + re.escape(kind), role)
         or case.parent != cases
     ):
         raise ValueError("The L11 downloader must be owned by this release scenario")
@@ -318,7 +417,7 @@ def client(case: Path, kind: str, *, role: str | None = None) -> Iterator[Native
         if kind == "deluge":
             sandbox.run(sys.executable, str(sandbox.ROOT / "scripts/deluge_sandbox.py"), address)
         with httpx.Client(base_url=address, trust_env=False, timeout=30) as http:
-            connection = Native(case, kind, role, host, http)
+            connection = Native(case, kind, role, host, http, container_id=cid)
             if kind == "deluge" and not connection.deluge("auth.login", "deluge"):
                 raise RuntimeError("The L11 Deluge session was refused")
             yield connection
