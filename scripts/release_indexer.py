@@ -53,6 +53,8 @@ def matching(rows: list[dict], query: dict[str, str]) -> list[dict]:
     found = list(rows)
     if tmdb := query.get("tmdbid"):
         found = [r for r in found if r.get("tmdb") == tmdb]
+    if tvdb := query.get("tvdbid"):
+        found = [r for r in found if r.get("tvdb") == tvdb]
     if imdb := query.get("imdbid"):
         wanted = "tt" + imdb.removeprefix("tt")
         found = [r for r in found if r.get("imdb") == wanted]
@@ -89,6 +91,8 @@ def feed(rows: list[dict], base: str) -> str:
         }
         if r.get("tmdb"):
             attrs["tmdbid"] = r["tmdb"]
+        if r.get("tvdb"):
+            attrs["tvdbid"] = r["tvdb"]
         if r.get("imdb"):
             attrs["imdbid"] = r["imdb"].removeprefix("tt")
         items.append(

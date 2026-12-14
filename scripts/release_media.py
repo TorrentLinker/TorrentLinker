@@ -64,11 +64,18 @@ ASS = (
 )
 
 
-def video(path: Path, *, hue: int = 0, seconds: int = 3, subtitles: tuple[str, ...] = ()) -> Path:
+def video(
+    path: Path,
+    *,
+    hue: int = 0,
+    seconds: int = 3,
+    subtitles: tuple[str, ...] = (),
+    size: str = "320x180",
+) -> Path:
     """A short MKV (H.264 + AAC), with embedded SRT and/or ASS text tracks when asked."""
     path.parent.mkdir(parents=True, exist_ok=True)
     inputs = [
-        "-f", "lavfi", "-i", f"testsrc=size=320x180:rate=12:duration={seconds}",
+        "-f", "lavfi", "-i", f"testsrc=size={size}:rate=12:duration={seconds}",
         "-f", "lavfi", "-i", f"sine=frequency={330 + hue * 20}:duration={seconds}",
     ]  # fmt: skip
     maps = ["-map", "0:v", "-map", "1:a"]
@@ -216,7 +223,7 @@ def build_media(root: Path) -> list[Release]:
     film = f"{FILM['title']}.{FILM['year']}"
     ids = {"tmdb": str(FILM["tmdb"]), "imdb": str(FILM["imdb"])}
     # One film under several release names: pick, upgrade and language cases.
-    variants = [
+    variants: list[tuple[str, tuple[str, ...]]] = [
         ("720p.BluRay.x264", ()),
         ("1080p.BluRay.x264", ()),
         ("2160p.UHD.BluRay.x265", ()),
@@ -225,11 +232,13 @@ def build_media(root: Path) -> list[Release]:
     ]
     for hue, (tag, subs) in enumerate(variants):
         name = f"{film}.{tag}-{GROUP}"
-        release(
-            name, MOVIES, "film",
-            lambda f, n=name, h=hue, s=subs: video(f / f"{n}.mkv", hue=h, subtitles=s),
-            **ids,
-        )  # fmt: skip
+
+        def movie(
+            folder: Path, n: str = name, h: int = hue, tracks: tuple[str, ...] = subs
+        ) -> None:
+            video(folder / f"{n}.mkv", hue=h, subtitles=tracks)
+
+        release(name, MOVIES, "film", movie, **ids)
     bad = f"{BAD_FILM['title']}.{BAD_FILM['year']}.1080p.BluRay.x264-BADREL"
 
     def with_exe(folder: Path) -> None:
@@ -254,10 +263,11 @@ def build_media(root: Path) -> list[Release]:
     # The series: three episodes, a special and the season pack.
     for number in (1, 2, 3):
         name = f"{SERIES_NAME}.S01E{number:02d}.1080p.WEB.x264-{GROUP}"
-        release(
-            name, SERIES, "episode",
-            lambda f, n=name, h=number: video(f / f"{n}.mkv", hue=h + 10, subtitles=("srt",)),
-        )  # fmt: skip
+
+        def single(folder: Path, n: str = name, h: int = number) -> None:
+            video(folder / f"{n}.mkv", hue=h + 10, subtitles=("srt",))
+
+        release(name, SERIES, "episode", single)
     special = f"{SERIES_NAME}.S00E01.Behind.the.Light.1080p.WEB.x264-{GROUP}"
     release(special, SERIES, "special", lambda f: video(f / f"{special}.mkv", hue=14))
 
