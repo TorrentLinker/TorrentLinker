@@ -81,9 +81,9 @@ class DesktopSetup(Setup):
         self._indexer = None
         self._torznab = {}
         self.download_guard = None
-        self.roots = ()
         self.download_folder_changes: list[tuple[str, int | None, str, str]] = []
         self._folder_candidate: Path | None = None
+        self._refresh_roots()
 
     def _refresh_roots(self) -> None:
         roots = [f.path for f in self.settings.library_folders]

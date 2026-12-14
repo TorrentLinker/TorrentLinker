@@ -130,7 +130,6 @@ class World:
             settings, directory / "settings.json", Store(directory / "s.db")
         )
         self.runtime.setup.connector = lambda *args: self.client
-        self.runtime.setup.snapshot()  # the Library folders become the storage roots
         return self.runtime.make_app(password="test-password-long")
 
     def open(self, browser):
