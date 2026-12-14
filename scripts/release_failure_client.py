@@ -187,7 +187,10 @@ def checked_id(
 ) -> str:
     actual = {m["Destination"]: (m["Type"], Path(m["Source"])) for m in spec["Mounts"]}
     if (
-        not (re.fullmatch(r"l4-[a-z0-9-]+", role) or (mapping and role == "l10-transmission"))
+        not (
+            re.fullmatch(r"l4-[a-z0-9-]+", role)
+            or (mapping and role in ("l10-transmission", "l14-transmission"))
+        )
         or spec["Name"] != "/tlrel-" + role
         or spec["Config"]["Labels"].get("tl.throwaway") != "release-beta52"
         or spec["Image"] != image
@@ -283,7 +286,11 @@ def scenario_client(
         raise ValueError("Use a fresh release scenario's config")
     if not (
         re.fullmatch(r"l4-[a-z0-9-]*transmission", downloader)
-        or (mapping and downloader == "l10-transmission" and case.parent == base / "scenarios")
+        or (
+            mapping
+            and downloader in ("l10-transmission", "l14-transmission")
+            and case.parent == base / "scenarios"
+        )
     ):
         raise ValueError("Unexpected L4 Transmission role")
     network = json.loads(sandbox.run("docker", "network", "inspect", sandbox.NETWORK))[0]

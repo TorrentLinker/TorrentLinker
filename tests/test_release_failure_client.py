@@ -263,13 +263,13 @@ def test_observation_forwards_the_confirmed_fallback_and_counts_the_blocked_alte
     )
 
 
-def test_only_the_folder_sample_accepts_the_case_owned_l10_transmission(tmp_path, monkeypatch):
+@pytest.mark.parametrize("role", ["l10-transmission", "l14-transmission"])
+def test_only_the_folder_sample_accepts_the_case_owned_transmission(tmp_path, monkeypatch, role):
     sandbox = load("release_sandbox")
     fixture = load("release_failure_client")
     monkeypatch.setenv("TL_REL_DATA", str(tmp_path))
     case = tmp_path / "scenarios" / "fresh"
     folders = sandbox.folders(case)
-    role = "l10-transmission"
     spec = {
         "Name": "/tlrel-" + role,
         "Id": "a" * 64,
@@ -297,7 +297,7 @@ def test_only_the_folder_sample_accepts_the_case_owned_l10_transmission(tmp_path
         fixture.scenario_client(case, role)  # Only L4 clients can be interrupted.
     assert fixture.scenario_client(case, role, mapping=True)[0]["Id"] == spec["Id"]
     with pytest.raises(ValueError):
-        fixture.scenario_client(case, "l10-another-transmission", mapping=True)
+        fixture.scenario_client(case, role.replace("-", "-another-"), mapping=True)
     spec["Mounts"][0]["Source"] = str(tmp_path / "scenarios" / "other" / "config")
     with pytest.raises(ValueError):
         fixture.scenario_client(case, role, mapping=True)
