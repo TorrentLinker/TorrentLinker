@@ -4,6 +4,7 @@ const SS = {
   loaded: false,
   loading: null,
   searched: false,
+  requestNumber: 0,
   native: false,
   adultNote: false,
   category: "",
@@ -1001,6 +1002,8 @@ function runSearch(page = 1) {
         "Saisissez une année entre 1900 et 2100.",
       ),
     );
+  clearTimeout(SS.timer);
+  const requestNumber = ++SS.requestNumber;
   $("search-status").textContent = say("Searching…", "Recherche…");
   return job(
     {
@@ -1013,7 +1016,9 @@ function runSearch(page = 1) {
       trackers: SS.trackers,
       merged_sort: MERGED_SORTS[SS.sort.key] || "recent",
     },
-    (r) => paintSearch(r),
+    (r) => {
+      if (requestNumber === SS.requestNumber) paintSearch(r);
+    },
   );
 }
 

@@ -110,12 +110,34 @@ def test_search_chooses_indexers_badges_each_result_and_queues_one(tmp_path, mon
             expect(rows.locator(".tag.tracker.nebula")).to_have_text("Nebula")
             expect(panel.locator("#search-summary")).to_have_text("3 results · c411 2 · Nebula 1")
             expect(panel.locator("#search-unavailable")).to_contain_text("Not on the Indexers")
+            # Hold the reply from an older search while a new selection wins.
+            summary = panel.locator("#search-summary")
+            summary.evaluate("""async (summary) => {
+                const send = await window.searchTransport;
+                let oldJob;
+                const held = new Promise(resolve => { window.releaseOldSearch = resolve; });
+                window.searchTransport = async (action, body) => {
+                    const reply = await send(action, body);
+                    if (action === "job" && body.kind === "search" && !oldJob) oldJob = reply.job;
+                    const isOld = action === "job-status" && body.job === oldJob;
+                    if (isOld && reply.status === "completed") {
+                        summary.dataset.olderReady = "true";
+                        await held;
+                    }
+                    return reply;
+                };
+                window.olderSearch = runSearch();
+            }""")
+            expect(summary).to_have_attribute("data-older-ready", "true", timeout=10000)
             # c411 off: only the Indexer's rows stay.
             chips.locator("[data-tracker=c411]").click()
             expect(rows).to_have_count(1)
             expect(panel.locator("#search-summary")).to_have_text("1 results · Nebula 1")
             # Queue the Indexer's result; the queue shows where it comes from.
             rows.first.locator("input[type=checkbox]").check()
+            summary.evaluate("() => { window.releaseOldSearch(); return window.olderSearch; }")
+            expect(summary).to_have_text("1 results · Nebula 1")
+            expect(rows.first.locator("input[type=checkbox]")).to_be_checked()
             panel.locator("#queue-search").click()
             expect(panel.locator("#search-tab-queue")).to_contain_text("(1)")
             panel.locator("#search-tab-queue").click()
