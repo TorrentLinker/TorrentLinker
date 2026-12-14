@@ -52,7 +52,7 @@ def test_watched_movies_wait_for_grace_and_seeding(tmp_path, kind):
             key, expected_users = watch.jellyfin_watch(api, titles)
         else:
             key, expected_users = watch.plex_watch(api, movies, titles)
-            if key is None:
+            if key == watch.TRUSTED_NETWORK_TOKEN:
                 (proof / "watch-prerequisite.json").write_text(
                     json.dumps(
                         {
@@ -60,11 +60,11 @@ def test_watched_movies_wait_for_grace_and_seeding(tmp_path, kind):
                             "verified_watched": titles[:2],
                             "verified_unwatched": titles[2],
                             "users": expected_users,
-                            "missing": "Server-issued credential for the app connection",
+                            "credential": "placeholder accepted from the trusted sandbox subnet",
+                            "missing": "A second Plex profile needs a plex.tv account",
                         }
                     )
                 )
-                pytest.skip("Unclaimed Plex verified watch flags but issued no app credential")
         owner, url, image = stack.enter_context(app_boot(case, sandbox.IMAGE, role="l13-tl"))
         owner.post(
             "/api/setup/client",
@@ -134,6 +134,9 @@ def test_watched_movies_wait_for_grace_and_seeding(tmp_path, kind):
         # Shortened time threshold is now genuinely met by this Transmission transfer.
         rule["fin"] = {"use_time": True, "hours": 0.0001, "use_ratio": False}
         owner.call("PUT", change, json=rule).raise_for_status()
+        if kind == "plex":
+            # Lighthouse just left the library: let the offline server settle (see plex_settle).
+            watch.plex_settle(api)
         owner.post(CLEAN + "/evaluate")
         end = owner.get(CLEAN)
         assert not film[1].exists() and digest(source) == before[1] and digest(film[2]) == before[2]

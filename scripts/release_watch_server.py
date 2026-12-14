@@ -17,6 +17,8 @@ IMAGES = {
     "78be67b5a53da4ca21c9c78614486b9e54a39715f2c4eb558b451c7ff49e02ff",
 }
 PORTS = {"jellyfin": 8096, "plex": 32400}
+# An unclaimed Plex cannot issue tokens; it trusts the sandbox subnet instead.
+TRUSTED_NETWORK_TOKEN = "trusted-sandbox-subnet"
 JF_AUTH = (
     'MediaBrowser Client="Release fixture", Device="Browser", DeviceId="release-l13", Version="1"'
 )
@@ -95,7 +97,9 @@ def server(case: Path, kind: str):
         ) as api:
             path = "/System/Info/Public" if kind == "jellyfin" else "/identity"
             poll(lambda: api.get(path).is_success, f"{kind} did not start")
-            yield api, f"http://{sandbox.name(role)}:{PORTS[kind]}"
+            # Plex only trusts its subnet when the Host header is an address, not a name.
+            host = sandbox.ip(role) if kind == "plex" else sandbox.name(role)
+            yield api, f"http://{host}:{PORTS[kind]}"
     finally:
         checked(cid, role, mounts)
         sandbox.run("docker", "rm", "-f", cid)
@@ -185,6 +189,24 @@ def jellyfin_watch(api, titles):
     return token, ["Harbour", "Marin"]
 
 
+def plex_settle(api):
+    """Offline, Plex's first metadata read after a library change waits about a minute on its
+    unreachable online services; later reads answer at once. Make that read here, with a long
+    timeout, so the app's own 30-second reads meet a settled server."""
+    for section in (
+        api.get("/library/sections", timeout=180).json()["MediaContainer"].get("Directory", [])
+    ):
+        rows = (
+            api.get(f"/library/sections/{section['key']}/all", timeout=180)
+            .raise_for_status()
+            .json()["MediaContainer"]
+            .get("Metadata", [])
+        )
+        if rows:
+            keys = ",".join(str(row["ratingKey"]) for row in rows)
+            api.get("/library/metadata/" + keys, timeout=180).raise_for_status()
+
+
 def plex_watch(api, movies, titles):
     """Record actual library playback and verify that the server exposes the view history."""
     api.headers.update(
@@ -264,14 +286,18 @@ def plex_watch(api, movies, titles):
         } == set(titles[:2])
 
     poll(watched, "Plex did not persist the two watch marks", 30)
+    plex_settle(api)
     accounts = api.get("/accounts").raise_for_status().json()["MediaContainer"]["Account"]
     assert [(a["id"], a["name"]) for a in accounts] == [(1, "Administrator")]
     response = api.get("/security/token", params={"type": "delegation", "scope": "all"})
     if response.status_code in {400, 401, 403}:
         identity = api.get("/identity").raise_for_status().json()["MediaContainer"]
         # The offline, unclaimed server trusts the subnet but has no signed-in token to delegate.
+        # It answers any token from that subnet, so the app connects with a placeholder.
         assert str(identity["claimed"]).lower() in {"0", "false"}
-        return None, ["Administrator"]
+        trusted = api.get("/accounts", headers={"X-Plex-Token": TRUSTED_NETWORK_TOKEN})
+        assert trusted.raise_for_status().json()["MediaContainer"]["Account"] == accounts
+        return TRUSTED_NETWORK_TOKEN, ["Administrator"]
     response.raise_for_status()
     token = response.json()["MediaContainer"].get("token")
     assert token, "Plex returned a successful delegation response without a token"
