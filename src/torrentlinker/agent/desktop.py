@@ -83,17 +83,20 @@ class DesktopSetup(Setup):
         self.download_guard = None
         self.download_folder_changes: list[tuple[str, int | None, str, str]] = []
         self._folder_candidate: Path | None = None
-        self._refresh_roots()
+        self.roots = ()
 
-    def _refresh_roots(self) -> None:
+    def configured_roots(self) -> tuple[Path, ...]:
         roots = [f.path for f in self.settings.library_folders]
         for profile in self.settings.client_profiles:
             folders = profile.download_folders
             roots.extend(Path(p) for p in [folders.default, *folders.by_category.values()] if p)
         roots.extend(Path(m.local) for m in self.settings.path_mappings)
-        if candidate := getattr(self, "_folder_candidate", None):
-            roots.append(candidate)
-        self.roots = tuple(p.resolve() for p in roots)
+        return tuple(path.resolve() for path in roots)
+
+    def _refresh_roots(self) -> None:
+        self.roots = self.configured_roots()
+        if self._folder_candidate is not None:
+            self.roots += (self._folder_candidate.resolve(),)
 
     def snapshot(self) -> dict[str, Any]:
         self._refresh_roots()
@@ -261,6 +264,7 @@ class DesktopServer:
     def make_app(self, password: str | None = None) -> Any:
         from torrentlinker.web.app import create_app
 
+        self.setup.roots = self.setup.configured_roots()
         return create_app(
             self.directory,
             password=password or secrets.token_urlsafe(32),
@@ -315,11 +319,15 @@ class DesktopServer:
         with self.service.jobs.lock:
             if self.service.jobs.active():
                 raise ValueError("Wait for agent jobs before changing clients.")
-            self.setup.settings = copy.deepcopy(settings)
-            self.setup.store = self.setup.store.for_client(settings.active_client_id)
-            self.setup._client = None
-            self.setup._indexer = None
-            self.app.state.reset_clients()
+            storage = self.app.state.file_storage
+            with storage.mutations:
+                self.setup.settings = copy.deepcopy(settings)
+                self.setup.store = self.setup.store.for_client(settings.active_client_id)
+                self.setup.roots = self.setup.configured_roots()
+                storage.roots = self.setup.roots
+                self.setup._client = None
+                self.setup._indexer = None
+                self.app.state.reset_clients()
 
     def busy(self) -> bool:
         if self.app is None:

@@ -106,3 +106,44 @@ def test_the_windowed_app_starts_its_runner_for_an_interrupted_replacement(
     finally:
         if window.agent_runtime is not None:
             window.agent_runtime.close()
+
+
+def test_storage_uses_current_desktop_folders_before_and_after_a_host_reset(tmp_path):
+    import pytest
+
+    from torrentlinker.agent.desktop import DesktopServer
+    from torrentlinker.config import Settings
+    from torrentlinker.domain import LibraryFolder, PathMapping
+    from torrentlinker.file_storage import StorageError
+    from torrentlinker.store import Store
+
+    old, active, replacement, mapped = [
+        tmp_path / name for name in ("Old", "Active", "New", "Mapped")
+    ]
+    for folder in (old, active, replacement, mapped):
+        folder.mkdir()
+    host = DesktopServer(
+        Settings(library_folders=[LibraryFolder(old)]),
+        tmp_path / "settings.json",
+        Store(tmp_path / "store.db"),
+        port=0,
+    )
+    host.reset(Settings(library_folders=[LibraryFolder(active)]))
+    host.start()
+    try:
+        storage = host.service.torrents_workspace.swaps.storage
+        assert active in storage.disk_of(active).roots
+        with pytest.raises(StorageError, match="outside"):
+            storage.disk_of(old)
+        host.reset(
+            Settings(
+                library_folders=[LibraryFolder(replacement)],
+                path_mappings=[PathMapping(str(mapped), "/downloads")],
+            )
+        )
+        assert replacement in storage.disk_of(replacement).roots
+        assert mapped in storage.disk_of(mapped).roots
+        with pytest.raises(StorageError, match="outside"):
+            storage.disk_of(active)
+    finally:
+        host.close()
