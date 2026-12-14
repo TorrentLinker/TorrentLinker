@@ -519,9 +519,17 @@ class FeedControl:
             return request_id
 
     def check_download_authority(
-        self, actor: str, client_id: str, folder: str, infohash: str = ""
+        self,
+        actor: str,
+        client_id: str,
+        folder: str,
+        infohash: str = "",
+        *,
+        descriptor: bytes | None = None,
     ) -> None:
-        """Called again by the existing send guard immediately before client addition."""
+        """Check automatic-download rules immediately before client addition."""
+        if descriptor is not None:
+            self.follows.screen_automatic_download(actor, client_id, descriptor)
         with self.feeds.lock:
             row = self.feeds.db.execute(
                 "SELECT feed FROM actors WHERE actor=?", (actor,)
