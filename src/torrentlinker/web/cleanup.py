@@ -41,6 +41,7 @@ def cleanup_routes(app: FastAPI, rules: CleanupRules, clients) -> None:
             "candidates": rules.candidates(),
             "kept": rules.kept(),
             "trashed": rules.candidates(("trashed",)),
+            "unreadable": rules.unreadable,  # media servers the last pass could not read
         }
 
     @app.get("/api/media/cleanup")

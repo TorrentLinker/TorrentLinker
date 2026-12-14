@@ -124,6 +124,7 @@ class CleanupRules:
     ) -> None:
         self.storage, self.media, self.watchers, self.now = storage, media, watchers, now
         self.sources: list[WatchSource] = []  # Jellyfin and Plex, added once connected
+        self.unreadable: list[str] = []  # the sources the last pass could not read
         self._lock = threading.RLock()
         self._db = sqlite3.connect(directory / "cleanup.sqlite", check_same_thread=False)
         self._db.row_factory = sqlite3.Row
@@ -327,13 +328,20 @@ class CleanupRules:
     def evidence(self, client: str, units: list[Unit]) -> dict[str, Evidence]:
         """Médias and every connected media server together: everyone or anyone in any source,
         the latest watch of all. A source that cannot be read adds nothing."""
+        return self._gather(client, units)[0]
+
+    def _gather(self, client: str, units: list[Unit]) -> tuple[dict[str, Evidence], list[str]]:
+        """The evidence, and the sources that could not be read for it."""
         found = self._medias_evidence(client, units)
+        unreadable: list[str] = []
         for source in self.sources:
             try:
                 extra = source.evidence(client, units)
             except Exception:  # noqa: BLE001 - the other sources still count
                 logger.warning("A watch source could not be read.", exc_info=True)
+                unreadable.append(str(getattr(source, "name", "") or type(source).__name__))
                 continue
+            unreadable += [str(n) for n in getattr(source, "unreadable", None) or []]
             for key, more in extra.items():
                 base = found.get(key, Evidence())
                 lasts = [t for t in (base.last, more.last) if t is not None]
@@ -342,7 +350,7 @@ class CleanupRules:
                     base.anyone or more.anyone,
                     max(lasts) if lasts else None,
                 )
-        return found
+        return found, unreadable
 
     def _matches(self, rule: Rule, unit: Unit, evidence: Evidence, now: float) -> bool:
         if not (evidence.everyone if rule.watched_by == "everyone" else evidence.anyone):
@@ -366,12 +374,14 @@ class CleanupRules:
         Returns the candidates trashed by this pass."""
         now = self.now()
         due: list[tuple[Rule, int]] = []
+        unreadable_now: list[str] = []
         for body in self.rules():
             rule = Rule.parse(body)
             if not rule.enabled:
                 continue
             units = self.units(rule.client, rule.folder, rule.scope)
-            evidence = self.evidence(rule.client, units)
+            evidence, unreadable = self._gather(rule.client, units)
+            unreadable_now += [name for name in unreadable if name not in unreadable_now]
             present = {u.key: u for u in units if all(os.path.lexists(p) for p in u.paths)}
             self._restored(rule, present)
             kept = {
@@ -383,8 +393,16 @@ class CleanupRules:
                 for key, unit in present.items()
                 if key not in kept and self._matches(rule, unit, evidence.get(key, Evidence()), now)
             }
-            self._refresh(rule, matching, now)
-            due += [(rule, c["id"]) for c in self._due(rule, now)]
+            # A source that cannot be read leaves the list as it was: what it alone matched
+            # keeps its place and its grace period, and only what the readable sources still
+            # match is acted on (#48).
+            self._refresh(rule, matching, now, keep_unmatched=bool(unreadable))
+            due += [
+                (rule, c["id"])
+                for c in self._due(rule, now)
+                if not unreadable or c["key"] in matching
+            ]
+        self.unreadable = unreadable_now
         return [identifier for rule, identifier in due if self._act(rule, identifier, clients)]
 
     def _restored(self, rule: Rule, present: dict[str, Unit]) -> None:
@@ -396,7 +414,9 @@ class CleanupRules:
             if row["key"] in present:
                 self._keep(row["client"], row["key"], row["label"])
 
-    def _refresh(self, rule: Rule, matching: dict[str, Unit], now: float) -> None:
+    def _refresh(
+        self, rule: Rule, matching: dict[str, Unit], now: float, *, keep_unmatched: bool = False
+    ) -> None:
         with self._lock, self._db:
             listed = {
                 r["key"]: r
@@ -406,7 +426,7 @@ class CleanupRules:
                     (rule.id,),
                 )
             }
-            for key in listed.keys() - matching.keys():
+            for key in set() if keep_unmatched else listed.keys() - matching.keys():
                 self._db.execute("DELETE FROM candidate WHERE id=?", (listed[key]["id"],))
             for key, unit in matching.items():
                 if key in listed:

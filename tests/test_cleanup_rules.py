@@ -353,3 +353,87 @@ def test_a_rule_is_validated(world):
         world.rules.add(Rule(client="default", folder="", older_days=-1))
     with pytest.raises(ValueError):
         world.rules.add(Rule(client="default", folder=str(world.films), watched_by="nobody"))
+
+
+class Flaky:
+    """A media server that answers, then cannot be read (timeout, restart), then answers again."""
+
+    name = "plex"
+
+    def __init__(self) -> None:
+        self.down = False
+
+    def evidence(self, client_id, units):
+        if self.down:
+            raise TimeoutError("timed out")
+        return {u.key: Evidence(everyone=True, anyone=True, last=NOW - 80 * DAY) for u in units}
+
+
+def test_a_listed_item_keeps_its_place_while_its_server_cannot_be_read(world):
+    world.media.item(world.films, "Slow.mkv", added=NOW - 90 * DAY)
+    server = Flaky()
+    world.rules.sources = [server]
+    rule(world, watched_by="everyone", older_days=60, grace_days=7)
+    world.rules.evaluate(Client([]))
+    [listed] = pending(world)
+    server.down = True
+    world.clock.now += DAY
+    world.rules.evaluate(Client([]))
+    assert [(c["label"], c["matched"]) for c in pending(world)] == [("Slow.mkv", listed["matched"])]
+    assert world.rules.unreadable == ["plex"]
+    server.down = False
+    world.clock.now += DAY
+    world.rules.evaluate(Client([]))
+    # The grace period kept running from the first match.
+    assert [c["matched"] for c in pending(world)] == [listed["matched"]]
+    assert world.rules.unreadable == []
+
+
+def test_nothing_is_trashed_on_the_word_of_a_server_that_cannot_be_read(world):
+    world.media.item(world.films, "Due.mkv", added=NOW - 90 * DAY)
+    server = Flaky()
+    world.rules.sources = [server]
+    rule(world, watched_by="everyone", older_days=60, grace_days=1)
+    world.rules.evaluate(Client([]))
+    server.down = True
+    world.clock.now += 2 * DAY
+    world.rules.evaluate(Client([]))
+    assert (world.films / "Due.mkv").exists()
+    assert [c["state"] for c in pending(world)] == ["listed"]
+    server.down = False
+    world.rules.evaluate(Client([]))
+    assert not (world.films / "Due.mkv").exists()
+
+
+def test_what_the_readable_sources_match_still_goes_ahead(world):
+    film = world.media.item(world.films, "Medias.mkv", added=NOW - 90 * DAY)
+    world.media.watch(film, "owner", NOW - 80 * DAY)
+    world.media.watch(film, "anna", NOW - 80 * DAY)
+    server = Flaky()
+    server.down = True
+    world.rules.sources = [server]
+    rule(world, watched_by="everyone", older_days=60, grace_days=0)
+    world.rules.evaluate(Client([]))
+    assert not (world.films / "Medias.mkv").exists()  # Médias alone says everyone watched it
+
+
+def test_a_media_server_that_times_out_is_named_as_unreadable():
+    from torrentlinker.cleanup_rules import Unit
+    from torrentlinker.media_server_watch import MediaServersWatch
+
+    class Server:
+        kind = "jellyfin"
+
+        def users(self):
+            raise ValueError("The server returned HTTP 503.")
+
+    class Servers:
+        def sources(self):
+            return [(Server(), [])]
+
+    watch = MediaServersWatch(Servers())  # type: ignore[arg-type]
+    unit = Unit(
+        key="film:x", kind="film", label="X", items=(), paths=(), size=1, added=0.0, rating=0.0
+    )
+    assert watch.evidence("default", [unit]) == {}
+    assert watch.unreadable == ["jellyfin"]

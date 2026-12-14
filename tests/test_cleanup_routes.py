@@ -54,7 +54,7 @@ def test_the_owner_adds_a_rule_lists_a_film_and_keeps_it(tmp_path):
         assert browser.get("/api/media/cleanup").status_code == 401
         login(browser)
         assert browser.get("/api/media/cleanup").json() == {
-            "rules": [], "candidates": [], "kept": [], "trashed": [],
+            "rules": [], "candidates": [], "kept": [], "trashed": [], "unreadable": [],
         }  # fmt: skip
         with media.lock, media.db:
             media.save_progress("default", "i", 0, 0, True, account="owner", viewer="")

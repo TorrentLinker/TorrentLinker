@@ -458,15 +458,18 @@ class MediaServersWatch:
 
     def __init__(self, servers: MediaServers) -> None:
         self.servers = servers
+        self.unreadable: list[str] = []  # the servers the last reading could not read
 
     def evidence(self, client_id: str, units: list[Unit]) -> dict[str, Evidence]:
         found: dict[str, Evidence] = {}
+        self.unreadable = []
         for server, mappings in self.servers.sources():
             try:
                 users, _ = server.users()
                 indexes = [Index(server.played(u["id"]), mappings) for u in users]
             except Exception:  # noqa: BLE001 - the other server and Médias still count
                 logger.warning("A %s server could not be read.", server.kind, exc_info=True)
+                self.unreadable.append(server.kind)
                 continue
             for unit in units:
                 hits = [i.has(unit) for i in indexes]
