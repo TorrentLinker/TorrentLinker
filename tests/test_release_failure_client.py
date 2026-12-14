@@ -170,6 +170,24 @@ else:
             # original session entry or the daemon accepts it again.
             assert send() in ("AlreadyInClient", infohash)
             assert fault.attempts() == 2 and fault.rejected_attempts() == 0
+        # The observe-only gate returns the actual new hash immediately.
+        (payload / "episode.txt").write_text("Second safe release " + case.name)
+        second, next_hash = sandbox.release_media.make_torrent(payload)
+        with fixture.held_add(
+            case,
+            app=roles["tl"],
+            downloader=roles["transmission"],
+            torrent=second,
+            infohash=next_hash,
+            hold=False,
+        ) as observation:
+            assert send() == "HTTPStatusError"
+            assert observation.rejected_attempts() == 1 and not observation.accepted()
+            (case / "data/probe.torrent").write_bytes(second)
+            assert send() == next_hash
+            assert observation.accepted() and observation.attempts() == 1
+            with pytest.raises(ValueError, match="observe-only"):
+                observation.interrupt()
     finally:
         for cid in reversed(created):
             assert (
@@ -179,3 +197,38 @@ else:
                 == "release-beta52"
             )
             sandbox.run("docker", "rm", "-f", cid)
+
+
+def test_observation_forwards_the_confirmed_fallback_and_counts_the_blocked_alternative(tmp_path):
+    fixture = load("release_failure_client")
+    digest = hashlib.sha256(b"fallback").hexdigest()
+    infohash = "b" * 40
+    ok = (
+        200,
+        "",
+        json.dumps(
+            {"result": "success", "arguments": {"torrent-added": {"hashString": infohash}}}
+        ).encode(),
+    )
+    calls = []
+
+    def rpc(data, session):
+        calls.append(data)
+        return ok
+
+    gate = fixture.AddGate(tmp_path, digest, infohash, rpc, hold=False)
+    for payload, expected in ((b"blocked", 403), (b"fallback", 200)):
+        body = json.dumps(
+            {
+                "method": "torrent-add",
+                "arguments": {
+                    "metainfo": base64.b64encode(payload).decode(),
+                },
+            }
+        ).encode()
+        assert gate.dispatch(body, "real-session")[0] == expected
+    assert len(calls) == 1
+    assert (tmp_path / "accepted").is_file()
+    assert (
+        fixture.count(tmp_path / "attempt-count") == fixture.count(tmp_path / "rejected-count") == 1
+    )

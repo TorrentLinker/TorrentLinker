@@ -40,9 +40,16 @@ def wait_file(path: Path, timeout: float | None) -> None:
 
 class AddGate:
     def __init__(
-        self, control: Path, digest: str, infohash: str, rpc: Callable[[bytes, str], Reply]
+        self,
+        control: Path,
+        digest: str,
+        infohash: str,
+        rpc: Callable[[bytes, str], Reply],
+        *,
+        hold: bool = True,
     ) -> None:
         self.control, self.digest, self.infohash, self.rpc = control, digest, infohash, rpc
+        self.hold = hold
         self.lock = threading.Lock()
 
     def _count(self, filename: str) -> None:
@@ -104,6 +111,8 @@ class AddGate:
             ):
                 return reply
             (self.control / "accepted").touch()
+            if not self.hold:
+                return reply
         # The sender's HTTP request is still open; only the scenario host can release it.
         # The host bounds its wait for acceptance. Once accepted, only interrupt() or context
         # cleanup can drop this acknowledgement; a slow test cannot kill a later idle client.
@@ -131,7 +140,13 @@ def serve() -> None:
         finally:
             conn.close()
 
-    gate = AddGate(control, os.environ["L4_DIGEST"], os.environ["L4_HASH"], forward)
+    gate = AddGate(
+        control,
+        os.environ["L4_DIGEST"],
+        os.environ["L4_HASH"],
+        forward,
+        hold=os.environ["L4_HOLD"] == "1",
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -187,10 +202,17 @@ class HeldAdd:
     url = f"http://127.0.0.1:{PORT}"
 
     def __init__(
-        self, control: Path, client_id: str, role: str, image: str, mounts: dict[str, Path]
+        self,
+        control: Path,
+        client_id: str,
+        role: str,
+        image: str,
+        mounts: dict[str, Path],
+        hold: bool,
     ):
         self.control, self.client_id, self.role = control, client_id, role
         self.image, self.mounts = image, mounts
+        self.hold = hold
         self.interrupted = False
 
     def _client(self) -> dict:
@@ -204,6 +226,8 @@ class HeldAdd:
     def interrupt(self, timeout: float = 60) -> None:
         import release_sandbox as sandbox
 
+        if not self.hold:
+            raise ValueError("An observe-only L4 request cannot interrupt the client")
         wait_file(self.control / "accepted", timeout)
         try:
             if not self._client()["State"]["Running"] or self.interrupted:
@@ -224,6 +248,9 @@ class HeldAdd:
             sandbox.wait(["transmission"], instances={"transmission": self.role})
             self.interrupted = False
 
+    def accepted(self) -> bool:
+        return (self.control / "accepted").is_file()
+
     def attempts(self) -> int:
         return count(self.control / "attempt-count")
 
@@ -233,7 +260,7 @@ class HeldAdd:
 
 @contextmanager
 def held_add(
-    case: Path, *, app: str, downloader: str, torrent: bytes, infohash: str
+    case: Path, *, app: str, downloader: str, torrent: bytes, infohash: str, hold: bool = True
 ) -> Iterator[HeldAdd]:
     """Route only this app's RPC through its own loopback until the scope ends."""
     import release_sandbox as sandbox
@@ -294,13 +321,15 @@ def held_add(
         "L4_DIGEST=" + hashlib.sha256(torrent).hexdigest(),
         "-e",
         "L4_HASH=" + infohash,
+        "-e",
+        f"L4_HOLD={int(hold)}",
     ]
     for target, path in sandbox.runtime_mounts(case, role).items():
         path.mkdir(parents=True, exist_ok=True)
         path.chmod(0o1777)
         args.extend(["-v", f"{path}:{target}"])
     gate_id = sandbox.run(*args, sandbox.PYTHON, "python", "-B", "/gate.py")
-    fault = HeldAdd(control, client_id, downloader, image, mounts)
+    fault = HeldAdd(control, client_id, downloader, image, mounts, hold)
     try:
         wait_file(control / "ready", 15)
         yield fault
