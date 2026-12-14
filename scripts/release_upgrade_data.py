@@ -50,21 +50,6 @@ def seed(directory: Path, data: Path) -> None:
             (MEMBER, SERIES, CREATED, "[1]"),
         )
     with database(directory, "media.sqlite", writable=True) as db:
-        body = {"kind": "video", "title": TITLE, "year": "2021", "duration": 4}
-        db.execute(
-            "INSERT INTO media_items (id,client,path,folder,size,modified,added,body)"
-            " VALUES (?,?,?,?,?,?,?,?)",
-            (
-                ITEM,
-                CLIENT,
-                LIBRARY_PATH,
-                "/data/Movies",
-                st.st_size,
-                st.st_mtime_ns,
-                CREATED,
-                json.dumps(body),
-            ),
-        )
         db.execute(
             "INSERT INTO media_progress (client,item,position,duration,watched,account,viewer)"
             " VALUES (?,?,?,?,?,?,?)",
@@ -109,7 +94,11 @@ def verify(directory: Path, data: Path) -> dict:
         item = db.execute(
             "SELECT path,folder,size,body FROM media_items WHERE client=? AND id=?", (CLIENT, ITEM)
         ).fetchone()
-        assert item and item[:3] == (LIBRARY_PATH, "/data/Movies", film.stat().st_size), item
+        assert item and item[:3] == (
+            LIBRARY_PATH,
+            str(Path(LIBRARY_PATH).parents[1]),
+            film.stat().st_size,
+        ), item
         assert json.loads(item[3])["title"] == TITLE, item
         progress = db.execute(
             "SELECT account,item,position,duration,watched FROM media_progress"

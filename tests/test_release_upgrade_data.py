@@ -3,19 +3,28 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 
 import pytest
 
 from tests.test_release_sandbox import load
+from torrentlinker.config import Settings
+from torrentlinker.domain import ContentKind, LibraryFolder
+from torrentlinker.media import identity
 from torrentlinker.web.app import create_app
 
 fixture = load("release_upgrade_data")
 
 
-def test_upgrade_landmarks_cover_the_member_data_draft_and_media_on_disk(tmp_path):
+def test_upgrade_landmarks_cover_the_member_data_draft_and_media_on_disk(tmp_path, monkeypatch):
     directory, data = tmp_path / "config", tmp_path / "data"
     data.mkdir()
-    create_app(
+    monkeypatch.setattr(fixture, "LIBRARY_PATH", str(data / fixture.MOVIE))
+    monkeypatch.setattr(fixture, "ITEM", identity(fixture.LIBRARY_PATH))
+    Settings(library_folders=[LibraryFolder(data / "Movies", kind=ContentKind.MOVIE)]).save(
+        directory / "settings.json"
+    )
+    app = create_app(
         directory,
         roots=(data,),
         password="local-l1-test-password",
@@ -23,6 +32,7 @@ def test_upgrade_landmarks_cover_the_member_data_draft_and_media_on_disk(tmp_pat
         monitor_verifications=False,
     )
     fixture.seed(directory, data)
+    app.state.agent_service.media.scan("default", threading.Event(), lambda _: None)
     baseline = fixture.verify(directory, data)
     assert baseline["library"]["path"] == fixture.LIBRARY_PATH
     assert baseline["media_progress"][0] == baseline["member"][0] == baseline["follow"][0]
