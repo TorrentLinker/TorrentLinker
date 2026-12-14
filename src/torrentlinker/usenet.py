@@ -223,7 +223,13 @@ class SabnzbdApi:
         """Completed jobs Sonarr/Radarr removed from SAB's normal history after import."""
         # SAB compares the comma-separated nzo_ids case-sensitively. Limit each URL and
         # filter the response too, as older servers may ignore an unfamiliar parameter.
-        ids = sorted(i for i in identifiers if i and "," not in i)
+        sab_ids = set()
+        for identifier in identifiers:
+            if re.fullmatch(r"SABnzbd_nzo_[A-Za-z0-9_-]+", identifier):
+                sab_ids.add(identifier)
+            elif re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier, re.I):
+                sab_ids.add(identifier.lower())
+        ids = sorted(sab_ids)
         batch_size = 32
         for start in range(0, len(ids), batch_size):
             batch = ids[start : start + batch_size]

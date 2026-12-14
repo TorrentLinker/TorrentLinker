@@ -139,18 +139,38 @@ def test_an_nzb_still_downloading_is_not_ranged(usenet):
     assert ranged == [] and FURIOSA
 
 
-def test_import_finds_only_the_requested_archived_sab_job(usenet):
+@pytest.mark.parametrize(
+    "source_id,native_id",
+    [(NZO, NZO), ("9D9F0B1C-11A1-46CC-9CF1-50CB13DC4ABB", "9d9f0b1c-11a1-46cc-9cf1-50cb13dc4abb")],
+)
+def test_import_finds_only_the_requested_archived_sab_job(usenet, source_id, native_id):
     from contextlib import closing
 
     from torrentlinker.usenet import SabnzbdApi
 
     finish(usenet)
     usenet.sab.archive, usenet.sab.history = usenet.sab.history, []
+    usenet.sab.archive[0]["nzo_id"] = native_id
+    queue = usenet.radarr.resources["queue"]
+    sab_job = next(r for r in queue if r["downloadId"] == NZO)
+    sab_job["downloadId"] = source_id
+    for number, (protocol, identifier) in enumerate(
+        (("torrent", "a" * 40), ("torrent", "b" * 64), ("usenet", "942")), 100
+    ):
+        queue.append(
+            {
+                **sab_job,
+                "id": number,
+                "title": "Other source",
+                "protocol": protocol,
+                "downloadId": identifier,
+            }
+        )
     with closing(SabnzbdApi(usenet.sab.url, api_key=usenet.sab.KEY)) as sab:
         assert not sab.jobs()
     shown = usenet.browser.post("/api/arr/radarr/preview").json()
     row = next(item for item in shown["adoption"] if item["release"] == NAME)
     assert row["reason"] == "adopted" and row["progress"] == 100
     queries = [r for r in usenet.sab.requests if r.get("archive") == "1"]
-    assert queries and any(NZO in r["nzo_ids"].split(",") for r in queries)
-    assert all(0 < int(r["limit"]) == len(r["nzo_ids"].split(",")) for r in queries)
+    assert queries and {i for q in queries for i in q["nzo_ids"].split(",")} == {native_id}
+    assert all(r["limit"] == "1" for r in queries)
