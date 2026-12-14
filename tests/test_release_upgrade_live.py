@@ -38,8 +38,8 @@ PRESERVED = {"files", "organisation", "ranger", "disks"}
 
 
 @contextmanager
-def app_boot(case: Path, image: str):
-    command = sandbox.command("tl", case, instance=APP)
+def app_boot(case: Path, image: str, *, role: str = APP):
+    command = sandbox.command("tl", case, instance=role)
     assert command.pop() == sandbox.IMAGE
     expected = sandbox.run("docker", "image", "inspect", "-f", "{{.Id}}", image)
     identifier = sandbox.run(*command, "-e", "TL_WEB_MEMBERS=on", expected)
@@ -51,8 +51,8 @@ def app_boot(case: Path, image: str):
         mounts = {m["Destination"]: Path(m["Source"]) for m in inspection["Mounts"]}
         assert mounts["/config"] == case / "tl/config" and mounts["/data"] == case / "data"
         assert {k: mounts[k] for k in ("/tmp", "/dev/shm")} == sandbox.runtime_mounts(case, "tl")
-        sandbox.wait(["tl"], instances={"tl": APP})
-        url = f"http://{sandbox.ip(APP)}:8787"
+        sandbox.wait(["tl"], instances={"tl": role})
+        url = f"http://{sandbox.ip(role)}:8787"
         owner = Owner(url)
         try:
             assert owner.get("/healthz")["status"] == "ok"
