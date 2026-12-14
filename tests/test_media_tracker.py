@@ -225,11 +225,14 @@ def test_queueing_a_tracker_film_needs_its_download_folder(library, monkeypatch,
     queued = []
     monkeypatch.setattr(
         "torrentlinker.download_queue.enqueue",
-        lambda store, indexer, candidate, folder: queued.append((candidate, folder)) or True,
+        lambda store, indexer, candidate, folder, *, origin: (
+            queued.append((candidate, folder, origin)) or True
+        ),
     )
     result = library.tracker_enqueue("default", setup_with(folder=tmp_path), infohash)
     assert result["queued"] and queued[0][0].infohash == infohash and queued[0][1] == tmp_path
     assert queued[0][0].title == item["tracker"]["name"]
+    assert queued[0][2] is None
     with pytest.raises(ValueError, match="no longer suggested"):
         library.tracker_enqueue("default", setup_with(folder=tmp_path), "0" * 40)
 
@@ -348,7 +351,11 @@ def test_download_queues_the_release_and_sends_it_like_search_start(library, mon
     infohash = library.tracker_rows("default", setup_with())["tracker"]["rows"][0]["tracker"][
         "hash"
     ]
-    monkeypatch.setattr("torrentlinker.download_queue.enqueue", lambda *args: True)
+
+    def enqueue(store, indexer, candidate, folder, *, origin):
+        return candidate.infohash == infohash and folder == tmp_path and origin is None
+
+    monkeypatch.setattr("torrentlinker.download_queue.enqueue", enqueue)
     sent = []
 
     class Operations:
