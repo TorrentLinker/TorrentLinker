@@ -45,12 +45,21 @@ def test_packaged_desktop_starts_and_identifies_its_crash_frame(tmp_path):
     content = subprocess.check_output(
         ["unsquashfs", "-o", offset, "-cat", image, record], text=True, timeout=30
     )
-    app = (Path(__file__).parents[1] / "src/torrentlinker/app.py").read_bytes()
-    source_digest = hashlib.sha256(app).digest()
-    encoded = base64.urlsafe_b64encode(source_digest).decode().rstrip("=")
-    assert ["torrentlinker/app.py", "sha256=" + encoded, str(len(app))] in list(
-        csv.reader(content.splitlines())
-    )
+    records = list(csv.reader(content.splitlines()))
+    source = Path(__file__).parents[1] / "src"
+    digests = {}
+    for module in (
+        "torrentlinker/app.py",
+        "torrentlinker/agent/desktop.py",
+        "torrentlinker/member_requests.py",
+        "torrentlinker/gui/settings_view.py",
+    ):
+        body = (source / module).read_bytes()
+        checksum = hashlib.sha256(body)
+        encoded = base64.urlsafe_b64encode(checksum.digest()).decode().rstrip("=")
+        assert [module, "sha256=" + encoded, str(len(body))] in records, module
+        digests[module] = checksum.hexdigest()
+    app = (source / "torrentlinker/app.py").read_bytes()
 
     env = {
         k: os.environ[k]
@@ -110,7 +119,7 @@ def test_packaged_desktop_starts_and_identifies_its_crash_frame(tmp_path):
                 "size": image.stat().st_size,
                 "platform": "linux-x86_64",
                 "record": record,
-                "app_py_sha256": source_digest.hex(),
+                "sources_sha256": digests,
                 "frame": f"app.py:{frame[1]}",
                 "smoke": passed,
             },
