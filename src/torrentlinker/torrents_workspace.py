@@ -338,6 +338,7 @@ class TorrentWorkspace:
         nothing has changed anywhere."""
         from torrentlinker import c411_replace
         from torrentlinker.library_replace import FinRule
+        from torrentlinker.library_replace_links import notification_cleanup
         from torrentlinker.media_replace import _top_level
         from torrentlinker.paths import PathMapper
 
@@ -360,8 +361,11 @@ class TorrentWorkspace:
                 )
             mapper = PathMapper(setup.settings.path_mappings)
             old_paths = _top_level(old, mapper)
-            self.swaps.storage.refuse_owned(*old_paths)
             folder = setup.path_under_root(mapper.to_local(str(old.save_path)))
+            old_paths, library_file = notification_cleanup(
+                self.swaps.storage, old, folder, set(old_paths)
+            )
+            self.swaps.storage.refuse_owned(*old_paths)
         except Exception as error:  # noqa: BLE001 - nothing was sent: the old torrent stays
             return "failed", safe_error(error)
         outcome, detail = c411_replace.send(
@@ -381,6 +385,7 @@ class TorrentWorkspace:
                 rule=FinRule(),
                 actor="c411",
                 film_run=False,
+                library_file=str(library_file) if library_file else "",
                 old_items=self.swap_items(item["client_id"], [str(p) for p in old_paths]),
             )
         except Exception as error:  # noqa: BLE001 - the new torrent is in the client, unfollowed

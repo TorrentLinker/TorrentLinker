@@ -109,6 +109,47 @@ def movie_file(torrent: Torrent) -> tuple[Path, int]:
     return main[0]
 
 
+def notification_cleanup(
+    storage: FileStorage, old: Torrent, base: Path, previous: set[Path]
+) -> tuple[list[Path], Path | None]:
+    """Keep other editions in place when retiring a notified release, including a film
+    linked into a shared library directory or an ordinary folder with extra files."""
+    from torrentlinker.media import is_episode
+
+    files = {base / relative_path(name) for name in old.files}
+    tops = {base / relative_path(name).parts[0] for name in old.files}
+    if not files or (previous != tops and previous != files):
+        raise StorageError("Cannot verify the original torrent's registered files.")
+    paired_files = {path: registered_names(storage, path) for path in files}
+    for path, names in paired_files.items():
+        if path.is_file() and path.stat().st_nlink > len(names):
+            raise StorageError("An original file has unregistered library names.")
+    if not any(len(names) > 1 for names in paired_files.values()) and not any(
+        storage.partners(path) for path in tops
+    ):
+        if previous == files or any(
+            p not in files and (p.is_symlink() or not p.is_dir())
+            for top in tops
+            if top.is_dir()
+            for p in top.rglob("*")
+        ):
+            return sorted(files), None
+        return sorted(tops), None
+    main, _ = movie_file(old)
+    if (
+        is_episode(main)
+        or is_episode(Path(old.name))
+        or any(
+            path != base / main and path.suffix.lower() in VIDEO and len(names) > 1
+            for path, names in paired_files.items()
+        )
+    ):
+        raise StorageError("Cannot verify a replacement for every linked video in this release.")
+    library = library_name(files, paired_files[base / main])
+    cleanup: set[Path] = set().union(*paired_files.values())
+    return sorted(cleanup), library
+
+
 def publish_link(
     storage: FileStorage,
     source: Path,

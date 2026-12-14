@@ -377,3 +377,59 @@ def test_a_refused_approval_sends_nothing(world, browser):
     refused = browser.post(f"/api/agents/proposals/{proposal['id']}/reject")
     assert refused.is_success, refused.text
     assert world.fetched == [] and world.client.downloads == []
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_a_replacement_keeps_the_linked_film_and_other_editions_in_its_library(
+    world, browser, tmp_path, legacy
+):
+    import shutil
+
+    library = world.root / "Main library" / "Dune Part Two (2024)"
+    library.mkdir(parents=True)
+    old_link = library / "Dune Part Two (2024).mkv"
+    old_link.hardlink_to(world.old_file)
+    other_edition = library / "Extended edition.mkv"
+    other_edition.write_bytes(b"independent edition")
+    storage = world.workspace.swaps.storage
+    storage.pair_names(world.old_file, old_link)
+    storage.pair_names(world.old_file.parent, library)
+    assert world.replace(browser, confirmed=True).json()["result"]["outcome"] == "replacing"
+    if legacy:
+        import json
+
+        swaps = world.workspace.swaps
+        with swaps._db:
+            swaps._db.execute(
+                "UPDATE replacement SET old_paths=?, library_file='', old_files='{}'",
+                (json.dumps([str(world.old_file.parent)]),),
+            )
+    world.tick(browser)
+    assert old_link.samefile(world.old_file) and OLD in world.client.by_hash
+    downloaded = world.films / NEW_NAME
+    shutil.copytree(tmp_path / "elsewhere" / NEW_NAME, downloaded)
+    world.client.finish(world.new)
+    world.tick(browser)
+    assert other_edition.is_file() and other_edition.read_bytes() == b"independent edition"
+    assert (library / "film.mkv").samefile(downloaded / "film.mkv")
+    assert OLD not in world.client.by_hash
+
+
+def test_a_notification_does_not_send_when_a_library_link_is_unverified(world, browser):
+    unknown = world.root / "Unknown library film.mkv"
+    unknown.hardlink_to(world.old_file)
+    result = world.replace(browser, confirmed=True).json()["result"]
+    assert result["outcome"] == "failed"
+    assert world.client.downloads == [] and OLD in world.client.by_hash
+    assert unknown.samefile(world.old_file)
+
+
+def test_a_notification_leaves_an_unregistered_edition_in_the_source_folder(world, browser):
+    protected = world.old_file.parent / "Other edition.mkv"
+    protected.write_bytes(b"other edition")
+    assert world.replace(browser, confirmed=True).json()["result"]["outcome"] == "replacing"
+    assert OLD in world.client.by_hash
+    world.client.finish(world.new)
+    world.tick(browser)
+    assert OLD not in world.client.by_hash and not world.old_file.exists()
+    assert protected.read_bytes() == b"other edition"

@@ -18,6 +18,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from torrentlinker.library_replace_links import (
     film_source,
     library_name,
     movie_file,
+    notification_cleanup,
     publish_link,
     snapshot,
     unpair_release_directories,
@@ -341,7 +343,11 @@ class Replacements:
                 continue
             before = run["state"]
             try:
-                state = self._step(client, run)
+                # Ranger can register a directory pair while a notification replacement waits.
+                # Its final inventory and any resulting cleanup share the same mutation lock.
+                guard = self.storage.mutations if run["actor"] == "c411" else nullcontext()
+                with guard:
+                    state = self._step(client, run)
             except Exception as error:  # noqa: BLE001 - recorded, and tried again next tick
                 self._set(run["id"], before, f"{type(error).__name__}: {error}")
                 continue
@@ -503,6 +509,8 @@ class Replacements:
             if not run["replace"]:
                 self._set(run["id"], "done")
                 return "done"
+            if run["actor"] == "c411" and not run["library_file"]:
+                self._recover_notification_library(client, run)
             if run["library_file"]:
                 with self.storage.mutations:
                     self._publish(client, run)
@@ -521,12 +529,38 @@ class Replacements:
             self._set(run["id"], "seeding-out", since=self.now())
             return "seeding-out"
         old = client.torrent(run["old_hash"], with_files=False)
-        if old is None:
-            return self._finish(client, run)
-        rule = FinRule.parse(run["rule"])
-        if rule.met(old.seeding_time / 3600, old.ratio):
+        if old is None or FinRule.parse(run["rule"]).met(old.seeding_time / 3600, old.ratio):
+            if run["actor"] == "c411" and not run["library_file"]:
+                self._recover_notification_library(client, run)
             return self._finish(client, run)
         return "seeding-out"
+
+    def _recover_notification_library(self, client: Qbit, run: dict[str, Any]) -> None:
+        """An older, pending c411 run may still name the whole paired library directory."""
+        tops = {Path(p) for p in run["old_paths"]}
+        old = client.torrent(run["old_hash"], with_files=True)
+        if old is None:
+            raise StorageError("Cannot verify which original library files may be retired.")
+        files, library = notification_cleanup(
+            self.storage, old, self.local_path(run["client"], old.save_path), tops
+        )
+        if library is None:
+            clean = [str(p) for p in files]
+            if clean != sorted(run["old_paths"]):
+                with self._lock, self._db:
+                    self._db.execute(
+                        "UPDATE replacement SET old_paths=? WHERE id=?",
+                        (json.dumps(clean), run["id"]),
+                    )
+                run["old_paths"] = clean
+            return
+        identities = snapshot(self.storage, files)
+        run.update(old_paths=[str(p) for p in files], library_file=str(library))
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE replacement SET old_paths=?, library_file=?, old_files=? WHERE id=?",
+                (json.dumps(run["old_paths"]), str(library), json.dumps(identities), run["id"]),
+            )
 
     def _finish(self, client: Qbit, run: dict[str, Any]) -> str:
         """The torrent leaves the client without its data; its files go to the Corbeille."""
