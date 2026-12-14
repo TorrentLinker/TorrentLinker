@@ -35,7 +35,8 @@ def test_the_desktop_host_follows_a_c411_replacement_to_its_end(tmp_path, monkey
         time.sleep(0.3)
         assert world.client.removed == [] and world.old_file.exists()
         world.client.finish(world.new)
-        assert waiting(lambda: world.client.removed)  # no tick was called by hand
+        # The worker removes the torrent before it journals the move to the Corbeille.
+        assert waiting(lambda: not Replacements.interrupted(tmp_path / "app"))
         assert world.client.log == [f"remove {OLD[:4]} complete=True"]
         assert world.client.removed == [(OLD, False)]
         assert not world.old_file.exists() and trashed(world)  # in the Corbeille, restorable
@@ -55,7 +56,8 @@ def test_a_replacement_interrupted_by_a_quit_resumes_on_the_next_launch(tmp_path
     assert world.client.removed == []
     with TestClient(world.runtime.make_app(password="test-password-long")) as browser:
         login(browser)
-        assert waiting(lambda: world.client.removed == [(OLD, False)])
+        assert waiting(lambda: not Replacements.interrupted(directory))
+        assert world.client.removed == [(OLD, False)]
         assert not world.old_file.exists() and trashed(world)
     assert Replacements.interrupted(directory) is False
 

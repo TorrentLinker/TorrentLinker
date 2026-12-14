@@ -152,6 +152,21 @@ def test_upgrading_skips_the_current_torrent_even_after_a_library_rename(world, 
     assert source.samefile(library_file) and old.hash in world.client.by_hash
 
 
+def completed_movie(world, folder: Path, name: str):
+    fresh = folder / name
+    fresh.parent.mkdir(parents=True, exist_ok=True)
+    fresh.write_bytes(b"better")
+    world.client.by_hash[NEW_HASH] = Torrent(
+        NEW_HASH,
+        NEW_NAME,
+        Path("/downloads"),
+        files={fresh.relative_to(world.films).as_posix(): 6},
+        state="uploading",
+        content_path=Path("/downloads") / fresh.relative_to(world.films),
+    )
+    return fresh
+
+
 def test_upgrading_a_linked_film_waits_for_its_seed_and_trashes_only_the_old_files(world):
     item, source, library_file, old = linked_film(world)
     sibling = library_file.parent / "another-edition.mkv"
@@ -159,17 +174,21 @@ def test_upgrading_a_linked_film_waits_for_its_seed_and_trashes_only_the_old_fil
     preview = world.browser.get(f"/api/media/tracker/{NEW_HASH}/replace")
     assert preview.status_code == 200 and preview.json()["old"]["hash"] == old.hash
     assert preview.json()["old"]["seeding"] and preview.json()["available"]
+    assert preview.json()["placement"]["folder"] == str(world.films)
     follow(world, upgrade=True, cutoff=100)
     world.follows.tick()
     [run] = runs(world)
     assert run["wait"] and run["old_hash"] == old.hash
     assert run["old_items"] == [item]
     replacements = world.app.state.replacements
-    world.client.by_hash[NEW_HASH] = Torrent(
-        NEW_HASH, NEW_NAME, Path("/downloads"), state="uploading"
-    )
+    # The download can have the same basename as an unrelated library file.
+    fresh = completed_movie(world, world.films / "complete" / NEW_NAME, sibling.name)
     replacements.tick(world.client, "default")
     assert runs(world)[0]["state"] == "seeding-out"
+    [new_library] = [p for p in library_file.parent.iterdir() if fresh.samefile(p)]
+    assert new_library != library_file and new_library != sibling
+    assert new_library in world.app.state.file_storage.partners(fresh)
+    assert library_file.parent not in world.app.state.file_storage.partners(source.parent)
     assert source.samefile(library_file)
     assert old.hash in world.client.by_hash
     world.client._set(old.hash, ratio=2.0)
@@ -177,7 +196,120 @@ def test_upgrading_a_linked_film_waits_for_its_seed_and_trashes_only_the_old_fil
     assert runs(world)[0]["state"] == "done"
     assert not library_file.exists() and not source.exists()
     assert sibling.read_bytes() == b"keep"
+    assert new_library.samefile(fresh) and new_library.read_bytes() == b"better"
     assert world.client.removed == [(old.hash, False)]
+
+
+@pytest.mark.parametrize("direct", [True, False])
+def test_unpaired_library_movie_gets_a_verified_copy_before_retirement(world, direct):
+    from torrentlinker.domain import ContentKind, LibraryFolder
+
+    hold(world)
+    folder = world.films / "Dune"
+    world.setup.settings.library_folders.append(LibraryFolder(folder, kind=ContentKind.MOVIE))
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    [run] = runs(world)
+    assert run["library_file"] == str(folder / OLD_NAME)
+    fresh = completed_movie(
+        world, folder if direct else world.films / "complete", NEW_NAME + ".mkv"
+    )
+    world.app.state.replacements.tick(world.client, "default")
+    [done] = runs(world)
+    assert done["state"] == "done", done["error"]
+    published = Path(done["new_library_file"])
+    assert published.parent == folder and published != fresh and published.samefile(fresh)
+    assert not (folder / OLD_NAME).exists()
+
+
+def test_link_error_then_restart_then_a_late_torrent_claim_preserves_old_film(world, monkeypatch):
+    import errno
+
+    from torrentlinker.library_replace import Replacements
+
+    item, source, old_library, old = linked_film(world)
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    fresh = completed_movie(world, world.films / "complete" / NEW_NAME, OLD_NAME)
+    runner = world.app.state.replacements
+
+    def cross_device(*args):
+        raise OSError(errno.EXDEV, "separate devices")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "hardlink_to", cross_device)
+        runner.tick(world.client, "default")
+    [run] = runs(world)
+    assert run["state"] == "downloading" and "separate devices" in run["error"]
+    assert old.hash in world.client.by_hash and source.samefile(old_library)
+    media = world.service.media
+
+    def watched(item_id):
+        return media.db.execute(
+            "SELECT position FROM media_progress WHERE client='default' AND item=?", (item_id,)
+        ).fetchone()[0]
+
+    assert watched(item) == 600
+    runner.tick(world.client, "default")
+    [waiting] = runs(world)
+    published = Path(waiting["new_library_file"])
+    assert published.samefile(fresh) and published != old_library
+    assert watched(identity(str(published))) == 600
+    resumed = Replacements(world.tmp / "config", runner.storage)
+    resumed.local_path, resumed.on_complete = runner.local_path, runner.on_complete
+    try:
+        # A conflicting cross-seed arrives after the verified initial library publication.
+        late = Torrent("e" * 40, "cross-seed", old.save_path, files=old.files)
+        world.client.by_hash[late.hash] = late
+        world.client._set(old.hash, ratio=2.0)
+        resumed.tick(world.client, "default")
+        assert "Another torrent" in runs(world)[0]["error"]
+        assert source.samefile(old_library) and not world.client.removed
+        del world.client.by_hash[late.hash]
+        world.client._set(old.hash, save_path=Path("/downloads/elsewhere"))
+        resumed.tick(world.client, "default")
+        assert "different file" in runs(world)[0]["error"]
+        assert source.samefile(old_library) and not world.client.removed
+        world.client._set(old.hash, save_path=old.save_path)
+        # An unrelated file is put at the published path; keep it and the old film.
+        published.unlink()
+        published.write_bytes(b"unrelated")
+        resumed.tick(world.client, "default")
+        assert runs(world)[0]["state"] == "seeding-out" and published.read_bytes() == b"unrelated"
+        assert old.hash in world.client.by_hash and source.samefile(old_library)
+        published.unlink()
+        resumed.tick(world.client, "default")
+        assert runs(world)[0]["state"] == "done" and published.samefile(fresh)
+        assert world.client.removed == [(old.hash, False)]
+        assert watched(identity(str(published))) == 600
+    finally:
+        resumed.close()
+
+
+def test_legacy_seeding_linked_film_publishes_and_recovers_progress_from_download(world):
+    from torrentlinker.media_replace import follow_replacement
+
+    item, source, library_file, old = linked_film(world)
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    runner = world.app.state.replacements
+    fresh = completed_movie(world, world.films / "complete" / NEW_NAME, NEW_NAME + ".mkv")
+    with runner._db:
+        runner._db.execute(
+            "UPDATE replacement SET state='seeding-out', library_file=NULL, old_files='{}'"
+        )
+    follow_replacement(world.service.media, "default", [item], [fresh])
+    world.client._set(old.hash, ratio=2.0)
+    runner.tick(world.client, "default")
+    [run] = runs(world)
+    assert run["state"] == "done", run["error"]
+    assert not source.exists() and not library_file.exists()
+    published = Path(run["new_library_file"])
+    assert published.parent == library_file.parent and published.samefile(fresh)
+    [progress] = world.service.media.db.execute(
+        "SELECT item, position FROM media_progress"
+    ).fetchall()
+    assert tuple(progress) == (identity(str(published)), 600)
 
 
 @pytest.mark.parametrize("reason", ["two torrents", "no torrent", "changed source", "managed file"])

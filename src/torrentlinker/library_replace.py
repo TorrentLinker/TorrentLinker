@@ -17,13 +17,23 @@ import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from torrentlinker.file_storage import FileStorage, StorageError
+from torrentlinker.library_replace_links import (
+    film_source,
+    library_name,
+    movie_file,
+    publish_link,
+    snapshot,
+    verify_cleanup,
+)
+from torrentlinker.media import VIDEO
 from torrentlinker.qbit import Qbit
+from torrentlinker.reseed_links import relative_path, source_identity
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +112,9 @@ class Replacements:
         # Called once the better release is complete and the old one is to be replaced: Médias
         # moves the watch state, progress and playlists to the new file.
         self.on_complete: Callable[[Qbit, dict[str, Any]], None] | None = None
+        self.local_path: Callable[[str, Path], Path] = lambda client, path: path
+        self.library_roots: Callable[[str], Iterable[Path]] = lambda client: ()
+        self._tick_lock = threading.Lock()
         self._lock = threading.RLock()
         self._db = sqlite3.connect(directory / "replacements.sqlite", check_same_thread=False)
         self._db.row_factory = sqlite3.Row
@@ -117,10 +130,17 @@ class Replacements:
                     error TEXT NOT NULL DEFAULT '', old_items TEXT NOT NULL DEFAULT '[]');
                 """
             )
-            try:  # a store written before the films' items were recorded
-                self._db.execute("ALTER TABLE replacement ADD COLUMN old_items TEXT DEFAULT '[]'")
-            except sqlite3.OperationalError:
-                pass
+            columns = {row["name"] for row in self._db.execute("PRAGMA table_info(replacement)")}
+            for name, kind in (
+                ("old_items", "TEXT DEFAULT '[]'"),
+                ("library_file", "TEXT"),
+                ("new_library_file", "TEXT NOT NULL DEFAULT ''"),
+                ("old_files", "TEXT NOT NULL DEFAULT '{}'"),
+                ("new_file_identity", "TEXT"),
+                ("ownership_override", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if name not in columns:
+                    self._db.execute(f"ALTER TABLE replacement ADD COLUMN {name} {kind}")
 
     @staticmethod
     def interrupted(directory: Path) -> bool:
@@ -172,6 +192,8 @@ class Replacements:
         actor: str,
         where: Placement | None = None,
         old_items: list[str] | None = None,
+        library_file: str | None = None,
+        film_run: bool = True,
         override: bool = False,
     ) -> str:
         """Record a better release being downloaded; `wait` only counts with `replace`.
@@ -181,18 +203,40 @@ class Replacements:
             raise ValueError(SAME_TORRENT)
         if replace:
             self.storage.refuse_owned(*old_paths, override=override)
+        library_file = (library_file or "") if replace else ""
+        old_files = {}
+        if replace and film_run and not library_file:
+            roots = tuple(self.library_roots(client))
+            managed = any(
+                (p.suffix.lower() in VIDEO or p.is_dir())
+                and (self.storage.partners(p) or any(p.is_relative_to(r) for r in roots))
+                for p in old_paths
+            )
+            if managed:
+                if any(p.is_dir() for p in old_paths):
+                    raise StorageError(
+                        "Select the library film's files instead of a whole directory."
+                    )
+                library_file = None  # confirm the library side against this client's file list
+                old_paths = sorted(
+                    set(old_paths).union(*(self.storage.partners(p) for p in old_paths))
+                )
+                self.storage.refuse_owned(*old_paths, override=override)
+        if library_file != "":
+            old_files = snapshot(self.storage, old_paths)
         identifier = uuid.uuid4().hex[:12]
         with self._lock, self._db:
             self._db.execute(
                 "INSERT INTO replacement (id, client, film, old_hash, new_hash, old_paths,"
-                " replace, wait, rule, actor, state, started, destination, reason, old_items)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,'downloading',?,?,?,?)",
+                " replace, wait, rule, actor, state, started, destination, reason, old_items, "
+                "library_file, old_files, ownership_override)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,'downloading',?,?,?,?,?,?,?)",
                 (
                     identifier, client, film, old_hash.lower(), new_hash.lower(),
                     json.dumps([str(p) for p in old_paths]), int(replace), int(replace and wait),
                     json.dumps(rule.__dict__), actor, self.now(),
                     str(where.folder) if where else "", where.reason if where else "",
-                    json.dumps(old_items or []),
+                    json.dumps(old_items or []), library_file, json.dumps(old_files), int(override),
                 ),
             )  # fmt: skip
         return identifier
@@ -205,7 +249,8 @@ class Replacements:
             "destination": row["destination"], "reason": row["reason"], "error": row["error"],
             "rule": json.loads(row["rule"]), "actor": row["actor"],
             "old_paths": json.loads(row["old_paths"]),
-            "old_items": json.loads(row["old_items"]),
+            "old_items": json.loads(row["old_items"]), "override": bool(row["ownership_override"]),
+            "library_file": row["library_file"], "new_library_file": row["new_library_file"],
         }  # fmt: skip
 
     def runs(self, client: str | None = None) -> list[dict[str, Any]]:
@@ -214,6 +259,23 @@ class Replacements:
             (client, client),
         ).fetchall()
         return [self._row(r) for r in rows]
+
+    def holds_for_library(self, path: Path, members: Iterable[tuple[str, str]]) -> bool:
+        """Ranger leaves an active linked-film replacement's files and torrents in place."""
+        hashes = {(client, infohash.lower()) for client, infohash in members if infohash}
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT client, old_hash, new_hash, library_file, new_library_file, old_paths"
+                " FROM replacement WHERE replace=1 AND (library_file != '' OR library_file IS NULL)"
+                " AND state IN ('downloading', 'seeding-out')"
+            ).fetchall()
+        for row in rows:
+            if any((row["client"], row[key]) in hashes for key in ("old_hash", "new_hash")):
+                return True
+            names = [row["library_file"], row["new_library_file"], *json.loads(row["old_paths"])]
+            if any(path.is_relative_to(n) or Path(n).is_relative_to(path) for n in names if n):
+                return True
+        return False
 
     def hidden(self, client: str) -> set[str]:
         """The films whose old release Médias no longer shows: replaced, or ending its share."""
@@ -252,6 +314,10 @@ class Replacements:
 
     def tick(self, client: Qbit, client_id: str) -> list[str]:
         """Move every run of this client one step: complete, wait for the rule, or finish."""
+        with self._tick_lock:
+            return self._tick(client, client_id)
+
+    def _tick(self, client: Qbit, client_id: str) -> list[str]:
         moved = []
         for run in self.runs(client_id):
             if run["state"] not in {"downloading", "seeding-out"}:
@@ -266,6 +332,92 @@ class Replacements:
                 moved.append(run["id"])
         return moved
 
+    def _resolve_library_file(self, client: Qbit, run: dict[str, Any]) -> None:
+        """Identify the library side of a legacy or manually entered run from recorded paths."""
+        library_file = ""
+        paths = {Path(p) for p in run["old_paths"]}
+        linked = {p for p in paths if p.suffix.lower() in VIDEO and self.storage.partners(p)}
+        # Rows created before film_run was recorded used distinct internal caller keys.
+        film_run = not (
+            (run["actor"] == "follow" and run["film"].startswith("series:"))
+            or (run["actor"] == "c411" and run["film"].startswith("c411:"))
+        )
+        if film_run and any(self.storage.partners(p) and p.is_dir() for p in paths):
+            raise StorageError("Cannot verify individual files of this legacy linked replacement.")
+        if linked and film_run:
+            old = client.torrent(run["old_hash"], with_files=True)
+            if old is None:
+                raise StorageError("Cannot verify the original torrent of this linked film.")
+            base = self.local_path(run["client"], old.save_path)
+            files = {base / relative_path(name) for name in old.files}
+            main, _ = movie_file(old)
+            source = base / main
+            aliases = self.storage.partners(source)
+            library = library_name(files, aliases)
+            if not linked.intersection({library, source}) or not library.samefile(source):
+                raise StorageError("Cannot verify the original library hardlink.")
+            permitted = files.union(*(self.storage.partners(p) for p in files))
+            if paths - permitted:
+                raise StorageError("The replacement includes files outside the old film's torrent.")
+            paths.update({source, library})
+            library_file = str(library)
+        elif film_run:
+            roots = tuple(self.library_roots(run["client"]))
+            inside = [p for p in paths if any(p.is_relative_to(root) for root in roots)]
+            if inside:
+                names = [p for p in inside if p.suffix.lower() in VIDEO and p.is_file()]
+                if len(names) != 1 or paths != {names[0]}:
+                    raise StorageError("Cannot verify the original film's library path.")
+                library_file = str(names[0])
+        with self._lock:
+            recorded = self._db.execute(
+                "SELECT old_files FROM replacement WHERE id=?", (run["id"],)
+            ).fetchone()
+        previous_files = json.loads(recorded["old_files"])
+        if film_run and not library_file and (previous_files or run["old_items"]):
+            raise StorageError("Cannot verify the library destination of this recorded film.")
+        old_files = previous_files or (snapshot(self.storage, paths) if library_file else {})
+        run["old_paths"] = sorted(str(p) for p in paths)
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE replacement SET library_file=?, old_files=?, old_paths=? WHERE id=?",
+                (library_file, json.dumps(old_files), json.dumps(run["old_paths"]), run["id"]),
+            )
+        run["library_file"] = library_file
+
+    def _publish(self, client: Qbit, run: dict[str, Any]) -> None:
+        """Publish or recheck the library link inside the same mutation lock as cleanup."""
+        new = client.torrent(run["new_hash"], with_files=True)
+        if new is None:
+            raise StorageError("The replacement torrent is missing.")
+        paths = {Path(p) for p in run["old_paths"]}
+        with self._lock:
+            row = self._db.execute(
+                "SELECT old_files, new_file_identity FROM replacement WHERE id=?", (run["id"],)
+            ).fetchone()
+        verify_cleanup(self.storage, paths, json.loads(row["old_files"]), override=run["override"])
+        source = film_source(new, self.local_path(run["client"], new.save_path))
+        stamp = source_identity(source)
+        if row["new_file_identity"] and json.loads(row["new_file_identity"]) != stamp:
+            raise StorageError("The completed replacement file has changed since publication.")
+        target = publish_link(
+            self.storage,
+            source,
+            Path(run["library_file"]),
+            run["new_hash"],
+            paths,
+            run["new_library_file"],
+            override=run["override"],
+        )
+        if not row["new_file_identity"]:
+            with self._lock, self._db:
+                self._db.execute(
+                    "UPDATE replacement SET new_library_file=?, new_file_identity=? WHERE id=?",
+                    (str(target), json.dumps(stamp), run["id"]),
+                )
+            run["new_library_file"] = str(target)
+        run["download_file"] = str(source)
+
     def _step(self, client: Qbit, run: dict[str, Any]) -> str:
         # Older builds could record the incumbent as its own upgrade.
         if (
@@ -275,6 +427,8 @@ class Replacements:
         ):
             self._set(run["id"], "cancelled", SAME_TORRENT)
             return "cancelled"
+        if run["library_file"] is None and run["replace"]:
+            self._resolve_library_file(client, run)
         if run["state"] == "downloading":
             new = client.torrent(run["new_hash"], with_files=False)
             if new is None or new.progress < 1 or "checking" in new.state.lower():
@@ -282,6 +436,9 @@ class Replacements:
             if not run["replace"]:
                 self._set(run["id"], "done")
                 return "done"
+            if run["library_file"]:
+                with self.storage.mutations:
+                    self._publish(client, run)
             if self.on_complete is not None:
                 self.on_complete(client, run)
             old = client.torrent(run["old_hash"], with_files=False) if run["old_hash"] else None
@@ -300,6 +457,41 @@ class Replacements:
 
     def _finish(self, client: Qbit, run: dict[str, Any]) -> str:
         """The torrent leaves the client without its data; its files go to the Corbeille."""
+        if run["library_file"]:
+            with self.storage.mutations:
+                # The seeding rule can take days. Revalidate at the actual point of retirement.
+                self._refuse_other_torrents(client, run)
+                self._publish(client, run)
+                # Retrying the transfer is safe even if a previous tick stopped after linking.
+                if run["state"] == "seeding-out" and self.on_complete is not None:
+                    self.on_complete(client, run)
+                return self._retire(client, run)
+        return self._retire(client, run)
+
+    def _refuse_other_torrents(self, client: Qbit, run: dict[str, Any]) -> None:
+        paths = {Path(p) for p in run["old_paths"]}
+        if run["old_hash"]:
+            old = client.torrent(run["old_hash"], with_files=True)
+            if old is not None:
+                main, _ = movie_file(old)
+                if self.local_path(run["client"], old.save_path) / main not in paths:
+                    raise StorageError("The original torrent now points to a different file.")
+        for row in client.torrents(with_files=False):
+            if row.hash.lower() == run["old_hash"]:
+                continue
+            top = self.local_path(run["client"], row.content_path or row.save_path)
+            if not any(path.is_relative_to(top) for path in paths):
+                continue
+            torrent = client.torrent(row.hash, with_files=True)
+            if torrent is None:
+                continue
+            if not torrent.files:
+                raise StorageError("Cannot verify the files of another torrent before cleanup.")
+            base = self.local_path(run["client"], torrent.save_path)
+            if any(base / relative_path(name) in paths for name in torrent.files):
+                raise StorageError("Another torrent is now using files of the old release.")
+
+    def _retire(self, client: Qbit, run: dict[str, Any]) -> str:
         if run["old_hash"] and client.torrent(run["old_hash"], with_files=False) is not None:
             client.remove(run["old_hash"], delete_files=False)
         failed = []
@@ -312,6 +504,8 @@ class Replacements:
                     target, run["actor"], "Remplacé par une meilleure version", with_partners=True
                 )
             except StorageError as error:
+                if run["library_file"]:
+                    raise  # resume the remaining recorded files on the next tick
                 failed.append(str(error))
         self._set(run["id"], "done" if not failed else "trash-failed", "; ".join(failed))
         return "done" if not failed else "trash-failed"

@@ -803,9 +803,16 @@ def create_app(
         used_files=used_files,
     )
     from torrentlinker.library_replace import Replacements
+    from torrentlinker.paths import PathMapper
     from torrentlinker.web.replace import replace_routes
 
     replacements = Replacements(directory, file_storage)
+    replacements.local_path = lambda client, path: Path(
+        PathMapper(for_client(client).setup.settings.path_mappings).to_local(str(path))
+    )
+    replacements.library_roots = lambda client: (
+        folder.path for folder in for_client(client).setup.settings.library_folders
+    )
     replace_routes(app, replacements, lambda client_id: for_client(client_id).setup.client())
 
     def crash_response(request: Request, error: Exception) -> dict[str, Any]:
@@ -865,18 +872,21 @@ def create_app(
 
     def replaced(client: Any, run: dict[str, Any]) -> None:
         """The better release is complete: the film's watch state moves to its file."""
+        from torrentlinker.media import identity
         from torrentlinker.media_replace import follow_replacement
-        from torrentlinker.paths import PathMapper
 
-        new = client.torrent(run["new_hash"], with_files=True)
-        if new is None:
-            return
-        mapper = PathMapper(for_client(run["client"]).setup.settings.path_mappings)
-        base = Path(mapper.to_local(str(new.save_path)))
-        files = sorted(new.files, key=lambda name: -new.files[name])
-        follow_replacement(
-            agent_service.media, run["client"], run["old_items"], [base / name for name in files]
-        )
+        old_ids = run["old_items"]
+        if run["new_library_file"]:
+            files = [Path(run["new_library_file"])]
+            # Earlier versions moved progress to the download when the old film began seeding out.
+            old_ids = [*old_ids, identity(run["download_file"])]
+        else:
+            new = client.torrent(run["new_hash"], with_files=True)
+            if new is None:
+                return
+            base = replacements.local_path(run["client"], new.save_path)
+            files = [base / name for name in sorted(new.files, key=lambda name: -new.files[name])]
+        follow_replacement(agent_service.media, run["client"], old_ids, files)
         target = run["client"]
         jobs.submit(
             "media-scan",

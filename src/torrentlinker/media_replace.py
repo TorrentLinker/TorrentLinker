@@ -16,6 +16,7 @@ from typing import Any
 from torrentlinker.domain import Torrent
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_replace import SEEDING, FinRule, Placement, placement
+from torrentlinker.library_replace_links import library_name, movie_file
 from torrentlinker.media import VIDEO, identity
 from torrentlinker.paths import PathMapper
 from torrentlinker.reconcile import _hardlink
@@ -39,7 +40,7 @@ def _linked_release(
     storage: FileStorage,
     setup,
     mapper: PathMapper,
-) -> tuple[Torrent, list[Path]]:
+) -> tuple[Torrent, list[Path], Path]:
     """Identify a Ranger-linked film from its registered files. A library folder can
     contain other editions, so only the old release's individual files go to the trash."""
     names = {path, *partners}
@@ -69,6 +70,9 @@ def _linked_release(
     if len(holders) != 1:
         raise StorageError("The linked film needs one confirmed source torrent for replacement.")
     holder, files = holders[0]
+    main, _ = movie_file(holder)
+    if Path(mapper.to_local(str(holder.save_path))) / main not in names:
+        raise StorageError("The selected film does not match the main file of the old torrent.")
     cleanup = set(files)
     for file in files:
         aliases = storage.partners(file)
@@ -79,7 +83,7 @@ def _linked_release(
             cleanup.update(aliases)
     if any(t.hash != holder.hash for t, _ in matching(cleanup)):
         raise StorageError("Another torrent shares files of the linked release.")
-    return holder, sorted(cleanup)
+    return holder, sorted(cleanup), library_name(files, names)
 
 
 def replace_context(
@@ -116,7 +120,8 @@ def replace_context(
     linked = storage.partners(path)
     if linked:
         try:
-            live, paths = _linked_release(path, linked, storage, setup, mapper)
+            live, paths, library_file = _linked_release(path, linked, storage, setup, mapper)
+            old["library_file"] = str(library_file)
         except StorageError as error:
             return {"available": False, "problem": str(error)}
         except Exception:  # an offline client cannot confirm which torrent to remove
@@ -144,6 +149,18 @@ def replace_context(
                 live = setup.client().torrent(holder.hash, with_files=False) or holder
             except Exception:  # noqa: BLE001 - the observed state is good enough
                 pass
+        if any(path.is_relative_to(folder.path) for folder in setup.settings.library_folders):
+            old["library_file"] = str(path)
+            paths = [path]
+            if holder is not None:
+                try:
+                    main, _ = movie_file(holder)
+                    if Path(mapper.to_local(str(holder.save_path))) / main != path:
+                        raise StorageError(
+                            "The selected film is not the main file of this torrent."
+                        )
+                except StorageError as error:
+                    return {"available": False, "problem": str(error)}
     if live is not None:
         old.update(
             hash=live.hash.lower(),
@@ -160,6 +177,14 @@ def replace_context(
     problem = ""
     try:
         found = placement(path.parent, int(release["size"]), download)
+        if old.get("library_file"):
+            configured = media.agent.for_client(client_id).download_destinations()
+            if str(found.folder) not in configured:
+                if download is None:
+                    raise ValueError("Choose a Download Folder for the replacement film.")
+                found = Placement(
+                    download, True, "The completed download will be hardlinked into the library."
+                )
         stat = os.statvfs(found.folder)
         where = {
             "folder": str(found.folder), "fallback": found.fallback, "reason": found.reason,
@@ -200,6 +225,9 @@ def follow_replacement(media, client_id: str, old_ids: list[str], new_paths: lis
     if not videos or not old_ids:
         return
     new_id = identity(str(videos[0].absolute()))
+    old_ids = [old for old in old_ids if old != new_id]
+    if not old_ids:
+        return
     with media.lock, media.db:
         for old in old_ids:
             media.db.execute(
@@ -291,6 +319,7 @@ def download_replacing(
             actor=actor,
             where=Placement(Path(where["folder"]), where["fallback"], where["reason"]),
             old_items=old_item_ids(media, client_id, found["paths"]),
+            library_file=found.get("library_file"),
         )
     return sent
 

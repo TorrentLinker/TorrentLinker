@@ -1046,7 +1046,7 @@ class OwnerSeries:
         self.replacements.start(
             row["client"], f"series:{row['tmdb']}:{season}", new_hash=new_hash,
             old_hash=old_hash, old_paths=paths, replace=True, wait=True, rule=rule,
-            actor="follow",
+            actor="follow", film_run=False,
         )  # fmt: skip
 
     # -- Running -----------------------------------------------------------------------------

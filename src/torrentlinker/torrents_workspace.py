@@ -380,6 +380,7 @@ class TorrentWorkspace:
                 wait=True,  # an old torrent still seeding follows the Fin du partage rule
                 rule=FinRule(),
                 actor="c411",
+                film_run=False,
                 old_items=self.swap_items(item["client_id"], [str(p) for p in old_paths]),
             )
         except Exception as error:  # noqa: BLE001 - the new torrent is in the client, unfollowed

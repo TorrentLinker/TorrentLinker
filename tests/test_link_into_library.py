@@ -138,20 +138,32 @@ def test_replacing_a_linked_film_removes_both_names(tmp_path: Path):
     storage.pair_names(source / "Dune.mkv", library / "Dune (2021).mkv")
     replacements = Replacements(tmp_path / "data", storage)
 
-    class Client:
-        def torrent(self, hash, with_files=True):
-            return Torrent(hash, "t", Path("/x"), progress=1.0, state="uploading")
+    from tests.fake_qbit import FakeQbit
 
-        def remove(self, hash, *, delete_files=False):
-            assert not delete_files
-
+    old, new = "a" * 40, "b" * 40
+    better = root / "New.mkv"
+    client = FakeQbit(
+        by_hash={
+            old: Torrent(old, "Dune", source, files={"Dune.mkv": 1}, state="uploading"),
+            new: Torrent(new, "New", root, files={better.name: 6}, state="uploading"),
+        }
+    )
     replacements.start(
-        "default", "film-1", new_hash="b" * 40, old_hash="a" * 40,
+        "default", "film-1", new_hash=new, old_hash=old,
         old_paths=[library / "Dune (2021).mkv"], replace=True, wait=False, rule=FinRule(),
         actor="owner",
     )  # fmt: skip
-    replacements.tick(Client(), "default")
-    assert replacements.runs()[0]["state"] == "done"
+    replacements.tick(client, "default")
+    assert replacements.runs()[0]["state"] == "downloading"
+    assert (library / "Dune (2021).mkv").samefile(source / "Dune.mkv")
+    assert not client.removed
+    better.write_bytes(b"better")
+    replacements.tick(client, "default")
+    [done] = replacements.runs()
+    assert done["state"] == "done", done["error"]
+    published = Path(done["new_library_file"])
+    assert published.parent == library and published.samefile(better)
+    assert client.removed == [(old, False)]
     assert not (library / "Dune (2021).mkv").exists() and not (source / "Dune.mkv").exists()
 
 
