@@ -7,7 +7,6 @@ import json
 import shutil
 import sqlite3
 import time
-from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -144,37 +143,33 @@ def metainfo_reads(case, infohash):
     )
 
 
-@contextmanager
-def ratio_peer(case, releases):
+def meet_ratio(case, release):
     seed = sandbox.ip(INSTANCES["seeder"])
-    hashes = [r["infohash"] for r in releases]
-    sandbox.rpc(seed, "torrent-stop", ids=hashes)
+    infohash = release["infohash"]
+    sandbox.rpc(seed, "torrent-stop", ids=[infohash])
     try:
-        peer = case / "ratio-peer"
+        role = f"l3-ratio-{infohash[:12]}"
+        peer = case / role
         sandbox.prepare(peer)
-        role = "l3-ratio-peer"
         container = sandbox.run(*sandbox.command("transmission", peer, instance=role))
         try:
             sandbox.wait(["transmission"], instances={"transmission": role})
             host = sandbox.ip(role)
-            for r in releases:
-                add_release(case, host, r)
-            sandbox.rpc(sandbox.ip(INSTANCES["transmission"]), "torrent-reannounce", ids=hashes)
+            add_release(case, host, release)
+            sandbox.rpc(sandbox.ip(INSTANCES["transmission"]), "torrent-reannounce", ids=[infohash])
             until(
-                lambda: set(hashes) <= complete_hashes(host),
-                "ratio peer did not acquire the singles",
+                lambda: infohash in complete_hashes(host),
+                "ratio peer did not acquire the episode",
                 300,
             )
-            for r in releases:
-                for name in r["files"]:
-                    assert digest(peer / "data/complete" / r["name"] / name) == digest(
-                        case / "seeder/complete" / r["name"] / name
-                    )
-            yield
+            for name in release["files"]:
+                assert digest(peer / "data/complete" / release["name"] / name) == digest(
+                    case / "seeder/complete" / release["name"] / name
+                )
         finally:
             sandbox.run("docker", "rm", "-f", container)
     finally:
-        sandbox.rpc(seed, "torrent-start", ids=hashes)
+        sandbox.rpc(seed, "torrent-start", ids=[infohash])
 
 
 def test_sonarr_series_follows_and_season_upgrade(scenario):
@@ -219,12 +214,26 @@ def test_sonarr_series_follows_and_season_upgrade(scenario):
                 rss = page.frame_locator("#feeds-frame")
                 rss.get_by_role("tab", name="Suivis", exact=True).click()
                 for title in ("The Lighthouse Keepers", "Harbour Lights"):
-                    rss.locator("#follows-body tbody tr").filter(has_text=title).wait_for()
+                    row = rss.locator("#follows-body tbody tr").filter(has_text=title)
+                    row.wait_for()
+                    if step == "01-import":
+                        row.get_by_text("Démarre quand Sonarr s’arrête", exact=True).wait_for()
         elif screen == "torrents":
 
             def ready(page):
                 frame = page.frame_locator("#torrents-frame")
-                frame.locator("tbody tr").filter(has_text=releases["pack"]["name"]).wait_for()
+                rows = frame.locator("tbody tr")
+                rows.filter(has_text=releases["pack"]["name"]).wait_for()
+                if step == "05-pack-sharing":
+                    for key in ("old", "new_episode"):
+                        rows.filter(has_text=releases[key]["name"]).locator(
+                            ".ending-badge"
+                        ).wait_for()
+                elif step == "06-first-episode-retired":
+                    rows.filter(has_text=releases["old"]["name"]).wait_for(state="hidden")
+                    rows.filter(has_text=releases["new_episode"]["name"]).locator(
+                        ".ending-badge"
+                    ).wait_for()
         else:
             return
         release_screen(url, ENV["TL_REL_PASSWORD"], folder / f"{screen}.png", screen, ready)
@@ -346,7 +355,7 @@ def test_sonarr_series_follows_and_season_upgrade(scenario):
         )
         new_hash = releases["new_episode"]["infohash"]
         before = metainfo_reads(case, new_hash)
-        assert before > 0
+        assert before == 1, "the airing episode was fetched more or less than once"
         # Run real feed reads and follow evaluations after the automatic grab.
         for _ in range(2):
             stage(series_rows)
@@ -400,12 +409,31 @@ def test_sonarr_series_follows_and_season_upgrade(scenario):
         )
         assert len(pack_links["pack"]) == 3
         captures("05-pack-sharing", screen="torrents")
-        with ratio_peer(case, [releases["old"], releases["new_episode"]]):
-            until(
-                lambda: all(r["state"] == "done" for r in tick()),
-                "old singles did not retire after fulfilling their ratio",
-                180,
+
+        def is_retired(key):
+            return any(
+                r["old_hash"] == releases[key]["infohash"] and r["state"] == "done" for r in tick()
             )
+
+        meet_ratio(case, releases["old"])
+        until(
+            lambda: is_retired("old"),
+            "the first episode did not retire after fulfilling its ratio",
+            180,
+        )
+        assert not any(f.exists() for f in old_links["old"])
+        assert releases["old"]["infohash"] not in {t["hashString"] for t in torrents(host)}
+        assert any(r["old_hash"] == new_hash and r["state"] == "seeding-out" for r in runs())
+        assert seeded(("new_episode", "pack", "kids"))
+        assert linked(("new_episode",))["new_episode"] == old_links["new_episode"]
+        assert linked(("pack", "kids")) == pack_links
+        captures("06-first-episode-retired", screen="torrents")
+        meet_ratio(case, releases["new_episode"])
+        until(
+            lambda: is_retired("new_episode"),
+            "the second episode did not retire after fulfilling its own ratio",
+            180,
+        )
         assert {r["hashString"] for r in torrents(host)} == {
             pack_hash,
             releases["kids"]["infohash"],
@@ -420,13 +448,19 @@ def test_sonarr_series_follows_and_season_upgrade(scenario):
             len(list(root.rglob("*.mkv"))) == count for root, count in ((kids, 1), (main, 3))
         )
         final = owner.get("/api/files/trash")
-        trashed = {i["from"] for d in final["disks"] for i in d["items"]}
+        items = [i for d in final["disks"] for i in d["items"]]
         for key in ("old", "new_episode"):
-            assert any(
-                r["old_hash"] == releases[key]["infohash"] and set(r["old_paths"]) & trashed
-                for r in runs()
-            )
-        captures("06-retired", screen="torrents")
+            r = releases[key]
+            movie = next(f for f in r["files"] if f.endswith(".mkv"))
+            source = case / "seeder/complete" / r["name"] / movie
+            original = data / "complete" / r["name"] / movie
+            for path in [original, *old_links[key]]:
+                expected = str(Path("/data") / path.relative_to(data))
+                retired = [item for item in items if item["from"] == expected]
+                assert len(retired) == 1 and retired[0]["by"] == "follow", (expected, retired)
+                payload = data / ".corbeille" / retired[0]["id"] / retired[0]["name"]
+                assert digest(payload) == digest(source)
+        captures("07-retired", screen="torrents")
     except Exception:
         try:
             captures("failure", screen="")
