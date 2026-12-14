@@ -32,7 +32,9 @@ class Stub:
     """A media server that only answers GETs: anything else is recorded and fails the test."""
 
     def __init__(self, routes: dict) -> None:
-        self.routes, self.writes, self.seen = routes, [], []
+        self.routes = routes
+        self.writes: list[tuple[str, str]] = []
+        self.seen: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.method != "GET":
@@ -105,7 +107,10 @@ def test_a_film_played_by_every_jellyfin_user_is_watched_by_everyone(serve):
     evidence = found["film:1"]
     assert evidence.everyone and evidence.anyone and evidence.last is not None
     assert stub.writes == [] and {r.method for r in stub.seen} == {"GET"}
-    assert all(r.headers["X-Emby-Token"] == KEY and KEY not in str(r.url) for r in stub.seen)
+    for request in stub.seen:
+        auth = request.headers.get("Authorization", "")
+        assert auth.startswith("MediaBrowser ") and f'Token="{KEY}"' in auth
+        assert KEY not in str(request.url)
 
 
 def test_a_film_played_by_one_user_is_watched_by_anyone_only(serve):
@@ -195,6 +200,39 @@ def test_a_plex_played_state_is_read_the_same_way_per_account(serve):
     evidence = MediaServersWatch(servers).evidence("default", [film_unit()])["film:1"]  # type: ignore[arg-type]
     assert evidence.everyone and evidence.last == 1_700_100_000
     assert stub.writes == [] and all(r.headers["X-Plex-Token"] == KEY for r in stub.seen)
+
+
+@pytest.mark.parametrize("accounts, watched", [([1], True), ([1, 2], False)])
+def test_plex_manual_watched_flags_are_attributed_only_to_a_sole_account(serve, accounts, watched):
+    from torrentlinker.media_server_watch import Plex
+
+    history = (
+        {"1": [{"ratingKey": "11", "type": "movie", "viewedAt": 1600000000}]} if watched else {}
+    )
+    routes, metadata = plex_routes(history)
+    routes["/accounts"] = {
+        "MediaContainer": {"Account": [{"id": uid, "name": f"Viewer {uid}"} for uid in accounts]}
+    }
+    routes["/library/sections"] = {"MediaContainer": {"Directory": [{"key": "1", "type": "movie"}]}}
+    routes["/library/sections/1/all"] = {
+        "MediaContainer": {
+            "Metadata": [
+                {"ratingKey": "10", "type": "movie", "lastViewedAt": 1700000000, "viewCount": 1},
+                {"ratingKey": "11", "type": "movie", "viewCount": 0},
+            ]
+        }
+    }
+    stub = serve(Stub(with_metadata(routes, metadata)))
+    server = Plex("plex", "http://plex:32400", KEY)
+    users, _ = server.users()
+    assert [len(server.played(u["id"])) for u in users] == ([1] if watched else [0, 0])
+    assert any(r.url.path == "/library/sections/1/all" for r in stub.seen) == watched
+    if watched:
+        assert [r.url.path for r in stub.seen if r.url.path.startswith("/library/metadata/")] == [
+            "/library/metadata/10"
+        ]
+    with pytest.raises(ValueError, match="read-only"):
+        server.request("GET", "library/sections/1/refresh")
 
 
 def test_a_plex_token_that_sees_only_its_own_account_says_so_and_uses_it(serve):

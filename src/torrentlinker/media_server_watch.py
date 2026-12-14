@@ -21,7 +21,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr
@@ -98,13 +98,21 @@ class ReadOnly:
     def request(self, method: str, resource: str, params: dict[str, Any] | None = None) -> Any:
         if (
             method != "GET"
-            or not resource.startswith(READ[self.kind])
+            or not (
+                resource.startswith(READ[self.kind])
+                or self.kind == "plex"
+                and re.fullmatch(r"library/sections(?:/[0-9]+/all)?", resource)
+            )
             or ".." in resource
             or "?" in resource
         ):
             raise ValueError("Unsupported read-only media server operation.")
         headers = (
-            {"X-Emby-Token": self._key}
+            {
+                "Authorization": 'MediaBrowser Client="TorrentLinker", Device="Web", '
+                'DeviceId="TorrentLinker-media", Version="1", '
+                f'Token="{quote(self._key, safe="")}"'
+            }
             if self.kind == "jellyfin"
             else {"X-Plex-Token": self._key, "Accept": "application/json"}
         )
@@ -186,8 +194,11 @@ class Jellyfin(ReadOnly):
 
 
 class Plex(ReadOnly):
+    _sole_user: str | None = None
+
     def users(self) -> tuple[list[dict[str, str]], str]:
         """Every account of the server, or the token's own when it may not list them."""
+        self._sole_user = None
         try:
             rows = self.request("GET", "accounts")["MediaContainer"].get("Account", [])
         except ValueError as error:
@@ -199,6 +210,9 @@ class Plex(ReadOnly):
             for r in rows
             if int(r.get("id", 0)) > 0 and r.get("name")
         ]
+        registered = [r for r in rows if int(r.get("id", 0)) > 0]
+        if len(registered) == len(users) == 1:
+            self._sole_user = users[0]["id"]
         return users, "all-users"
 
     def _guids(self, row: dict[str, Any]) -> dict[str, str]:
@@ -216,6 +230,43 @@ class Plex(ReadOnly):
             for row in body["MediaContainer"].get("Metadata", []):
                 found[str(row["ratingKey"])] = row
         return found
+
+    def _watch_marks(self) -> dict[str, float]:
+        """Read the token’s current film and episode flags, including manual marks."""
+        sections = self.request("GET", "library/sections")["MediaContainer"].get("Directory", [])
+        marks: dict[str, float] = {}
+        for section in sections:
+            kind = {"movie": 1, "show": 4}.get(section.get("type"))
+            key = str(section.get("key", ""))
+            if not kind or not key.isdecimal():
+                continue
+            start = 0
+            previous = None
+            while True:
+                data = self.request(
+                    "GET",
+                    f"library/sections/{key}/all",
+                    {
+                        "type": kind,
+                        "unwatched": 0,
+                        "X-Plex-Container-Start": start,
+                        "X-Plex-Container-Size": PAGE,
+                    },
+                )["MediaContainer"]
+                rows = data.get("Metadata", [])
+                if not rows:
+                    break
+                first = rows[0].get("ratingKey")
+                if first == previous:
+                    raise ValueError("Plex repeated a page of watch marks.")
+                previous = first
+                for row in rows:
+                    if row.get("ratingKey") and int(row.get("viewCount") or 0) > 0:
+                        marks[str(row["ratingKey"])] = float(row.get("lastViewedAt") or 0)
+                start += len(rows)
+                if len(rows) < PAGE or ("totalSize" in data and start >= int(data["totalSize"])):
+                    break
+        return marks
 
     def played(self, user: str) -> list[Played]:
         views: dict[str, float] = {}
@@ -236,6 +287,10 @@ class Plex(ReadOnly):
             start += len(rows)
             if len(rows) < PAGE:
                 break
+        if user == self._sole_user:
+            # Plex exposes viewCount for the caller. It cannot establish another user's watch.
+            marks = self._watch_marks()
+            views = {k: max(when, views.get(k, 0.0)) for k, when in marks.items()}
         items = self._metadata(list(views))
         parents = {
             str(i["grandparentRatingKey"]) for i in items.values() if i.get("grandparentRatingKey")
