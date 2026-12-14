@@ -1950,13 +1950,13 @@ class MediaTab(QWidget):
             if self.native_stream is None:
                 self.native_stream = NativeStream(devices=self.library.video_devices)
                 self.destroyed.connect(self.native_stream.close)
-            source = QUrl(
-                self.native_stream.open(
-                    path, PlaybackChoice(quality, start, self.playback_audio), self.playback_facts
-                )
+            # A copied picture starts at the keyframe before `start`: so does the stream.
+            choice = PlaybackChoice(quality, start, self.playback_audio).aligned(
+                path, self.playback_facts.get("duration")
             )
+            source = QUrl(self.native_stream.open(path, choice, self.playback_facts))
             self.pending_seek = 0
-            self.playback_offset = start
+            self.playback_offset = choice.start
         self.playback_quality = quality
         self._prepare_track_source()
         self.playback_error = ""

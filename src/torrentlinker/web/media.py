@@ -686,7 +686,10 @@ def media_routes(app, agent, assistant):
         facts = await asyncio.to_thread(playback_facts, path)
         found = actor(request)
         key = (found.account, found.viewer, chosen, identifier, playback_id)
-        choice = PlaybackChoice(quality, start, audio, cap)
+        # A copied picture starts at a keyframe; X-Stream-Start says where the stream begins.
+        choice = await asyncio.to_thread(
+            PlaybackChoice(quality, start, audio, cap).aligned, path, facts.get("duration")
+        )
         renew = asyncio.get_running_loop().time() + 15
         while True:
             try:
@@ -725,7 +728,11 @@ def media_routes(app, agent, assistant):
         return StreamingResponse(
             content(),
             media_type="video/mp4",
-            headers={"Cache-Control": "no-store", "X-Video-Processor": job.backend},
+            headers={
+                "Cache-Control": "no-store",
+                "X-Video-Processor": job.backend,
+                "X-Stream-Start": f"{choice.start:.3f}",
+            },
         )
 
     @app.delete("/api/media/items/{identifier}/playback/{playback_id}")

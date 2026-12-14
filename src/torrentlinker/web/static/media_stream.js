@@ -167,8 +167,37 @@ async function mediaStreamStop(player) {
   if (stream.remotePlayback !== undefined) player.disableRemotePlayback = stream.remotePlayback;
   await api(stream.cancel, undefined, "DELETE").catch(() => {});
 }
+// A converted stream that sends nothing while the film waits for it has stalled: playing, with
+// nothing left to show, for mediaStallSeconds (paused or still-buffered time does not count). It is
+// restarted where the film stands, the waiting banner showing the gap. Three stalls within two
+// minutes are shown as a failure instead.
+const mediaStallSeconds = 15, mediaStalls = new WeakMap();
+function mediaStreamRead(reader, player, seconds = mediaStallSeconds) {
+  return new Promise((resolve, reject) => {
+    let idle = 0;
+    const timer = setInterval(() => {
+      if (player.paused || player.readyState >= 3 || ++idle < seconds) return;
+      clearInterval(timer);
+      const error = Error("Playback stalled."); error.name = "StreamStalled";
+      reject(error);
+    }, 1000);
+    reader.read().then(value => { clearInterval(timer); resolve(value); }, error => { clearInterval(timer); reject(error); });
+  });
+}
+function mediaStallRestart(player) {
+  const now = Date.now(), recent = (mediaStalls.get(player) || []).filter(at => now - at < 120000);
+  if (recent.length >= 3) return false;
+  mediaStalls.set(player, [...recent, now]);
+  // The old stream's slot is released (its DELETE answered) before the new stream is asked for.
+  mediaChangeQuality({position: mediaFilmPosition(player)}, true).catch(error => mediaCodecShow(error.message));
+  const status = $("media-stream-wait");
+  status.textContent = say("Waiting for the server to start this video…", "En attente d’une place sur le serveur de lecture…");
+  status.hidden = false;
+  return true;
+}
 function mediaStreamError(player, stream, error) {
   if (stream.abort.signal.aborted || mediaStreams.get(player) !== stream) return;
+  if (error?.name === "StreamStalled" && mediaStallRestart(player)) return;
   stream.abort.abort();
   $("media-stream-wait").hidden = true;
   api(stream.cancel, undefined, "DELETE").catch(() => {});
@@ -216,6 +245,29 @@ async function mediaAppendChunk(buffer, player, chunk, signal) {
     return;
   }
 }
+// A copied picture starts at the keyframe before the asked position, so the stream can begin
+// earlier than asked. Once the stream holds the asked position, the film time of stream time 0
+// becomes that real start and the player moves on to the asked position, both at once; until
+// then the asked position stands. (Seeking earlier is clamped: the stream's length is unknown.)
+function mediaStreamBegins(player, stream, asked, begins) {
+  if (!Number.isFinite(begins) || begins < 0 || Math.abs(begins - asked) < 0.001) return;
+  stream.begins = {asked, begins};
+  mediaStreamPlace(player, stream);
+}
+// Where the player reads from while a real start is pending: the asked position in the stream.
+function mediaStreamTarget(player, stream) {
+  return stream.begins ? Math.max(player.currentTime, stream.begins.asked - stream.begins.begins) : player.currentTime;
+}
+function mediaStreamPlace(player, stream) {
+  const pending = stream.begins;
+  if (!pending || mediaStreams.get(player) !== stream || player.readyState < 1) return;
+  const skip = pending.asked - pending.begins, held = player.buffered;
+  if (skip > 0.05 && !(held.length && held.end(held.length - 1) > skip)) return;
+  stream.begins = null;
+  player.dataset.streamOffset = String(pending.begins);
+  if (skip > 0.05) player.currentTime = skip;
+  mediaPositionCaptions();
+}
 function mediaStreamLoad(player, id, start) {
   const playbackId = mediaNewSourceToken(), client = media.playerClient || mediaClient();
   const base = `media/items/${encodeURIComponent(id)}/playback`;
@@ -258,19 +310,21 @@ function mediaStreamLoad(player, id, start) {
     if (signal.aborted) return;
     $("media-stream-wait").hidden = true;
     if(!response.ok){let detail;try{detail=(await response.json()).detail;}catch{}throw Error(detail||`Playback failed (${response.status}).`);}
+    mediaStreamBegins(player, stream, Number(start), Number(response.headers.get("X-Stream-Start") ?? start));
     const reader=response.body.getReader();
     try {
       while(!signal.aborted){
         if (managed && source.streaming === false) await mediaWait(source, "startstreaming", signal);
-        while (buffer.buffered.length && buffer.buffered.end(buffer.buffered.length - 1) - player.currentTime > 25) {
+        while (buffer.buffered.length && buffer.buffered.end(buffer.buffered.length - 1) - mediaStreamTarget(player, stream) > 25) {
           await mediaWait(player, "timeupdate", signal);
         }
         if (buffer.buffered.length && buffer.buffered.start(0) < player.currentTime - 15) {
           buffer.remove(0, player.currentTime - 8);
           await mediaWait(buffer, "updateend", signal);
         }
-        const {done,value}=await reader.read();if(done)break;
+        const {done,value}=await mediaStreamRead(reader, player);if(done)break;
         await mediaAppendChunk(buffer, player, value, signal);
+        mediaStreamPlace(player, stream);
         mediaPlayerEnvironment();
       }
       if(!signal.aborted&&source.readyState==="open")source.endOfStream();

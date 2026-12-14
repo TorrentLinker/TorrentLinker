@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,9 @@ SOURCE = "source"
 # The picture copied as it is, only the sound converted: for a film whose AC-3, DTS or TrueHD
 # a device cannot play. Only H.264 and HEVC can be copied into the stream the browser reads.
 SOUND = "sound"
+# FFmpeg starts reading 3/23 s before -ss when a picture has reordered frames: asking just past a
+# keyframe lands on that keyframe whether or not the film has them.
+KEYFRAME_MARGIN = 0.135
 PRESETS = {
     "360": (640, 360, 500, 64),
     "480": (854, 480, 900, 96),
@@ -150,12 +153,99 @@ def within(facts: dict[str, Any], limit: int | None) -> dict[str, Any]:
     return {**facts, "qualities": fits, "sound": sound}
 
 
+def _seconds(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _keyframe(path: Path, start: float) -> tuple[float, float] | None:
+    """The last picture keyframe at or before `start`, and where a stream copied from it begins:
+    its decoding time, earlier than its display time when frames are reordered. Film times.
+    None when FFprobe cannot tell within two minutes before `start`."""
+    executable = shutil.which("ffprobe")
+    if not executable:
+        return None
+
+    def probe(*options: str) -> dict[str, Any]:
+        result = subprocess.run(
+            [executable, "-v", "error", *options, "-of", "json", str(path)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        return json.loads(result.stdout or "{}")
+
+    try:
+        origin = (
+            _seconds(
+                probe("-show_entries", "format=start_time").get("format", {}).get("start_time")
+            )
+            or 0.0
+        )
+        for window in (25.0, 120.0):
+            packets = probe(
+                "-select_streams",
+                "v:0",
+                "-read_intervals",
+                f"{origin + max(0.0, start - window):.6f}%{origin + start + 1:.6f}",
+                "-show_entries",
+                "packet=pts_time,dts_time,flags",
+            ).get("packets", [])
+            found: tuple[float, float] | None = None
+            for packet in packets:
+                shown = _seconds(packet.get("pts_time"))
+                if shown is None or "K" not in str(packet.get("flags", "")):
+                    continue
+                shown -= origin
+                if shown <= start + 0.05 and (found is None or shown > found[0]):
+                    decoded = _seconds(packet.get("dts_time"))
+                    found = (shown, shown if decoded is None else min(shown, decoded - origin))
+            if found:
+                return max(0.0, found[0]), max(0.0, found[1])
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+    return None
+
+
+def keyframe_at_or_before(path: Path, start: float) -> float:
+    """Film time of the last picture keyframe at or before `start` (0 when unknown)."""
+    if start <= 0:
+        return 0.0
+    found = _keyframe(path, start)
+    return found[0] if found else 0.0
+
+
 @dataclass(frozen=True)
 class PlaybackChoice:
     quality: str  # a preset, or "source": the film's own resolution
     start: float = 0
     audio: int = 0
     limit: int | None = None  # a Member's tallest playback, in pixels of height
+    # Where FFmpeg is asked to read from, when it differs from where the stream begins.
+    seek: float | None = None
+
+    def aligned(self, path: Path, duration: float | None = None) -> PlaybackChoice:
+        """A copied picture can only begin at a keyframe. Start its sound there too, so both play
+        together, and make `start` where the stream begins (at or before the asked position).
+        A position outside the film is left for `command` to refuse."""
+        if (
+            self.quality != SOUND
+            or not math.isfinite(self.start)
+            or self.start <= 0
+            or (duration is not None and self.start >= duration)
+        ):
+            return self
+        found = _keyframe(path, self.start)
+        if found is None:
+            return self  # unknown keyframes: read from the asked position, as before
+        keyframe, begins = found
+        if keyframe <= 0:
+            return replace(self, start=0.0, seek=0.0)
+        return replace(self, start=begins, seek=keyframe + KEYFRAME_MARGIN)
 
     def command(
         self, path: Path, facts: dict[str, Any], device: VideoDevice | None = None
@@ -266,7 +356,9 @@ class PlaybackChoice:
             "-protocol_whitelist",
             "file,pipe",
             "-ss",
-            str(self.start),
+            str(self.start if self.seek is None else self.seek),
+            # Aligned: the sound is not cut to -ss but starts with the picture, at the keyframe.
+            *([] if self.seek is None else ["-noaccurate_seek"]),
             "-i",
             str(path),
             "-map",
