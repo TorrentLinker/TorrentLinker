@@ -434,5 +434,20 @@ def test_nettoyage_adds_a_rule_and_keeps_a_listed_item(served):  # noqa: F811
         kept.get_by_role("button", name="Ne plus garder").click()
         expect(kept).to_contain_text("Rien de gardé.")
         assert rules.kept() == []
+
+        # A media server the last pass could not read is named (#48), and only then.
+        warning = panel.locator(".note.warn")
+        expect(warning).to_have_count(0)
+        rules.unreadable = ["plex"]
+        panel.locator('[data-tab="orphans"]').click()
+        panel.locator('[data-tab="cleanup"]').click()
+        expect(warning).to_contain_text("Plex n’a pas pu être lu au dernier passage.")
+        warning.locator("button.info").click()
+        expect(panel.get_by_text("rien ne part à la Corbeille sur sa seule parole")).to_be_visible()
+        rules.unreadable = []
+        panel.locator('[data-tab="orphans"]').click()
+        panel.locator('[data-tab="cleanup"]').click()
+        expect(coming).to_be_visible()
+        expect(warning).to_have_count(0)
         assert errors == []
         browser.close()

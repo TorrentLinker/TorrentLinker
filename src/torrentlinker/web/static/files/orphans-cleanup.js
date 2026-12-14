@@ -74,6 +74,13 @@ function cleanupHTML() {
   if (PX.cleanError) return `${head}<div class="note warn row">${esc(PX.cleanError)}</div>`;
   const c = PX.clean;
   if (!c) return `${head}<div class="empty">…</div>`;
+  // The media servers the last pass could not read (#48).
+  const SERVER = { plex: "Plex", jellyfin: "Jellyfin" };
+  const unread = (c.unreadable || []).map((k) => esc(SERVER[k] || k)).join(", ");
+  const warn = unread ? `<div class="note warn row">${say(`${unread} couldn’t be read at the last pass.`, `${unread} n’a pas pu être lu au dernier passage.`)}${tip(
+    `What only ${unread} had seen as watched keeps its place and its grace period, and nothing goes to the Corbeille on its word alone until it answers again.`,
+    `Ce que seul ${unread} avait vu garde sa place et son délai, et rien ne part à la Corbeille sur sa seule parole tant qu’il ne répond pas.`,
+    say("Details", "Détails"))}</div>` : "";
   const rules = c.rules.length ? c.rules.map((r) => `<div class="card x-rule ${r.enabled ? "" : "off"}"><div class="row"><b class="grow">${esc(r.name || ruleTitle(r))}${r.folder ? ` <small class="muted">${esc(r.folder)}</small>` : ""}</b>
       <label class="og-auto">${osw(r.enabled, `data-x="rule-on" data-id="${r.id}"`, say("Enabled", "Activée"))}<span>${say("Enabled", "Activée")}</span></label>
       <button type="button" class="small" data-x="clean-edit" data-id="${r.id}">${say("Edit", "Modifier")}</button><button type="button" class="small quiet danger" data-x="rule-del" data-id="${r.id}" aria-label="${say("Delete the rule", "Supprimer la règle")}">✕</button></div>
@@ -86,7 +93,7 @@ function cleanupHTML() {
   const kept = c.kept.length ? `<div class="panel"><table class="list x-list"><tbody>${c.kept.map((k) => row([[esc(k.label), 'class="name"'], [`<small>${ago(k.at)}</small>`], [`<button type="button" class="small quiet" data-x="kept-del" data-id="${k.id}">${say("Stop keeping", "Ne plus garder")}</button>`, 'class="num"']])).join("")}</tbody></table></div>` : `<div class="empty">${say("Nothing kept.", "Rien de gardé.")}</div>`;
   const trashed = c.trashed.length ? `<div class="panel"><table class="list x-list"><tbody>${c.trashed.map((t) => row([[esc(t.label), 'class="name"'], [kindWord(t.kind)], [size(t.size), 'class="num"'], [`<small>${ago(t.acted)}</small>`]])).join("")}</tbody></table></div>
       <p class="muted"><button type="button" class="small quiet" data-tab="trash">${say("Open the Corbeille", "Ouvrir la Corbeille")}</button> ${say("Restoring an item there keeps it.", "Restaurer un élément là-bas le garde.")}</p>` : `<div class="empty">${say("Nothing sent to the Corbeille.", "Rien mis à la Corbeille.")}</div>`;
-  return `${head}<section class="sect"><h3>${say("Rules", "Règles")} <span class="badge">${c.rules.length}</span></h3><div class="x-rules">${rules}</div></section>
+  return `${head}${warn}<section class="sect"><h3>${say("Rules", "Règles")} <span class="badge">${c.rules.length}</span></h3><div class="x-rules">${rules}</div></section>
     <section class="sect"><h3>${say("Coming up", "À venir")} <span class="badge ${c.candidates.length ? "warn" : ""}">${c.candidates.length}</span></h3>${coming}</section>
     <section class="sect"><h3>${say("Kept", "Gardés")} <span class="badge">${c.kept.length}</span></h3>${kept}</section>
     <section class="sect"><h3>${say("Sent to the Corbeille", "Mis à la Corbeille")} <span class="badge">${c.trashed.length}</span></h3>${trashed}</section>`;
