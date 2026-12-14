@@ -958,7 +958,7 @@ class OwnerSeries:
                 if watch.get("usenet"):
                     self.f.usenet_remove(row["client"], watch["usenet"])
                 else:
-                    self.f._withdraw(row, sent["hash"])
+                    self.f._withdraw(row, sent["hash"], queue)
                 self.refresh(row["id"])
 
     # -- Upgrade automatically (#255) -------------------------------------------------------

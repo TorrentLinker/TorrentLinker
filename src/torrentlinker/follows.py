@@ -1544,7 +1544,7 @@ class Follows:
                     "INSERT OR IGNORE INTO follow_rejected VALUES (?,?)", (row["id"], infohash)
                 )
             self.block_dangerous(infohash, reason)
-            self._withdraw(row, infohash)
+            self._withdraw(row, infohash, queue)
             self._write(row["id"], {"sent": "", "watch": "", "found": ""})
             self.refresh(row["id"])
 
@@ -1561,7 +1561,9 @@ class Follows:
                     "INSERT OR REPLACE INTO follow_dangerous VALUES (?,?)", (infohash, reason)
                 )
 
-    def _withdraw(self, row: dict[str, Any], infohash: str) -> None:
+    def _withdraw(
+        self, row: dict[str, Any], infohash: str, queue: dict[str, tuple[str, str]]
+    ) -> None:
         """Take the failed release out of the queue and, when TorrentLinker added it, out of the
         client; its files stay (the client's plain removal never deletes them)."""
         from torrentlinker.download_queue import SEARCH_TAG, entries
@@ -1577,6 +1579,10 @@ class Follows:
         ]
         if keys:
             setup.store.remove_downloads(keys)
+        status, _ = queue.get(infohash.lower(), ("", ""))
+        if status in ("failed", "refused"):
+            # This attempt never added the torrent. An earlier search may own the same hash.
+            return
         try:
             client = setup.client()
             torrent = client.torrent(infohash, with_files=False)

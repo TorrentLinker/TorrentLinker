@@ -76,3 +76,26 @@ def test_other_clients_uncertainty_does_not_hide_a_clean_refusal(world):
     assert world.client.downloads == [world.hash]
     [(key, _, status, _)] = store.queued_downloads()
     assert (key, status) == ("second-client", "uncertain")
+
+
+def test_refused_duplicate_does_not_remove_the_preexisting_torrent(world):
+    from dataclasses import replace
+
+    from torrentlinker.download_queue import SEARCH_TAG
+
+    row = follow(world, retry=True)
+    two_releases(world)
+    world.follows.tick()
+    # Another search added this release before the follow could submit it.
+    existing = replace(
+        next(iter(world.client.by_hash.values())), hash=world.hash, tags=frozenset({SEARCH_TAG})
+    )
+    world.client.by_hash[world.hash] = existing
+    response = world.browser.post(f"/api/follows/{row['id']}/validate")
+    finished(world.browser, response.json()["job"])
+    [(_, _, status, reason)] = world.setup.store.queued_downloads()
+    assert status == "refused" and "already" in reason.lower()
+    world.follows.tick()
+    assert listed(world)["found"]["hash"] == OTHER
+    assert world.client.by_hash.get(world.hash) == existing
+    assert world.client.removed == []
