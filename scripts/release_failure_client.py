@@ -182,10 +182,12 @@ def serve() -> None:
         server.serve_forever()
 
 
-def checked_id(spec: dict, role: str, image: str, mounts: dict[str, Path]) -> str:
+def checked_id(
+    spec: dict, role: str, image: str, mounts: dict[str, Path], *, mapping: bool = False
+) -> str:
     actual = {m["Destination"]: (m["Type"], Path(m["Source"])) for m in spec["Mounts"]}
     if (
-        not re.fullmatch(r"l4-[a-z0-9-]+", role)
+        not (re.fullmatch(r"l4-[a-z0-9-]+", role) or (mapping and role == "l10-transmission"))
         or spec["Name"] != "/tlrel-" + role
         or spec["Config"]["Labels"].get("tl.throwaway") != "release-beta52"
         or spec["Image"] != image
@@ -258,24 +260,31 @@ class HeldAdd:
         return count(self.control / "rejected-count")
 
 
-def running_role(role: str, tag: str, mounts: dict[str, Path]) -> tuple[dict, str]:
+def running_role(
+    role: str, tag: str, mounts: dict[str, Path], *, mapping: bool = False
+) -> tuple[dict, str]:
     import release_sandbox as sandbox
 
     image = sandbox.run("docker", "image", "inspect", "-f", "{{.Id}}", tag)
     spec = json.loads(sandbox.run("docker", "inspect", sandbox.name(role)))[0]
-    checked_id(spec, role, image, mounts)
+    checked_id(spec, role, image, mounts, mapping=mapping)
     if not spec["State"]["Running"]:
         raise ValueError(f"{role} is not running")
     return spec, image
 
 
-def scenario_client(case: Path, downloader: str) -> tuple[dict, str, dict[str, Path]]:
+def scenario_client(
+    case: Path, downloader: str, *, mapping: bool = False
+) -> tuple[dict, str, dict[str, Path]]:
     import release_sandbox as sandbox
 
     base = Path(os.environ["TL_REL_DATA"]).resolve()
     if not case.is_relative_to(base / "scenarios") or case == base / "scenarios":
         raise ValueError("Use a fresh release scenario's config")
-    if not re.fullmatch(r"l4-[a-z0-9-]*transmission", downloader):
+    if not (
+        re.fullmatch(r"l4-[a-z0-9-]*transmission", downloader)
+        or (mapping and downloader == "l10-transmission" and case.parent == base / "scenarios")
+    ):
         raise ValueError("Unexpected L4 Transmission role")
     network = json.loads(sandbox.run("docker", "network", "inspect", sandbox.NETWORK))[0]
     if not network["Internal"] or network["Labels"].get("tl.throwaway") != "release-beta52":
@@ -284,7 +293,7 @@ def scenario_client(case: Path, downloader: str) -> tuple[dict, str, dict[str, P
     mounts = {"/config": folders["transmission"], "/downloads": folders["data"]}
     if any(path != path.resolve() for path in mounts.values()):
         raise ValueError("L4 mounts must stay in the scenario")
-    spec, image = running_role(downloader, sandbox.TRANSMISSION, mounts)
+    spec, image = running_role(downloader, sandbox.TRANSMISSION, mounts, mapping=mapping)
     return spec, image, mounts
 
 
@@ -294,7 +303,7 @@ def folder_sample(case: Path, *, downloader: str) -> Iterator[str]:
     import release_sandbox as sandbox
     import torf
 
-    spec, image, mounts = scenario_client(case.resolve(), downloader)
+    spec, image, mounts = scenario_client(case.resolve(), downloader, mapping=True)
     folder = mounts["/downloads"] / "complete"
     if folder != folder.resolve():
         raise ValueError("The L4 sample directory must stay in the scenario")
@@ -302,7 +311,7 @@ def folder_sample(case: Path, *, downloader: str) -> Iterator[str]:
     def rpc(method: str, **kwargs: object) -> dict:
         current = json.loads(sandbox.run("docker", "inspect", spec["Id"]))[0]
         if (
-            checked_id(current, downloader, image, mounts) != spec["Id"]
+            checked_id(current, downloader, image, mounts, mapping=True) != spec["Id"]
             or not current["State"]["Running"]
         ):
             raise ValueError("The L4 sample client changed or stopped")
@@ -313,7 +322,7 @@ def folder_sample(case: Path, *, downloader: str) -> Iterator[str]:
         return answer["arguments"]
 
     with tempfile.NamedTemporaryFile(
-        prefix="l4-mapping-", suffix=".bin", dir=folder, delete=False
+        prefix=downloader.split("-", 1)[0] + "-mapping-", suffix=".bin", dir=folder, delete=False
     ) as handle:
         sample = Path(handle.name)
         handle.write(os.urandom(16384))

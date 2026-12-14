@@ -261,3 +261,43 @@ def test_observation_forwards_the_confirmed_fallback_and_counts_the_blocked_alte
     assert (
         fixture.count(tmp_path / "attempt-count") == fixture.count(tmp_path / "rejected-count") == 1
     )
+
+
+def test_only_the_folder_sample_accepts_the_case_owned_l10_transmission(tmp_path, monkeypatch):
+    sandbox = load("release_sandbox")
+    fixture = load("release_failure_client")
+    monkeypatch.setenv("TL_REL_DATA", str(tmp_path))
+    case = tmp_path / "scenarios" / "fresh"
+    folders = sandbox.folders(case)
+    role = "l10-transmission"
+    spec = {
+        "Name": "/tlrel-" + role,
+        "Id": "a" * 64,
+        "Image": "sha256:native",
+        "State": {"Running": True},
+        "Config": {"Labels": {"tl.throwaway": "release-beta52"}},
+        "HostConfig": {"PortBindings": {}},
+        "NetworkSettings": {"Networks": {sandbox.NETWORK: {}}},
+        "Mounts": [
+            {"Type": "bind", "Destination": "/config", "Source": str(folders["transmission"])},
+            {"Type": "bind", "Destination": "/downloads", "Source": str(folders["data"])},
+        ],
+    }
+
+    def inspect(*args):
+        if args == ("docker", "network", "inspect", sandbox.NETWORK):
+            return json.dumps([{"Internal": True, "Labels": {"tl.throwaway": "release-beta52"}}])
+        if args == ("docker", "image", "inspect", "-f", "{{.Id}}", sandbox.TRANSMISSION):
+            return spec["Image"]
+        assert args == ("docker", "inspect", "tlrel-" + role)
+        return json.dumps([spec])
+
+    monkeypatch.setattr(sandbox, "run", inspect)
+    with pytest.raises(ValueError):
+        fixture.scenario_client(case, role)  # Only L4 clients can be interrupted.
+    assert fixture.scenario_client(case, role, mapping=True)[0]["Id"] == spec["Id"]
+    with pytest.raises(ValueError):
+        fixture.scenario_client(case, "l10-another-transmission", mapping=True)
+    spec["Mounts"][0]["Source"] = str(tmp_path / "scenarios" / "other" / "config")
+    with pytest.raises(ValueError):
+        fixture.scenario_client(case, role, mapping=True)
