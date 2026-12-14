@@ -364,6 +364,13 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
                 None,
             )
 
+        until(
+            lambda: any(
+                t["hashString"] == better["infohash"] and t["status"] == 6 and t["percentDone"] == 1
+                for t in torrents(host, "status", "percentDone")
+            ),
+            "the upgraded torrent is not seeding",
+        )
         assert seeding() and downloaded.exists()
         assert old["infohash"] not in [
             r["hashString"] for r in torrents(host, "uploadRatio") if r["uploadRatio"] >= 1
@@ -375,6 +382,9 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         assert published is not None, (
             "the replacement began ending the old share before publication"
         )
+        sharing = replacement()
+        assert sharing["library_file"] == "/data/" + str(target.relative_to(data)), sharing
+        assert sharing["new_library_file"] == "/data/" + str(published.relative_to(data)), sharing
         assert published != target and target.samefile(downloaded)
         assert not published.samefile(target) and digest(published) == digest(better_source)
         film_files = {}
@@ -385,7 +395,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
                 "inode": stat.st_ino,
                 "size": stat.st_size,
             }
-        capture("05-sharing", old["name"], replacement=replacement(), film_files=film_files)
+        capture("05-sharing", old["name"], replacement=sharing, film_files=film_files)
         # Only the original generated seed and this downloader have the old payload.
         # Pause that one seed, so the new peer must earn this client's share ratio.
         seeder = sandbox.ip(INSTANCES["seeder"])
