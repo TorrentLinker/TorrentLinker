@@ -80,8 +80,29 @@ def test_category_fetch_pause_resume_all_language_and_failure(tmp_path, switch_c
                         route.continue_()
 
                 page.route("**/api/jobs", hold_jobs)
+            if switch_client is True:
+                # The owner can open Catalogue while Zen resolves the All-clients selection.
+                shell_navigate(page, "torrents")
+                header = page.frame_locator("#shell-header-frame")
+                header.locator("#target-client").select_option("all")
+                page.wait_for_function("() => state.clientId === 'all' && !shellState.clientBusy")
+                page.evaluate("""() => {
+                    const refresh = refreshSetup;
+                    const held = new Promise(resolve => { window.releaseZenSetup = resolve; });
+                    refreshSetup = async () => {
+                        if (state.view === "zen") {
+                            refreshSetup = refresh;
+                            window.zenSetupPending = true;
+                            await held;
+                        }
+                        return refresh();
+                    };
+                }""")
             shell_navigate(page, "zen")
             page.locator("#zen-catalogue-tab").click()
+            if switch_client is True:
+                page.wait_for_function("() => window.zenSetupPending", timeout=10000)
+                page.evaluate("window.releaseZenSetup()")
             panel = page.frame_locator("#catalogue-frame")
             expect(panel.locator(".category")).to_have_count(len(LISTED_ROOTS))
             expect(panel.locator('[data-root="2"] .number')).to_have_text("3")

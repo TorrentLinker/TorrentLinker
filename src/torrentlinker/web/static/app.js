@@ -498,8 +498,11 @@ async function navigate(view, section, detail, readingPlayback = null) {
     state.clientId = shellSpecificClient();
     document.dispatchEvent(new Event("tl-client-changed"));
     state.selected.clear(); state.queueSelected.clear();
-    await refreshSetup();
-    if (activeRoute !== route) return;
+    // Zen refreshes the selected client once below, before loading data for its tabs.
+    if (view !== "zen") {
+      await refreshSetup();
+      if (activeRoute !== route) return;
+    }
   }
   shellEnvironment();
   if (view === "setup") {
@@ -533,8 +536,8 @@ async function navigate(view, section, detail, readingPlayback = null) {
   $("page-jobs").hidden = true;
   if (view === "jobs") await loadJobs();
   if (view === "zen") {
-    zenTab(section);
     await refreshSetup();
+    if (state.view !== "zen") return;
     await Promise.all([loadZenProfile(true), loadZenSeeding(), loadCatalogue(), loadZenPlan()]);
   }
   if (view === "search" && state.setup.indexer_configured) await loadSearchPage();
