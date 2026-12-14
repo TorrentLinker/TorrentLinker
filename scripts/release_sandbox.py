@@ -195,6 +195,25 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
     if role == "deluge":
         mounts = ["-v", f"{d['deluge']}:/config", "-v", f"{d['data']}:/downloads"]
         return [*head, *owner, *mounts, DELUGE]
+    if role in ("jellyseerr", "ombi"):
+        from arr_sandbox import APPS
+
+        jellyseerr = role == "jellyseerr"
+        inside = "/app/config" if jellyseerr else "/config"
+        identity = ["--user", f"{os.getuid()}:{os.getgid()}"] if jellyseerr else owner
+        # Jellyseerr's native status call checks for GitHub updates. Fail that optional
+        # request immediately on loopback so offline health/version checks work.
+        update_host = ["--add-host", "api.github.com:127.0.0.1"] if jellyseerr else []
+        return [
+            *head,
+            "--pull=never",
+            "--dns=127.0.0.1",
+            *update_host,
+            *identity,
+            "-v",
+            f"{base / 'config' / role}:{inside}",
+            APPS[role][0],
+        ]
     if role in ("radarr", "sonarr"):
         from arr_sandbox import APPS
 
@@ -498,6 +517,8 @@ def prepare(base: Path) -> None:
 CONTROL_PORT = 9120  # the catalogue's plain-HTTP control port: modes and the ping
 PROBES = {
     "webhook": ("", 8765),
+    "jellyseerr": ("/api/v1/status/appdata", 5055),
+    "ombi": ("/api/v1/Status", 3579),
     "c411": ("", 443),
     "tracker": ("", 6969),
     "seeder": ("/transmission/web/", 9091),

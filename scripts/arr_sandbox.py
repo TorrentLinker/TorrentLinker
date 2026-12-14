@@ -25,6 +25,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 
 NETWORK = "tl-backlog-net"
@@ -1093,102 +1094,121 @@ def seed_jellyseerr(base: Path) -> None:
     its API answers, and its database is written the way a real Jellyfin sign-in and a request
     would write it."""
     run("docker", "stop", "tlbl-jellyseerr")
-    settings = base / "config" / "jellyseerr" / "settings.json"
+    try:
+        seed_jellyseerr_config(base / "config" / "jellyseerr")
+    finally:
+        run("docker", "start", "tlbl-jellyseerr")
+
+
+def jellyseerr_user(conn, name, permissions=32, limit=None, days=None):
+    return insert(
+        conn,
+        "user",
+        email=f"{name}@example.test",
+        username=name,
+        permissions=permissions,
+        avatar="",
+        userType=1,
+        movieQuotaLimit=limit,
+        movieQuotaDays=days,
+    )
+
+
+def jellyseerr_request(conn, tmdb, kind, requester, status, admin):
+    media = insert(conn, "media", mediaType=kind, tmdbId=tmdb, status=2, status4k=1)
+    request = insert(
+        conn,
+        "media_request",
+        status=status,
+        type=kind,
+        mediaId=media,
+        requestedById=requester,
+        modifiedById=admin if status != 1 else None,
+        is4k=0,
+    )
+    if kind == "tv":
+        insert(conn, "season_request", seasonNumber=1, status=status, requestId=request)
+
+
+def seed_jellyseerr_config(config: Path) -> None:
+    settings = config / "settings.json"
     data = json.loads(settings.read_text())
     data["public"]["initialized"] = True
     settings.write_text(json.dumps(data, indent=1))
-    conn = sqlite3.connect(base / "config" / "jellyseerr" / "db" / "db.sqlite3")
-    users = [  # (name, email, permissions, movie quota, days)
-        ("admin", "admin@example.test", 2, None, None),
-        ("alice", "alice@example.test", 32, 5, 7),
-        ("bob", "bob@example.test", 32, None, None),
-    ]
-    for name, email, permissions, limit, days in users:
-        insert(
-            conn,
-            "user",
-            email=email,
-            username=name,
-            permissions=permissions,
-            avatar="",
-            userType=1,
-            movieQuotaLimit=limit,
-            movieQuotaDays=days,
-        )
-    for tmdb, kind in ((603, "movie"), (1396, "tv"), (27205, "movie")):
-        insert(conn, "media", mediaType=kind, tmdbId=tmdb, status=2, status4k=1)
-    # (media, requester, status): pending 1, approved 2, declined 3.
-    for media, by, status, kind in ((1, 2, 1, "movie"), (2, 3, 1, "tv"), (3, 2, 2, "movie")):
-        request = insert(
-            conn,
-            "media_request",
-            status=status,
-            type=kind,
-            mediaId=media,
-            requestedById=by,
-            modifiedById=1 if status != 1 else None,
-            is4k=0,
-        )
-        if kind == "tv":
-            insert(conn, "season_request", seasonNumber=1, status=status, requestId=request)
-    conn.commit()
-    conn.close()
-    run("docker", "start", "tlbl-jellyseerr")
+    with closing(sqlite3.connect(config / "db" / "db.sqlite3")) as conn, conn:
+        admin = jellyseerr_user(conn, "admin", 2)
+        alice = jellyseerr_user(conn, "alice", limit=5, days=7)
+        bob = jellyseerr_user(conn, "bob")
+        jellyseerr_request(conn, 603, "movie", alice, 1, admin)
+        jellyseerr_request(conn, 1396, "tv", bob, 1, admin)
+        jellyseerr_request(conn, 27205, "movie", alice, 2, admin)
 
 
 def seed_ombi(base: Path) -> None:
-    """Three users and two film requests, in Ombi's database (its API key is in OmbiSettings)."""
+    """Three users and two film requests in Ombi's database."""
     run("docker", "stop", "tlbl-ombi")
-    conn = sqlite3.connect(base / "config" / "ombi" / "Ombi.db")
-    for name in ("admin", "alice", "bob"):
-        insert(
-            conn,
-            "AspNetUsers",
-            Id=f"u-{name}",
-            UserName=name,
-            Alias=name.title(),
-            Email=f"{name}@example.test",
-            NormalizedUserName=name.upper(),
-            NormalizedEmail=f"{name.upper()}@EXAMPLE.TEST",
-            UserType=1,
-            AccessFailedCount=0,
-            EmailConfirmed=1,
-            LockoutEnabled=0,
-            PhoneNumberConfirmed=0,
-            TwoFactorEnabled=0,
-            StreamingCountry="US",
-            MovieRequestLimit=2 if name == "alice" else 0,
-            MovieRequestLimitType=1,
-            ConcurrencyStamp="x",
-            SecurityStamp="y",
-        )
-    for tmdb, user, approved in ((603, "u-alice", 0), (27205, "u-bob", 1)):
-        insert(
-            conn,
-            "MovieRequests",
-            Title=f"Film {tmdb}",
-            Approved=approved,
-            MarkedAsApproved=NOW,
-            RequestedDate=NOW,
-            Available=0,
-            RequestedUserId=user,
-            MarkedAsDenied=NOW,
-            RequestType=1,
-            ReleaseDate=NOW,
-            TheMovieDbId=tmdb,
-            RootPathOverride=0,
-            QualityOverride=0,
-            Has4KRequest=0,
-            Approved4K=0,
-            Available4K=0,
-            MarkedAsApproved4K=NOW,
-            MarkedAsDenied4K=NOW,
-            RequestedDate4k=NOW,
-            Source=0,
-        )
-    conn.commit()
-    conn.close()
-    run("docker", "start", "tlbl-ombi")
+    try:
+        seed_ombi_config(base / "config" / "ombi")
+    finally:
+        run("docker", "start", "tlbl-ombi")
+
+
+def ombi_user(conn, name):
+    insert(
+        conn,
+        "AspNetUsers",
+        Id=f"u-{name}",
+        UserName=name,
+        Alias=name.title(),
+        Email=f"{name}@example.test",
+        NormalizedUserName=name.upper(),
+        NormalizedEmail=f"{name.upper()}@EXAMPLE.TEST",
+        UserType=1,
+        AccessFailedCount=0,
+        EmailConfirmed=1,
+        LockoutEnabled=0,
+        PhoneNumberConfirmed=0,
+        TwoFactorEnabled=0,
+        StreamingCountry="US",
+        MovieRequestLimit=2 if name == "alice" else 0,
+        MovieRequestLimitType=1,
+        ConcurrencyStamp="x",
+        SecurityStamp="y",
+    )
+
+
+def ombi_movie(conn, tmdb, user, approved):
+    insert(
+        conn,
+        "MovieRequests",
+        Title=f"Film {tmdb}",
+        Approved=approved,
+        MarkedAsApproved=NOW,
+        RequestedDate=NOW,
+        Available=0,
+        RequestedUserId=user,
+        MarkedAsDenied=NOW,
+        RequestType=1,
+        ReleaseDate=NOW,
+        TheMovieDbId=tmdb,
+        RootPathOverride=0,
+        QualityOverride=0,
+        Has4KRequest=0,
+        Approved4K=0,
+        Available4K=0,
+        MarkedAsApproved4K=NOW,
+        MarkedAsDenied4K=NOW,
+        RequestedDate4k=NOW,
+        Source=0,
+    )
+
+
+def seed_ombi_config(config: Path) -> None:
+    with closing(sqlite3.connect(config / "Ombi.db")) as conn, conn:
+        for name in ("admin", "alice", "bob"):
+            ombi_user(conn, name)
+        ombi_movie(conn, 603, "u-alice", 0)
+        ombi_movie(conn, 27205, "u-bob", 1)
 
 
 def seed_mylar(base: Path) -> None:
