@@ -204,12 +204,14 @@ class Board:
         swap: Callable[[Path, list[Path]], Any] = lambda old, new: None,
         threaded: bool = True,
         release_media: Callable[[str, str], dict] = lambda client, key: {},
+        replacement_holds: Callable[[Path, Iterable[tuple[str, str]]], bool] = lambda *_: False,
     ) -> None:
         self.storage, self.organisation, self.media = storage, organisation, media
         self.library_folders, self.download_folders = library_folders, download_folders
         self.seeds, self.client_of, self.default_client = seeds, client_of, default_client
         self.link_root_of, self.register_library, self.swap = link_root_of, register_library, swap
         self.release_media = release_media
+        self.replacement_holds = replacement_holds
         self.threaded = threaded
         self._scans: dict[str, dict[str, Any]] = {}
         self._bodies: dict[str, dict[str, Any]] = {}
@@ -2004,6 +2006,10 @@ class Board:
                     top.parent, member
                 ):
                     return {"error": "The complete registered series is scheduled as one item."}
+        if entry.get("automatic") and self.replacement_holds(
+            top, ((t["client_id"], t["hash"]) for t in index.under(str(top)))
+        ):
+            return {"skip": "The film replacement is managing these files."}
         item = self._item_of(entry, index)
         if item is None:
             return {"error": f"{top.name} no longer holds a video."}
@@ -2163,7 +2169,12 @@ class RangerQueue:
         Owner overrides this batch; Auto and the backlog leave it alone and queue nothing (#241)."""
         storage = self.board.storage
         if actor in (AUTO_ACTOR, BACKLOG_ACTOR):
-            rows = [r for r in rows if not storage.owner_of(Path(r["top"]))]
+            rows = [
+                r
+                for r in rows
+                if not storage.owner_of(Path(r["top"]))
+                and not self.board.replacement_holds(Path(r["top"]), r.get("pack_members", ()))
+            ]
             if not rows:
                 return ""
         else:
@@ -2428,6 +2439,7 @@ class RangerQueue:
         items = [
             {"from": r["top"], "to": "", "job": identifier, "seq": r["seq"], "prov": r["prov"],
              "kind": r["kind"], "title": r["title"], "keep": r["keep"] or "",
+             "automatic": job["actor"] in (AUTO_ACTOR, BACKLOG_ACTOR),
              "automatic_backlog": job["actor"] == BACKLOG_ACTOR,
              "override": identifier in self._overridden,
              **({"plan": json.loads(r["plan"])} if r["plan"] else {})}
@@ -2464,6 +2476,22 @@ class RangerQueue:
         ):
             return {"error": "Automatic organisation is disabled for this item."}
         plan = self.board.plan(entry)
+        if entry.get("automatic"):
+            paths = {Path(entry["from"])}
+            if plan.get("duplicate"):
+                paths.add(Path(plan["duplicate"]))
+            if plan.get("dest") and plan.get("new_top"):
+                paths.add(Path(plan["dest"]) / Path(plan["new_top"]).name)
+            with self._lock:
+                members = [
+                    (r["client"], r["hash"])
+                    for r in self._db.execute(
+                        "SELECT client,hash FROM pack_members WHERE job=? AND seq=?",
+                        (entry["job"], entry["seq"]),
+                    )
+                ]
+            if any(self.board.replacement_holds(path, members) for path in paths):
+                return {"skip": "The film replacement is managing these files."}
         if entry.get("automatic_backlog") and plan.get("duplicate"):
             plan = {"error": "Two editions share a destination. Review which edition to keep."}
         with self._lock, self._db:

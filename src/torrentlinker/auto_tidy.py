@@ -142,7 +142,8 @@ class AutoTidy:
                     continue
             if not torrent.files:
                 continue  # its files are not known yet: tried again next minute
-            queued.append(self._queue(client_id, torrent, root))
+            if state := self._queue(client_id, torrent, root):
+                queued.append(state)
         return queued
 
     def range_one(
@@ -220,7 +221,8 @@ class AutoTidy:
             if len(tops) == 1:
                 rows[0]["pack_members"] = [(client_id, torrent.hash.lower())]
             try:
-                self.enqueue(f"Ranger {torrent.name}", ACTOR, rows)
+                if self.enqueue(f"Ranger {torrent.name}", ACTOR, rows) == "":
+                    return ""  # A film replacement or another manager owns this release.
                 state, detail = "queued", str(root)
             except Exception as error:  # noqa: BLE001 - recorded, and never tried again
                 state, detail = "failed", str(error)

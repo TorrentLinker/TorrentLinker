@@ -2444,3 +2444,84 @@ def test_an_episode_whose_hardlinked_twin_is_in_the_series_folder_is_not_doubled
     assert "Sonarr name S01E01.mkv" in task["items"][0]["reason"]
     assert source.exists() and twin.exists()
     assert [p.name for p in twin.parent.iterdir()] == [twin.name]
+
+
+@pytest.mark.parametrize("from_backlog", [False, True])
+def test_automatic_ranger_leaves_both_releases_to_the_active_film_replacement(world, from_backlog):
+    from torrentlinker.ranger import AUTO_ACTOR, BACKLOG_ACTOR
+
+    world.organise()
+    top = world.old / DUNE
+    key = "a" * 40
+    world.client.torrents[key] = Torrent(
+        key, DUNE, world.old, {f"{DUNE}/{DUNE}.mkv": 100}, progress=1, state="uploading"
+    )
+    from torrentlinker.library_replace import FinRule, Replacements
+
+    swaps = Replacements(world.data, world.storage)
+    backup = world.films / "Old.mkv"
+    backup.write_bytes(b"old")
+    old_hash = "b" * 40
+    run = swaps.start(
+        "c",
+        "film",
+        new_hash=key,
+        old_hash=old_hash,
+        old_paths=[backup],
+        replace=True,
+        wait=True,
+        rule=FinRule(),
+        actor="follow",
+        library_file=str(backup),
+    )
+    world.board.replacement_holds = swaps.holds_for_library
+    assert swaps.holds_for_library(top, [("c", old_hash.upper())])
+    assert not swaps.holds_for_library(top, [("different-client", key)])
+    assert swaps.holds_for_library(backup.parent, [])
+    row = {"top": str(top), "prov": str(world.old), "kind": "film", "pack_members": [("c", key)]}
+    actor = BACKLOG_ACTOR if from_backlog else AUTO_ACTOR
+    assert world.queue.enqueue("Ranger", actor, [row]) == ""
+    assert (top / f"{DUNE}.mkv").is_file()
+    assert world.queue._db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 0
+    swaps._set(run, "done")
+    assert not swaps.holds_for_library(backup.parent, [("c", key)])
+    swaps.close()
+
+
+@pytest.mark.parametrize("saved", [False, True])
+def test_replacement_started_after_automatic_ranger_was_queued_preserves_source(world, saved):
+    from torrentlinker.ranger import AUTO_ACTOR
+
+    world.organise()
+    top = world.old / DUNE
+    row = {"top": str(top), "prov": str(world.old), "kind": "film"}
+    world.queue._launch = lambda *_: None
+    job = world.queue.enqueue("Ranger", AUTO_ACTOR, [row])
+    if saved:
+        # A previous process saved its plan before it stopped.
+        plan = world.board.plan({"from": str(top), "prov": str(world.old), "kind": "film"})
+        assert not plan.get("error")
+        with world.queue._db as db:
+            db.execute("UPDATE items SET plan=? WHERE job=?", (json.dumps(plan), job))
+    world.board.replacement_holds = lambda path, members: path == top
+    RangerQueue._launch(world.queue, job)
+    [task] = world.tasks.snapshot()
+    assert task["items"][0]["state"] == "skipped"
+    assert (top / f"{DUNE}.mkv").is_file()
+
+
+def test_auto_retries_a_release_when_its_replacement_gives_it_back(world):
+    top = world.old / DUNE
+    key = "a" * 40
+    torrent = Torrent(key, DUNE, world.old, {f"{DUNE}/{DUNE}.mkv": 100}, progress=0.5)
+    jobs = iter(("", "job"))
+    tidy = AutoTidy(world.data, lambda *_: next(jobs))
+    try:
+        assert tidy.tick("default", [torrent], [world.old]) == []
+        completed = replace(torrent, progress=1, state="uploading")
+        assert tidy.tick("default", [completed], [world.old]) == []
+        assert tidy.results() == []
+        assert tidy.tick("default", [completed], [world.old]) == ["queued"]
+        assert top.exists()
+    finally:
+        tidy.close()

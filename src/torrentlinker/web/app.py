@@ -932,6 +932,7 @@ def create_app(
         lambda path, kind: register_library(service, path, kind),
         lambda old, new: replace_library(service, accounts, old, new),
         release_media=release_media,
+        replacement_holds=replacements.holds_for_library,
     )
     ranger = RangerQueue(directory, board, lambda: app.state.file_tasks)
     app.state.file_tasks.shutdown_requested = shutdown.is_set
