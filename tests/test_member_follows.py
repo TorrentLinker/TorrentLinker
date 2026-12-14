@@ -124,6 +124,26 @@ def test_two_members_following_a_series_are_each_charged_half_an_episode(lodge):
         assert "Severance.S02E01" not in lodge.browser.get("/api/requests").text
 
 
+@pytest.mark.parametrize("exact_caps", [False, True], ids=["charges", "quota-admission"])
+def test_an_odd_episode_charges_its_extra_byte_only_once(lodge, exact_caps):
+    expected = {"lea": EP // 2 + 1, "hugo": EP // 2}
+    for name, share in expected.items():
+        account = member(lodge.app, name, *ALLOWED)
+        if exact_caps:
+            lodge.app.state.accounts.set_caps(account, Caps(bytes_per_week=share))
+        assert follow(lodge, name, episodes=True).is_success
+    approve_all(lodge)
+    one = lodge.catalogue.episode(2, 1, size=EP + 1)
+    lodge.follows.tick()
+    until(lambda: lodge.client.downloads == [one])
+    for name, share in expected.items():
+        rows, quota = charged(lodge, name)
+        [row] = rows
+        assert row["size"] == share
+        if exact_caps:
+            assert quota["bytes_left"] == 0
+
+
 def test_a_member_over_quota_sees_the_download_wait_for_the_approver(lodge):
     lea = member(lodge.app, "lea", *ALLOWED)
     lodge.app.state.accounts.set_caps(lea, Caps(bytes_per_week=GB // 2))

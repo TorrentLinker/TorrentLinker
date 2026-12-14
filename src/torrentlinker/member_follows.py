@@ -87,7 +87,7 @@ class MemberFollows:
     def _followers(self, tmdb: str) -> list[Any]:
         with self.lock:
             return self.db.execute(
-                "SELECT * FROM member_follow WHERE tmdb=? AND state='active' ORDER BY created",
+                "SELECT * FROM member_follow WHERE tmdb=? AND state='active' ORDER BY created, id",
                 (tmdb,),
             ).fetchall()
 
@@ -271,20 +271,24 @@ class MemberFollows:
 
     # -- The sends of a followed series ------------------------------------------------------
 
-    @staticmethod
-    def _share(size: int, count: int) -> int:
-        return -(-size // count) if count else size
+    def _shares(self, tmdb: str, size: int) -> list[tuple[str, int]]:
+        followers = self._followers(tmdb)
+        if not followers:
+            return []
+        per_member, extra_bytes = divmod(size, len(followers))
+        return [
+            (f["account"], per_member + (index < extra_bytes)) for index, f in enumerate(followers)
+        ]
 
     def gate(self, row: dict[str, Any], release: dict[str, Any]) -> bool:
         """May this automatic send go? Not when a following Member's quota cannot take their
         share (it then waits for the Approver), nor when no Member follows the series."""
         if not self._owned(row["tmdb"]):
             return True  # the Owner's own follow
-        followers = self._followers(row["tmdb"])
-        if not followers:
+        shares = self._shares(row["tmdb"], int(release["size"]))
+        if not shares:
             return False
-        share = self._share(int(release["size"]), len(followers))
-        if all(self.requests.fits(f["account"], share) for f in followers):
+        if all(self.requests.fits(account, share) for account, share in shares):
             if row["note"] == WAITING:
                 self.series._note(row["id"], "", "")
             return True
@@ -301,16 +305,14 @@ class MemberFollows:
             return
         if self._owned(row["tmdb"]) != series_id or not release.get("size"):
             return
-        followers = self._followers(row["tmdb"])
-        share = self._share(int(release["size"]), len(followers))
         label = (
             f"{row['title']} · S{release['season']:02d}E{release['episode']:02d}"
             if release["kind"] == "episode"
             else f"{row['title']} · saison {release['season']}"
         )
-        for f in followers:
+        for account, share in self._shares(row["tmdb"], int(release["size"])):
             self.requests.charge_download(
-                f["account"], title=label, year=row["year"], infohash=release["hash"],
+                account, title=label, year=row["year"], infohash=release["hash"],
                 release=release["name"], share=share, size=int(release["size"]),
                 client_id=row["client"],
             )  # fmt: skip
