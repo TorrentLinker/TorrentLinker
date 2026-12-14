@@ -368,7 +368,7 @@ class Follows:
         out = []
         for row in self._rows():
             held[row["id"]] = self._held(row)
-            out.append(self._public(row, held[row["id"]], queue))
+            out.append(self._public(row, held[row["id"]], queue.get(row["client"], {})))
         return {
             "follows": out,
             "settings": self.settings(),
@@ -378,7 +378,7 @@ class Follows:
 
     def follow(self, identifier: str) -> dict[str, Any]:
         row = self._row(identifier)
-        return self._public(row, self._held(row), self._queue_status())
+        return self._public(row, self._held(row), self._queue_status().get(row["client"], {}))
 
     def _public(self, row: dict[str, Any], held: bool, queue: dict[str, tuple[str, str]]):
         state = (
@@ -386,7 +386,7 @@ class Follows:
         )
         sent = row["sent"]
         if sent:
-            status, reason = queue.get(sent["hash"], ("", ""))
+            status, reason = queue.get(sent["hash"].lower(), ("", ""))
             sent = {**sent, "queue_status": status, "queue_reason": reason}
         found = row["found"]
         return {
@@ -425,14 +425,25 @@ class Follows:
             row = self.db.execute("SELECT id FROM follow WHERE tmdb=?", (str(tmdb),)).fetchone()
         return self.follow(row["id"]) if row else None
 
-    def _queue_status(self) -> dict[str, tuple[str, str]]:
+    def _queue_status(self) -> dict[str, dict[str, tuple[str, str]]]:
         from torrentlinker.download_queue import entries
 
         try:
             found = entries(self.service.setup.store, all_clients=True)
         except Exception:  # noqa: BLE001 - the queue is context; a listing never fails on it
             return {}
-        return {e.candidate.infohash: (e.status, e.reason) for e in found if e.candidate.infohash}
+        by_client: dict[str, dict[str, tuple[str, str]]] = {}
+        for entry in found:
+            if not entry.candidate.infohash:
+                continue
+            infohash = entry.candidate.infohash.lower()
+            statuses = by_client.setdefault(entry.client_id, {})
+            previous = statuses.get(infohash)
+            # Two indexers can offer the same torrent. An unconfirmed add on this
+            # client must stay pending even if the other indexer refused its copy.
+            if previous is None or previous[0] != "uncertain":
+                statuses[infohash] = (entry.status, entry.reason)
+        return by_client
 
     # -- The library -------------------------------------------------------------------------
 
@@ -1351,7 +1362,7 @@ class Follows:
                     self._upgrade(row, now)
                 continue
             if row["sent"]:
-                self._review_sent(row, queue)
+                self._review_sent(row, queue.get(row["client"], {}))
                 continue
             self.refresh(row["id"])
             if row["next_search"] <= now and self._released(row, now):
@@ -1481,7 +1492,7 @@ class Follows:
         if watch.get("usenet"):
             reason, done = self.usenet_check(client, watch["usenet"])
             return reason, {**watch, "done": True} if done else None
-        status, reason = queue.get(infohash, ("", ""))
+        status, reason = queue.get(infohash.lower(), ("", ""))
         if status == "uncertain":
             return "", None  # the client may hold it: the Owner checks, whatever the switch
         if status in ("failed", "refused"):

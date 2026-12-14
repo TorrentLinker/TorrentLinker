@@ -595,7 +595,7 @@ class OwnerAdult:
         for row in self._rows():  # nothing while adult content is off
             if row["held_by"]:  # a Source still manages this title
                 continue
-            self._review_sent(row, queue)
+            self._review_sent(row, queue.get(row["client"], {}))
             self.refresh(row["id"])
             read += 1
         return read
