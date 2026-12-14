@@ -2,6 +2,10 @@
 
 import json
 import os
+import shutil
+import sqlite3
+from contextlib import closing
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -15,13 +19,38 @@ from tests.release_request_films import (
     stage_request_films,
 )
 from tests.shell_support import shell_navigate
-from tests.test_release_live import LIVE
+from tests.test_release_live import LIVE, sandbox
+from tests.test_release_sandbox import load
+from torrentlinker.web.app import create_app
 
 pytest_plugins = ["tests.release_members"]
 pytestmark = pytest.mark.skipif(
     not LIVE or os.getenv("TL_WEB_BROWSER") != "1",
     reason="requires the local Chromium release sandbox",
 )
+
+
+def prepare_request_picker(case, announce):
+    prepare_request_films(case, announce)
+    # The public-image downloader rejects private DNS addresses, including our TMDb container.
+    # Prime two poster cache entries in a separate app before the candidate starts. The actual
+    # member requests will authenticate, read the cached assets and decode them in Chromium.
+    tmdb = load("release_tmdb")
+    source = case / "poster-source"
+    app = create_app(source, password=sandbox.PASSWORD, monitor_verifications=False)
+    follows = app.state.agent_service.feed_control.follows
+    config = case / "tl/config"
+    for title in ("Nosferatu", "The Lighthouse Keepers"):
+        path = tmdb.poster_name(title)
+        poster = tmdb.Catalogue.image({"file": path[1:]})
+        with patch(
+            "torrentlinker.assistant.images.fetch_image", return_value=(poster.body, poster.kind)
+        ) as fetch:
+            assert follows.poster(path).is_file()
+        fetch.assert_called_once_with("https://image.tmdb.org/t/p/w342" + path)
+    with closing(sqlite3.connect(config / "feeds.sqlite")) as cached:
+        follows.db.backup(cached)
+    shutil.copytree(source / "media-artwork", config / "media-artwork")
 
 
 def request_titles(browser, house):
@@ -39,6 +68,9 @@ def request_titles(browser, house):
         search.fill(title)
         result = drawer.locator(".media-title").filter(has_text=title)
         expect(result).to_be_visible(timeout=20000)
+        image = result.locator("img")
+        expect(image).to_be_visible()
+        assert image.evaluate("async img => { await img.decode(); return img.naturalWidth; }") > 0
         if media_type == "tv":
             season = result.get_by_role("button", name="Saison 1", exact=True)
             season.click()
@@ -61,7 +93,7 @@ def request_titles(browser, house):
     return releases
 
 
-@pytest.mark.parametrize("member_case", [prepare_request_films], indirect=True)
+@pytest.mark.parametrize("member_case", [prepare_request_picker], indirect=True)
 def test_approver_chooses_between_catalogue_and_live(member_case):
     from playwright.sync_api import expect, sync_playwright
 
@@ -89,6 +121,8 @@ def test_approver_chooses_between_catalogue_and_live(member_case):
             assert pack["covers"] == [1] and pack["tracker"] == releases[live]["tracker"]
             assert film["preselected"] in releases
             page.locator(".request-list button").filter(has_text="Nosferatu").click()
+            assert film["catalogue"]["duration"] == 94 * 60
+            expect(page.locator(".request-inspector .request-hero")).to_contain_text("94 min")
             picker = page.locator(".request-inspector .request-comparison")
             historical = picker.get_by_role("row").filter(has_text=rows["catalogue"]["name"])
             current = picker.get_by_role("row").filter(has_text=rows["live"]["name"])
