@@ -73,6 +73,19 @@ PROXY_ALLOWED = (
     "api.gestdown.info",
 )
 CATALOGUE_HOSTS = ("api.themoviedb.org", "image.tmdb.org")  # the catalogue's network aliases
+SUBTITLE_HOSTS = (
+    "api.opensubtitles.com",
+    "files.opensubtitles.example",
+    "api.subdl.com",
+    "dl.subdl.com",
+)
+OTHER_APP_HOSTS = (
+    "musicbrainz.org",
+    "coverartarchive.org",
+    "comicvine.gamespot.com",
+    "api.theporndb.net",
+    "stashdb.org",
+)
 # Names that must resolve to a container of the sandbox: the proxy refuses them otherwise, so an
 # absent catalogue can never send TorrentLinker to the real service.
 PROXY_INTERNAL = (*CATALOGUE_HOSTS, "tlrel-indexer")
@@ -431,11 +444,19 @@ def refused(row: dict[str, str]) -> bool:
     return "DENIED" in row["result"] or row["status"] in {"403", "407"}
 
 
-def make_pki(pki: Path, *, c411: bool = False) -> None:
+def make_pki(
+    pki: Path, *, c411: bool = False, other_apps: bool = False, subtitles: bool = False
+) -> None:
     """The sandbox's certificate authority and the certificate it signs for the catalogue's host
     names. Written once. The CA's private key is dropped as soon as it has signed: nothing can
     issue another certificate, and the CA may only vouch for the catalogue's own names."""
-    hosts = ("c411.org",) if c411 else CATALOGUE_HOSTS
+    if sum((c411, other_apps, subtitles)) > 1:
+        raise ValueError("Choose one catalogue fixture")
+    hosts: tuple[str, ...] = ("c411.org",) if c411 else CATALOGUE_HOSTS
+    if other_apps:
+        hosts = (*CATALOGUE_HOSTS, *OTHER_APP_HOSTS)
+    if subtitles:
+        hosts = SUBTITLE_HOSTS
     if (pki / "bundle.pem").exists():
         return
     import certifi

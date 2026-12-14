@@ -219,6 +219,8 @@ def failure(status: int, code: int, message: str, **headers: str) -> Reply:
 class Catalogue:
     """The data and the routes. `answer` is pure apart from the switchable mode."""
 
+    route_names = frozenset(ROUTES)
+
     def __init__(self) -> None:
         self.mode: dict[str, object] = {}
         self.lock = threading.Lock()
@@ -371,7 +373,7 @@ class Catalogue:
                 return name, found.groupdict()
         return None
 
-    def answer(self, method: str, target: str, headers: dict[str, str]) -> Reply:
+    def answer(self, method: str, target: str, headers: dict[str, str], body: bytes = b"") -> Reply:
         """One TMDb request: its status, body and the name of the route that served it."""
         parts = urlsplit(target)
         query = {k: v[0] for k, v in parse_qs(parts.query).items()}
@@ -578,7 +580,7 @@ class Handler(BaseHTTPRequestHandler):
         body: dict[str, object] = {"ok": True}
         status = 200
         if path == "/__sandbox/routes":
-            body = {"routes": routes_served()}
+            body = {"routes": sorted(self.catalogue.route_names)}
         elif path == "/__sandbox/mode" and self.command == "PUT":
             try:
                 length = int(self.headers.get("Content-Length") or 0)
@@ -596,9 +598,20 @@ class Handler(BaseHTTPRequestHandler):
         started = time.time()
         if self._control():
             return
-        reply = self.catalogue.answer(
-            self.command, self.path, {k.lower(): v for k, v in self.headers.items()}
-        )
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        if not 0 <= length <= 16_384 or self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            reply = failure(400, 5, "Invalid sandbox request length.")
+        else:
+            reply = self.catalogue.answer(
+                self.command,
+                self.path,
+                {k.lower(): v for k, v in self.headers.items()},
+                self.rfile.read(length) if length else b"",
+            )
         self._record(reply, started)
         self._send(reply)
 
@@ -629,11 +642,22 @@ def main() -> None:
     parser.add_argument("--cert", type=Path, required=True)
     parser.add_argument("--key", type=Path, required=True)
     parser.add_argument("--host", default="0.0.0.0")  # noqa: S104 - inside the sandbox network
+    parser.add_argument("--other-apps", action="store_true")
+    parser.add_argument("--subtitles", action="store_true")
     args = parser.parse_args()
     args.data.mkdir(parents=True, exist_ok=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(args.cert, args.key)
-    catalogue = Catalogue()
+    if args.other_apps:
+        from release_provider_catalogue import ProviderCatalogue
+
+        catalogue: Catalogue = ProviderCatalogue(args.data)
+    elif args.subtitles:
+        from release_subtitle_catalogue import Catalogue as SubtitleCatalogue
+
+        catalogue = SubtitleCatalogue()
+    else:
+        catalogue = Catalogue()
     log = args.data / "tmdb-http.jsonl"
     tls = serve(catalogue, log, TLS_PORT, args.host, context)
     control = serve(catalogue, log, CONTROL_PORT, args.host)

@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 NETWORK = "tl-backlog-net"
 LABEL = "tl.throwaway=backlog-20261212"
@@ -186,7 +187,7 @@ def reset(base: Path, apps: list[str]) -> None:
         run("docker", "rm", "-f", f"tlbl-{app}", check=False)
         shutil.rmtree(base / "config" / app, ignore_errors=True)
     if apps:  # named apps only: their library folders are emptied; downloads and torrents stay
-        for app, disk, library, *_ in TOPOLOGY + MUSIC:
+        for app, disk, library, *_ in [*TOPOLOGY, *MUSIC]:
             if app in apps:
                 for child in (base / disk / library).glob("*"):
                     shutil.rmtree(child, ignore_errors=True)
@@ -260,7 +261,7 @@ class Live:
         self.url = f"http://{ip(app)}:{_port}{prefix}"
         self.key = api_key(base, app)
 
-    def call(self, method: str, resource: str, body: object = None) -> object:
+    def call(self, method: str, resource: str, body: object = None) -> Any:
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(
             f"{self.url}/{resource}",
@@ -291,7 +292,9 @@ def lay_files(base: Path, apps: list[str]) -> dict[int, tuple[Path, str, str]]:
     library file a hardlink of it or a copy. Returns each title's number -> (torrent folder, disk,
     save sub-path)."""
     torrents = {}
-    for number, (app, disk, library, category, linked, title, _) in enumerate(TOPOLOGY + MUSIC, 1):
+    for number, (app, disk, library, category, linked, title, _) in enumerate(
+        [*TOPOLOGY, *MUSIC], 1
+    ):
         if app not in apps:
             continue
         root = base / disk
@@ -338,7 +341,7 @@ def add_torrents(folders: dict[int, tuple[Path, str, str]]) -> dict[int, str]:
     api = TransmissionApi(f"http://{ip('transmission')}:9091")
     api.turn_off_partial_names()
     hashes = {}
-    apps = {n: row[0] for n, row in enumerate(TOPOLOGY + MUSIC, 1)}
+    apps = {n: row[0] for n, row in enumerate([*TOPOLOGY, *MUSIC], 1)}
     for number, (where, disk, category) in folders.items():  # category: the save sub-path
         save = f"/client/{disk}/{category}"
         data = make_torrent(where)
@@ -770,6 +773,103 @@ SCENES = [  # (studio, scene, StashDB id)
 ]
 
 
+def add_lidarr_artist(conn, artist: str, mbid: str, remote: str) -> tuple[int, int]:
+    meta = insert(
+        conn,
+        "ArtistMetadata",
+        ForeignArtistId=mbid,
+        Name=artist,
+        Status=0,
+        Images="[]",
+        Aliases="[]",
+        OldForeignArtistIds="[]",
+    )
+    artist_id = insert(
+        conn,
+        "Artists",
+        CleanName=artist.lower().replace(" ", ""),
+        Path=remote,
+        Monitored=1,
+        QualityProfileId=1,
+        MetadataProfileId=1,
+        ArtistMetadataId=meta,
+        MonitorNewItems=0,
+        Tags="[]",
+        Added=NOW,
+    )
+    return meta, artist_id
+
+
+def add_lidarr_album(conn, meta, artist_id, album, group, path, size, infohash) -> None:
+    album_id = insert(
+        conn,
+        "Albums",
+        ForeignAlbumId=group,
+        Title=album,
+        CleanTitle=album.lower().replace(" ", ""),
+        Images="[]",
+        Monitored=1,
+        ReleaseDate="2001-03-12",
+        AlbumType="Album",
+        ArtistMetadataId=meta,
+        AnyReleaseOk=1,
+        OldForeignAlbumIds="[]",
+        Added=NOW,
+    )
+    release_id = insert(
+        conn,
+        "AlbumReleases",
+        ForeignReleaseId=group[::-1],
+        AlbumId=album_id,
+        Title=album,
+        Status="Official",
+        Duration=0,
+        Monitored=1,
+        OldForeignReleaseIds="[]",
+    )
+    file_id = insert(
+        conn,
+        "TrackFiles",
+        AlbumId=album_id,
+        Quality=FLAC,
+        Size=size,
+        DateAdded=NOW,
+        Modified=NOW,
+        Path=path,
+        IndexerFlags=0,
+    )
+    insert(
+        conn,
+        "Tracks",
+        ForeignTrackId=group,
+        Title="Track",
+        Explicit=0,
+        TrackFileId=file_id,
+        Duration=1000,
+        MediumNumber=1,
+        AbsoluteTrackNumber=1,
+        TrackNumber="1",
+        ForeignRecordingId=group[::-1],
+        AlbumReleaseId=release_id,
+        ArtistMetadataId=meta,
+        OldForeignRecordingIds="[]",
+        OldForeignTrackIds="[]",
+    )
+    insert(
+        conn,
+        "History",
+        ArtistId=artist_id,
+        AlbumId=album_id,
+        TrackId=0,
+        SourceTitle=album,
+        Date=NOW,
+        Quality=FLAC,
+        EventType=8,
+        DownloadId=infohash.upper(),
+        Data=json.dumps({"importedPath": path}),
+    )
+
+
 def seed_lidarr(base: Path, hashes: dict[int, str]) -> None:
     live = Live(base, "lidarr")
     live.call(
@@ -793,130 +893,80 @@ def seed_lidarr(base: Path, hashes: dict[int, str]) -> None:
     run("docker", "stop", "tlbl-lidarr")
     conn = database(base, "lidarr")
     conn.execute("DELETE FROM TrackFiles")  # the root folder's scan listed the files unmatched
-    for number, (_, disk, library, _cat, _linked, artist, mbid) in enumerate(TOPOLOGY + MUSIC, 1):
-        if number <= len(TOPOLOGY):
-            continue
+    for number, (_, disk, library, _cat, _linked, artist, mbid) in enumerate(
+        MUSIC, len(TOPOLOGY) + 1
+    ):
         album, group = ALBUMS[artist]
         remote = f"/data/{disk}/{library}/{artist}"
         path = f"{remote}/{album}/01 - Track.flac"
-        meta = insert(
-            conn,
-            "ArtistMetadata",
-            ForeignArtistId=mbid,
-            Name=artist,
-            Status=0,
-            Images="[]",
-            Aliases="[]",
-            OldForeignArtistIds="[]",
-        )
-        insert(
-            conn,
-            "Artists",
-            CleanName=artist.lower().replace(" ", ""),
-            Path=remote,
-            Monitored=1,
-            QualityProfileId=1,
-            MetadataProfileId=1,
-            ArtistMetadataId=meta,
-            MonitorNewItems=0,
-            Tags="[]",
-            Added=NOW,
-        )
-        artist_id = conn.execute("SELECT MAX(Id) FROM Artists").fetchone()[0]
-        album_id = insert(
-            conn,
-            "Albums",
-            ForeignAlbumId=group,
-            Title=album,
-            CleanTitle=album.lower().replace(" ", ""),
-            Images="[]",
-            Monitored=1,
-            ReleaseDate="2001-03-12",
-            AlbumType="Album",
-            ArtistMetadataId=meta,
-            AnyReleaseOk=1,
-            OldForeignAlbumIds="[]",
-            Added=NOW,
-        )
-        release_id = insert(
-            conn,
-            "AlbumReleases",
-            ForeignReleaseId=group[::-1],
-            AlbumId=album_id,
-            Title=album,
-            Status="Official",
-            Duration=0,
-            Monitored=1,
-            OldForeignReleaseIds="[]",
-        )
-        file_id = insert(
-            conn,
-            "TrackFiles",
-            AlbumId=album_id,
-            Quality=FLAC,
-            Size=FILE_SIZE,
-            DateAdded=NOW,
-            Modified=NOW,
-            Path=path,
-            IndexerFlags=0,
-        )
-        insert(
-            conn,
-            "Tracks",
-            ForeignTrackId=group,
-            Title="Track",
-            Explicit=0,
-            TrackFileId=file_id,
-            Duration=1000,
-            MediumNumber=1,
-            AbsoluteTrackNumber=1,
-            TrackNumber="1",
-            ForeignRecordingId=group[::-1],
-            AlbumReleaseId=release_id,
-            ArtistMetadataId=meta,
-            OldForeignRecordingIds="[]",
-            OldForeignTrackIds="[]",
-        )
-        insert(
-            conn,
-            "History",
-            ArtistId=artist_id,
-            AlbumId=album_id,
-            TrackId=0,
-            SourceTitle=album,
-            Date=NOW,
-            Quality=FLAC,
-            EventType=8,
-            DownloadId=hashes[number].upper(),
-            Data=json.dumps({"importedPath": path}),
-        )
+        meta, artist_id = add_lidarr_artist(conn, artist, mbid, remote)
+        add_lidarr_album(conn, meta, artist_id, album, group, path, FILE_SIZE, hashes[number])
     # An album wanted: monitored, no file yet.
-    meta = insert(
+    add_lidarr_artist(
         conn,
-        "ArtistMetadata",
-        ForeignArtistId="f59c5520-5f46-4d2c-b2c4-822eabf53419",
-        Name="Linkin Park",
-        Status=0,
-        Images="[]",
-        Aliases="[]",
-        OldForeignArtistIds="[]",
-    )
-    insert(
-        conn,
-        "Artists",
-        CleanName="linkinpark",
-        Path="/data/extdrive/Music/Linkin Park",
-        Monitored=1,
-        QualityProfileId=1,
-        MetadataProfileId=1,
-        ArtistMetadataId=meta,
-        MonitorNewItems=0,
-        Tags="[]",
-        Added=NOW,
+        "Linkin Park",
+        "f59c5520-5f46-4d2c-b2c4-822eabf53419",
+        "/data/extdrive/Music/Linkin Park",
     )
     conn.commit()
     conn.close()
     run("docker", "start", "tlbl-lidarr")
+
+
+def add_readarr_book(conn, number, author, title, isbn, foreign, root) -> int:
+    meta = insert(
+        conn,
+        "AuthorMetadata",
+        ForeignAuthorId=str(1000 + number),
+        TitleSlug=author.lower().replace(" ", "-"),
+        Name=author,
+        Status=0,
+        Images="[]",
+        Aliases="[]",
+        SortName=author.lower(),
+        NameLastFirst=author,
+        SortNameLastFirst=author.lower(),
+    )
+    insert(
+        conn,
+        "Authors",
+        CleanName=author.lower().replace(" ", ""),
+        Path=f"{root}/{author}",
+        Monitored=1,
+        QualityProfileId=1,
+        MetadataProfileId=1,
+        AuthorMetadataId=meta,
+        MonitorNewItems=0,
+        Tags="[]",
+        Added=NOW,
+    )
+    book = insert(
+        conn,
+        "Books",
+        AuthorMetadataId=meta,
+        ForeignBookId=foreign,
+        TitleSlug=title.lower().replace(" ", "-"),
+        Title=title,
+        CleanTitle=title.lower().replace(" ", ""),
+        Monitored=1,
+        AnyEditionOk=1,
+        RelatedBooks="[]",
+        Added=NOW,
+        ReleaseDate="1965-08-01",
+    )
+    return insert(
+        conn,
+        "Editions",
+        BookId=book,
+        ForeignEditionId=foreign + "e",
+        Isbn13=isbn,
+        Title=title,
+        TitleSlug=title.lower().replace(" ", "-") + "-e",
+        Monitored=1,
+        ManualAdd=0,
+        Images="[]",
+        IsEbook=1,
+    )
 
 
 def seed_readarr(base: Path) -> None:
@@ -937,58 +987,8 @@ def seed_readarr(base: Path) -> None:
     run("docker", "stop", "tlbl-readarr")
     conn = database(base, "readarr")
     for number, (author, title, isbn, foreign) in enumerate(BOOKS, 1):
-        meta = insert(
-            conn,
-            "AuthorMetadata",
-            ForeignAuthorId=str(1000 + number),
-            TitleSlug=author.lower().replace(" ", "-"),
-            Name=author,
-            Status=0,
-            Images="[]",
-            Aliases="[]",
-            SortName=author.lower(),
-            NameLastFirst=author,
-            SortNameLastFirst=author.lower(),
-        )
-        insert(
-            conn,
-            "Authors",
-            CleanName=author.lower().replace(" ", ""),
-            Path=f"/data/extdrive/Books/{author}",
-            Monitored=1,
-            QualityProfileId=1,
-            MetadataProfileId=1,
-            AuthorMetadataId=meta,
-            MonitorNewItems=0,
-            Tags="[]",
-            Added=NOW,
-        )
-        book = insert(
-            conn,
-            "Books",
-            AuthorMetadataId=meta,
-            ForeignBookId=foreign,
-            TitleSlug=title.lower().replace(" ", "-"),
-            Title=title,
-            CleanTitle=title.lower().replace(" ", ""),
-            Monitored=1,
-            AnyEditionOk=1,
-            RelatedBooks="[]",
-            Added=NOW,
-            ReleaseDate="1965-08-01",
-        )
-        edition = insert(
-            conn,
-            "Editions",
-            BookId=book,
-            ForeignEditionId=foreign + "e",
-            Isbn13=isbn,
-            Title=title,
-            TitleSlug=title.lower().replace(" ", "-") + "-e",
-            Monitored=1,
-            ManualAdd=0,
-            Images="[]",
-            IsEbook=1,
+        edition = add_readarr_book(
+            conn, number, author, title, isbn, foreign, "/data/extdrive/Books"
         )
         if number == 2:
             file = base / "extdrive" / "Books" / author / title / f"{title}.epub"
@@ -1011,6 +1011,24 @@ def seed_readarr(base: Path) -> None:
     run("docker", "start", "tlbl-readarr")
 
 
+def add_whisparr_scene(conn, number, studio, scene, stash, remote) -> None:
+    series = series_row(conn, "whisparr", remote, studio, 880000 + number, 0)
+    insert(
+        conn,
+        "Episodes",
+        SeriesId=series,
+        SeasonNumber=1,
+        Title=scene,
+        Monitored=1,
+        Runtime=30,
+        AirDate="2024-01-01",
+        AirDateUtc=NOW,
+        ExternalId=stash,
+        TvdbId=0,
+        AbsoluteEpisodeNumber=0,
+    )
+
+
 def seed_whisparr(base: Path) -> None:
     live = Live(base, "whisparr")
     (base / "extdrive" / "Adult").mkdir(parents=True, exist_ok=True)
@@ -1019,21 +1037,7 @@ def seed_whisparr(base: Path) -> None:
     conn = database(base, "whisparr")
     for number, (studio, scene, stash) in enumerate(SCENES, 1):
         remote = f"/data/extdrive/Adult/{studio}"
-        series = series_row(conn, "whisparr", remote, studio, 880000 + number, 0)
-        insert(
-            conn,
-            "Episodes",
-            SeriesId=series,
-            SeasonNumber=1,
-            Title=scene,
-            Monitored=1,
-            Runtime=30,
-            AirDate="2024-01-01",
-            AirDateUtc=NOW,
-            ExternalId=stash,
-            TvdbId=0,
-            AbsoluteEpisodeNumber=0,
-        )
+        add_whisparr_scene(conn, number, studio, scene, stash, remote)
     conn.commit()
     conn.close()
     run("docker", "start", "tlbl-whisparr")

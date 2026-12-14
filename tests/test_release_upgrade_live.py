@@ -43,7 +43,12 @@ def app_boot(case: Path, image: str, *, role: str = APP, hosts: dict[str, str] |
     command = sandbox.command("tl", case, instance=role)
     assert command.pop() == sandbox.IMAGE
     for name, address in (hosts or {}).items():
-        assert name in (*sandbox.CATALOGUE_HOSTS, "c411.org")
+        assert name in (
+            *sandbox.CATALOGUE_HOSTS,
+            *sandbox.OTHER_APP_HOSTS,
+            *sandbox.SUBTITLE_HOSTS,
+            "c411.org",
+        )
         assert (
             ipaddress.IPv4Address(address).is_private
             and not ipaddress.IPv4Address(address).is_loopback
