@@ -57,6 +57,8 @@ SABNZBD = "lscr.io/linuxserver/sabnzbd:latest"
 TRACKER_IMAGE = "lednerb/opentracker-docker:latest"
 ERGO_DIGEST = "sha256:72db5b93b437ea0512fb79d9d4d035f0916ccba07ed736dec19e8d5b5a73f972"
 ERGO = f"ghcr.io/ergochat/ergo@{ERGO_DIGEST}"
+NTFY = "binwiederhier/ntfy@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559"
+GOTIFY = "gotify/server@sha256:0d136716127ca81f2ffd451b9aaf98c3e9e335e50c0c16d5a49180b5a40468eb"
 PYTHON = "python:3.12-slim"
 SQUID = "ubuntu/squid:latest"
 # What the proxy lets through to the internet: keyless, read-only services (plan section 3.1).
@@ -244,6 +246,38 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
             "-v",
             f"{base.resolve() / 'irc'}:/ircd",
             ERGO,
+        ]
+    if role in ("ntfy", "gotify"):
+        flags = [
+            "--pull=never",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--dns=127.0.0.1",
+            "--log-driver=none",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+        ]
+        data = base / role / "data"
+        if role == "ntfy":
+            return [
+                *head,
+                *flags,
+                "-v",
+                f"{data}:/var/cache/ntfy",
+                NTFY,
+                "serve",
+                "--listen-http=:8080",
+                "--cache-file=/var/cache/ntfy/cache.db",
+            ]
+        return [
+            *head,
+            *flags,
+            "--env-file",
+            str(base / role / "settings.env"),
+            "-v",
+            f"{data}:/app/data",
+            GOTIFY,
         ]
     if role == "webhook":
         return [
@@ -538,6 +572,8 @@ def prepare(base: Path) -> None:
 CONTROL_PORT = 9120  # the catalogue's plain-HTTP control port: modes and the ping
 PROBES = {
     "webhook": ("", 8765),
+    "ntfy": ("/v1/health", 8080),
+    "gotify": ("/health", 8080),
     "jellyseerr": ("/api/v1/status/appdata", 5055),
     "ombi": ("/api/v1/Status", 3579),
     "c411": ("", 443),
