@@ -5,8 +5,8 @@ on:
 
 jobs:
   macos:
-    # Skipped while releases are built locally (scripts/release_local.sh); container and release follow
-    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && github.ref == 'refs/heads/codex/beta51-macos-packaging' }}
+    # Off: the published beta.51 disk image is kept; only the container image is rebuilt.
+    if: ${{ false }}
     # Apple Silicon only; the app is ad-hoc signed, not notarized, so Gatekeeper asks once
     runs-on: macos-15
     timeout-minutes: 60
@@ -61,7 +61,6 @@ jobs:
   container:
     # Built and tested on every run; pushed to GHCR only for a tag, once every desktop build passed
     if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' }}
-    needs: [macos]
     runs-on: ubuntu-latest
     permissions:
       contents: read
