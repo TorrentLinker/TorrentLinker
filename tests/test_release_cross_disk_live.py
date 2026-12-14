@@ -39,17 +39,14 @@ def finish_task(owner, body):
     return until(done, "Explorer operation did not finish")
 
 
-def seed_large(case, name, megabytes):
-    """A seeding release big enough that the client's recheck lasts long enough to be seen.
-
-    A check of a few hundred kilobytes starts and ends between two polls, and TorrentLinker
-    then cannot confirm it on Transmission (no .torrent export for a local check): that
-    separate limit is not what this scenario measures."""
+def seed_release(case, name, size):
+    """A seeding release of random bytes. A few hundred kilobytes check between two looks at
+    the client; hundreds of megabytes check long enough to be seen."""
     file = case.case / "data/complete" / name / (name + ".mkv")
     file.parent.mkdir(parents=True)
     with file.open("wb") as out:
-        for _ in range(megabytes):
-            out.write(os.urandom(1 << 20))
+        for start in range(0, size, 1 << 20):
+            out.write(os.urandom(min(1 << 20, size - start)))
     blob, infohash = sandbox.release_media.make_torrent(file.parent, case.announce, private=True)
     reply = sandbox.rpc(
         case.native,
@@ -93,11 +90,12 @@ def two_disks(monkeypatch, request):
     return request.getfixturevalue("files_case"), disk
 
 
-def test_a_seed_moved_to_another_disk_moves_through_the_client(two_disks):
+@pytest.mark.parametrize("size", [300_000, 300 << 20], ids=["tiny", "large"])
+def test_a_seed_moved_to_another_disk_moves_through_the_client(two_disks, size):
     case, disk = two_disks
     owner, data = case.owner, case.case / "data"
     name = "L12.Cross.Disk.2024"
-    infohash, file = seed_large(case, name, 300)
+    infohash, file = seed_release(case, name, size)
     before = stamp(file)
     folder = disk / case.case.name / "Movies"
     folder.mkdir(parents=True)
