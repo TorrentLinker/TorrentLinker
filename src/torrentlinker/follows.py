@@ -32,6 +32,7 @@ from pydantic import ValidationError
 from torrentlinker.feeds import Preferences as Rules
 from torrentlinker.feeds import evaluate
 from torrentlinker.indexer import Candidate
+from torrentlinker.torrent_meta import DANGEROUS, dangerous_file
 
 POSTER_BASE = "https://image.tmdb.org/t/p/w342"
 SEARCH_EVERY = 6 * 3600  # a follow's live search is repeated this often at most
@@ -46,16 +47,6 @@ DEFAULTS = {
 # A sent release whose progress has not moved this long has failed (#251); the limit is the
 # follows' `stall_hours` setting (#262), this many hours until the Owner changes it.
 STALL_HOURS = 72
-# A release holding one of these beside its media is dangerous (#262): never a film or an episode.
-DANGEROUS_SUFFIXES = (
-    ".exe", ".lnk", ".scr", ".bat", ".cmd", ".com", ".pif", ".msi", ".vbs", ".js",
-)  # fmt: skip
-DANGEROUS = "Dangerous file"
-
-
-def dangerous_file(names: Any) -> str:
-    """The first file of a release that can run on the Owner's machine, or ""."""
-    return next((n for n in sorted(names) if str(n).lower().endswith(DANGEROUS_SUFFIXES)), "")
 
 
 def is_dangerous(reason: str) -> bool:
@@ -1012,9 +1003,10 @@ class Follows:
 
     def _accepts(self, row: dict[str, Any]) -> Callable[[dict[str, Any]], bool] | None:
         """Whether a release passes the follow's rules, for the automatic upgrade."""
+        rejected = self.dangerous()
         if not row["rules"]:
-            return None
-        return lambda release: bool(
+            return (lambda release: release["hash"].lower() not in rejected) if rejected else None
+        return lambda release: release["hash"].lower() not in rejected and bool(
             self._allowed(
                 row,
                 [{"name": release["name"], "size": release["size"],
@@ -1154,6 +1146,7 @@ class Follows:
         folder: Path | None = None,
         *,
         target: str = "title",
+        upgrade: bool = False,
     ) -> str:
         """Queue the release in the Download Folder of its category. Returns its queue key."""
         from torrentlinker.catalogue_sync import download_url
@@ -1181,7 +1174,8 @@ class Follows:
             categories=categories, published_at=found.get("published_at"),
             tracker="" if identifier == "c411" else identifier,
         )  # fmt: skip
-        enqueue(setup.store, source, candidate, folder, origin={"follow": row["id"]})
+        origin = {"follow": row["id"], **({"upgrade": True} if upgrade else {})}
+        enqueue(setup.store, source, candidate, folder, origin=origin)
         for entry in entries(setup.store):
             if entry.candidate.infohash == found["hash"]:
                 return entry.key
@@ -1249,6 +1243,20 @@ class Follows:
         # The other host established this client's shared quota first.
         access.revoke(actor)
         return str(json.loads(winner["value"]))
+
+    def screen_automatic_download(self, actor: str, client: str, data: bytes) -> None:
+        """A restored proposal can predate queue provenance; its follow grant still applies."""
+        from torrentlinker.download_queue import screen_follow_torrent
+        from torrentlinker.torrent_meta import read_torrent
+
+        with self.lock:
+            automatic = self.db.execute(
+                "SELECT 1 FROM follow_setting WHERE key=? AND value=?",
+                (f"actor:{client}", json.dumps(actor)),
+            ).fetchone()
+        if automatic:
+            setup = self.service.setup
+            screen_follow_torrent(setup.store, read_torrent(data), setup.secrets.redact)
 
     def _send(self, identifier: str, client: str, infohash: str, key: str) -> None:
         """Send a queued release under the follows' grant: the daily limits and the disk
@@ -1415,12 +1423,35 @@ class Follows:
 
     # -- Upgrade automatically (#250) -------------------------------------------------------
 
+    def upgrade_failure(self, row: dict[str, Any]) -> str:
+        """Keep a refused upgrade visible until its owner permits trying another release."""
+        refused = self._setup(row["client"]).store.refused_follow_upgrades(row["id"])
+        if not refused:
+            return ""
+        with self.lock, self.db:
+            for infohash, title, reason in refused:
+                if self.db.execute(
+                    "SELECT 1 FROM follow_rejected WHERE follow=? AND infohash=?",
+                    (row["id"], infohash),
+                ).fetchone():
+                    continue
+                if not row["retry"]:
+                    return f"{title}: {reason}"
+                self.db.execute(
+                    "INSERT OR IGNORE INTO follow_rejected VALUES (?,?)", (row["id"], infohash)
+                )
+        return ""
+
     def _upgrade(self, row: dict[str, Any], now: float) -> None:
         """A held film below its cutoff is replaced by the better release Better versions
         suggests, through Replace; looked at once per SEARCH_EVERY."""
         from torrentlinker.media_tracker import film_key
         from torrentlinker.usenet_budget import check_target
 
+        if reason := self.upgrade_failure(row):
+            if row["note"] != "failed" or row["detail"] != reason:
+                self._note(row["id"], "failed", reason)
+            return
         if self.upgrader is None or now - row["upgrade_checked"] < SEARCH_EVERY:
             return
         self._write(row["id"], {"upgrade_checked": now})
@@ -1432,7 +1463,7 @@ class Follows:
             replaced = self.upgrader(
                 row["client"], keys, int(row["cutoff"]),
                 lambda client, infohash: self._send_upgrade(identifier, client, infohash),
-                target=row["upgrade_to"], accept=self._accepts(row),
+                target=row["upgrade_to"], accept=self._accepts(row), follow_id=identifier,
             )  # fmt: skip
         except Exception as error:  # noqa: BLE001 - blocked: tried again at the next tick
             reason = self.service.setup.secrets.redact(str(error))[:300]
@@ -1551,7 +1582,10 @@ class Follows:
     def dangerous(self) -> set[str]:
         """The releases found dangerous: no follow proposes them again."""
         with self.lock:
-            return {r["infohash"] for r in self.db.execute("SELECT infohash FROM follow_dangerous")}
+            rejected = {
+                r["infohash"] for r in self.db.execute("SELECT infohash FROM follow_dangerous")
+            }
+        return rejected | self.service.setup.store.unsafe_media_hashes()
 
     def block_dangerous(self, infohash: str, reason: str) -> None:
         """Remember a dangerous release for every follow; any other failure is the follow's."""

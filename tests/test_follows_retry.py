@@ -223,3 +223,91 @@ def test_with_the_switch_off_a_dangerous_release_waits_for_the_owner(world):
     assert row["state"] == "sent" and row["note"] == "failed"
     assert "Dangerous file" in row["detail"] and world.client.removed == []
     assert world.follows.dangerous() == set()  # nothing is blocked without the switch
+
+
+@pytest.mark.parametrize(("suffix", "retry"), [("EXE", True), ("lnk", True), ("lnk", False)])
+def test_follow_refuses_the_descriptor_before_client_add_and_finds_another_release(
+    world, suffix, retry
+):
+    from tests.test_web_jobs import finished
+    from tests.torrents import make_torrent
+    from torrentlinker.torrent_meta import read_torrent
+
+    folder = world.tmp / "descriptor"
+    folder.mkdir()
+    (folder / "film.mkv").write_text("video fixture")
+    (folder / f"notes.{suffix}").write_text("inert fixture")
+    data = make_torrent(folder)
+    bad = read_torrent(data).infohash
+    world.indexers.files[bad] = data
+    made = follow(world, retry=retry)
+    a_fresher(
+        world,
+        item(FIT, bad, f"https://nebula.example/file?h={bad}", tmdb=DUNE, size=5 * 1024**3),
+        item(NAME, world.hash, world.indexers.url(), tmdb=DUNE),
+    )
+    world.follows.tick()
+    assert listed(world)["found"]["hash"] == bad
+    response = world.browser.post(f"/api/follows/{made['id']}/validate")
+    response.raise_for_status()
+
+    job = finished(world.browser, response.json()["job"])
+    assert job["result"]["rows"][0]["outcome"] == "refused"
+    assert bad not in world.client.downloads and bad in world.follows.dangerous()
+    world.follows.tick()
+    row = listed(world)
+    if retry:
+        assert row["found"]["hash"] == world.hash
+    else:
+        assert row["sent"]["hash"] == bad and row["note"] == "failed"
+        assert f"notes.{suffix}" in row["detail"]
+        assert row["found"] is None and world.client.downloads == []
+        assert (world.films / "existing.epub").read_bytes() == b"book"
+    assert bad in world.follows.dangerous()
+
+
+@pytest.mark.parametrize("with_shortcut", [False, True])
+def test_a_legacy_send_under_the_follow_grant_screens_the_bytes_before_client_add(
+    world, with_shortcut
+):
+    from tests.torrents import make_torrent
+    from torrentlinker.download_queue import enqueue, entries
+    from torrentlinker.indexer import Candidate
+    from torrentlinker.torrent_meta import read_torrent
+
+    owner = follow(world)
+    folder = world.tmp / "legacy"
+    folder.mkdir()
+    (folder / "film.mkv").write_text("film fixture")
+    if with_shortcut:
+        (folder / "notes.lnk").write_text("inert fixture")
+    data = make_torrent(folder)
+    meta = read_torrent(data)
+    world.indexers.files[meta.infohash] = data
+    source = world.setup.indexer_for("nebula")
+    candidate = Candidate(
+        NAME,
+        sum(meta.files.values()),
+        f"https://nebula.example/file?h={meta.infohash}",
+        1,
+        meta.infohash,
+        tracker="nebula",
+    )
+    enqueue(world.setup.store, source, candidate, world.films)
+    [queued] = entries(world.setup.store)
+    assert (
+        not queued.origin and not candidate.categories
+    )  # only the persisted grant identifies this send
+    world.follows._send(owner["id"], "default", meta.infohash, queued.key)
+    until(
+        lambda: (
+            world.client.downloads or any(e.status == "refused" for e in entries(world.setup.store))
+        )
+    )
+    if with_shortcut:
+        assert not world.client.downloads
+        [entry] = entries(world.setup.store)
+        assert not entry.origin and "notes.lnk" in entry.reason
+        assert meta.infohash in world.follows.dangerous()
+    else:
+        assert world.client.downloads == [meta.infohash]

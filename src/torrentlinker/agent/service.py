@@ -855,6 +855,9 @@ class AgentService:
                     )
 
                     def guarded_download(data: bytes, folder: str) -> None:
+                        self.feed_control.follows.screen_automatic_download(
+                            actor, body.client_id, data
+                        )
                         self.feed_control.check_download_authority(
                             actor,
                             body.client_id,

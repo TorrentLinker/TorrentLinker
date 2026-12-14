@@ -1013,3 +1013,39 @@ def test_season_one_pack_never_retires_a_torrent_also_seeding_a_special(shows):
     shows.follows.tick()
     assert not runs(shows) and shows.client.downloads == []
     assert old in shows.client.by_hash and special.read_bytes() == b"keep the special"
+
+
+@pytest.mark.parametrize("retry", [True, False])
+def test_unsafe_season_upgrade_keeps_the_old_seed_and_respects_the_retry_switch(shows, retry):
+    from tests.torrents import make_torrent
+
+    made = follow_series(shows, upgrade=True, retry=retry)
+    hold(shows, 1, [1, 2, 3, 4], folder="Old.Release")
+    old = old_torrent(shows, "Old.Release", [1, 2, 3, 4], LOW, state="uploading", progress=1.0)
+    folder = shows.tmp / "pack-fixture" / NEW
+    folder.mkdir(parents=True)
+    (folder / GOOD_T.format(s=1, e=1)).write_text("episode fixture")
+    (folder / "details.lnk").write_text("inert fixture")
+    bad = shows.catalogue.season(1, descriptor=make_torrent(folder), seeders=40)
+    good = shows.catalogue.add(NEW + "2", "season", [1], seeders=5)
+    shows.follows.tick()
+    until(lambda: bad in shows.follows.dangerous())
+    assert bad not in shows.client.downloads
+    shows.app.state.replacements.tick(shows.client, "default")
+    assert [r["state"] for r in runs(shows) if r["new_hash"] == bad] == ["cancelled"]
+    assert old in shows.client.by_hash and not shows.client.removed
+    shows.clock.advance(7 * 3600)
+    shows.follows.tick()
+    if not retry:
+        row = listed(shows)
+        assert row["note"] == "failed" and NEW in row["detail"] and "details.lnk" in row["detail"]
+        assert not shows.client.downloads and len(runs(shows)) == 1
+        assert (shows.films / "Old.Release" / LOW.format(s=1, e=1)).read_bytes() == b"x" * 100
+        assert old in shows.client.by_hash and not shows.client.removed
+        shows.browser.patch(
+            f"/api/follows/series/{made['id']}", json={"retry": True}
+        ).raise_for_status()
+        shows.clock.advance(7 * 3600)
+        shows.follows.tick()
+    until(lambda: good in shows.client.downloads)
+    assert bad not in shows.client.downloads

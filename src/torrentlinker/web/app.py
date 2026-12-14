@@ -996,6 +996,7 @@ def create_app(
     agent_service.feed_control.follows.upgrader = upgrade_film
     series = agent_service.feed_control.follows.series
     series.replacements = replacements
+    replacements.unsafe_media_reason = service.store.unsafe_media_reason
     replacements.recover_series = series.recover_episode_plan
     replacements.series_root_allowed = series.series_root_allowed
     # Médias lists neither the old releases a replacement leaves seeding nor what the trash

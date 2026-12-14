@@ -1017,6 +1017,10 @@ class OwnerSeries:
         from torrentlinker.library_replace import FinRule
         from torrentlinker.release_score.preferences import Preferences
 
+        if reason := self.f.upgrade_failure(row):
+            if row["note"] != "failed" or row["detail"] != reason:
+                self._note(row["id"], "failed", reason)
+            return
         if self.replacements is None or now - row["upgrade_checked"] < SEARCH_EVERY:
             return
         self._write(row["id"], {"upgrade_checked": now})
@@ -1027,8 +1031,14 @@ class OwnerSeries:
         target = row["upgrade_to"]
         wanted_height = int(target[:-1]) if target else 0
         files = self._files(row)
+        rejected = self._rejected(row["id"])
         releases = self._allowed(
-            row, [r for r in self._releases(row) if r.get("protocol") != "usenet"]
+            row,
+            [
+                r
+                for r in self._releases(row)
+                if r.get("protocol") != "usenet" and r["infohash"] not in rejected
+            ],
         )  # an NZB is never a replacement: Replace follows a torrent
         sent = {s["hash"] for s in self._sent(row["id"])}
         order = [c["id"] for c in self.f.service.setup.indexer_choices()]
@@ -1089,7 +1099,7 @@ class OwnerSeries:
                 continue
             release = self._target(pick, "season", n, 0, [[n, 0]], scorer)["release"]
             try:
-                key = self.f._enqueue(row, release)
+                key = self.f._enqueue(row, release, upgrade=True)
                 self.f._send(row["id"], row["client"], release["hash"], key)
                 for infohash, manifest in replaced.items():
                     self._replace(

@@ -736,7 +736,7 @@ class TrackerRows:
         return self.agent.setup.path.parent / "media-artwork" / image[6:]  # type: ignore[attr-defined]
 
     def tracker_enqueue(
-        self, client_id, setup, infohash: str, folder: Path | None = None
+        self, client_id, setup, infohash: str, folder: Path | None = None, *, follow_id: str = ""
     ) -> dict[str, Any]:
         """Queue the suggested release, as Search does; nothing starts until the queue is sent."""
         from torrentlinker.catalogue_sync import download_url
@@ -781,7 +781,11 @@ class TrackerRows:
             categories=(category,) if category is not None else (),
         )
         added = enqueue(
-            store, indexer, candidate, folder or setup.verified_download_folder(category)
+            store,
+            indexer,
+            candidate,
+            folder or setup.verified_download_folder(category),
+            origin={"follow": follow_id, "upgrade": True} if follow_id else None,
         )
         return {"queued": bool(added), "title": best["name"], "tracker": site}
 

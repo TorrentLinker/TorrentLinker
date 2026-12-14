@@ -281,7 +281,7 @@ class CurrentRelease(ValueError):
 def download_replacing(
     media, replacements, client_id: str, setup, infohash: str, *,
     replace: bool, wait: bool, rule: FinRule, actor: str, owner: bool = True,
-    send: Callable[[str, str], Any] | None = None,
+    send: Callable[[str, str], Any] | None = None, follow_id: str = "",
 ) -> dict[str, Any]:  # fmt: skip
     """Télécharger on a better version: send the release and record the replacement of the
     library film it beats. One path for the Owner's click and for a follow's upgrade; the
@@ -317,7 +317,7 @@ def download_replacing(
     if send is None:
         sent = media.tracker_download(client_id, setup, infohash, folder)
     else:
-        sent = media.tracker_enqueue(client_id, setup, infohash, folder)
+        sent = media.tracker_enqueue(client_id, setup, infohash, folder, follow_id=follow_id)
         send(client_id, infohash)
     if context["available"] and where is not None:
         found = context["old"]
@@ -340,7 +340,7 @@ def download_replacing(
 
 def auto_upgrade(
     media, replacements, client_id: str, keys: list[str], cutoff: int, rule: FinRule,
-    send: Callable[[str, str], Any], *, target: str = "",
+    send: Callable[[str, str], Any], *, target: str = "", follow_id: str = "",
     accept: Callable[[dict[str, Any]], bool] | None = None,
 ) -> str:  # fmt: skip
     """Replace the library film by the better release Better versions suggests, when the
@@ -363,7 +363,7 @@ def auto_upgrade(
         try:
             download_replacing(
                 media, replacements, client_id, setup, better["hash"],
-                replace=True, wait=True, rule=rule, actor="follow", send=send,
+                replace=True, wait=True, rule=rule, actor="follow", send=send, follow_id=follow_id,
             )  # fmt: skip
         except CurrentRelease:
             # A renamed library file can score below the tracker name of its own torrent.

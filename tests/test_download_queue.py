@@ -3,6 +3,7 @@ import threading
 from dataclasses import replace
 
 import httpx
+import pytest
 
 from tests.fake_qbit import FakeQbit
 from tests.test_send import release
@@ -457,3 +458,38 @@ def test_an_unreadable_preference_starts_the_batch_as_before(tmp_path):
     client.add_stopped_unreadable = True
     assert process(store, indexer, client, stopped=True).added == [c.title]
     assert client.stopped_downloads == [c.infohash]
+
+
+@pytest.mark.parametrize(("category", "adopted"), [(4020, False), (2000, False), (4020, True)])
+def test_an_executable_is_screened_when_a_follow_adopts_the_explicit_queue_entry(
+    tmp_path, category, adopted
+):
+    from tests.torrents import make_torrent
+
+    store, _, client, candidate, _, folder = setup_queue(tmp_path)
+    store.remove_downloads([entry.key for entry in entries(store)])
+    software = tmp_path / "Application"
+    software.mkdir()
+    (software / "installer.exe").write_text("inert fixture")
+    data = make_torrent(software)
+    infohash = read_torrent(data).infohash
+    indexer = Indexer(
+        "https://example.test/api",
+        "private-key",
+        http=httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, content=data))
+        ),
+    )
+    app = replace(candidate, title="Application", infohash=infohash, categories=(category,))
+    enqueue(store, indexer, app, folder)
+    if adopted:
+        assert not enqueue(store, indexer, app, folder, origin={"follow": "film"})
+        assert process(store, indexer, client).refused == [
+            ("Application", "Dangerous file: Application/installer.exe")
+        ]
+        assert client.downloads == []
+        store.remove_downloads([entry.key for entry in entries(store)])
+        assert Store(tmp_path / "state.db").unsafe_media_hashes() == {infohash}
+    else:
+        assert process(store, indexer, client).added == ["Application"]
+        assert client.downloads == [infohash]

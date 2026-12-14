@@ -116,6 +116,7 @@ class Replacements:
         self.on_complete: Callable[[Qbit, dict[str, Any]], None] | None = None
         self.local_path: Callable[[str, Path], Path] = lambda client, path: path
         self.library_roots: Callable[[str], Iterable[Path]] = lambda client: ()
+        self.unsafe_media_reason: Callable[[str], str] = lambda infohash: ""
         self.recover_series: Callable[[dict[str, Any]], dict] | None = None
         self.series_root_allowed: Callable[[dict[str, Any]], bool] = lambda run: True
         self._tick_lock = threading.Lock()
@@ -480,6 +481,11 @@ class Replacements:
         ):
             self._set(run["id"], "cancelled", SAME_TORRENT)
             return "cancelled"
+        if run["actor"] == "follow" and run["state"] == "downloading":
+            if reason := self.unsafe_media_reason(run["new_hash"]):
+                # The asynchronous queue refused the descriptor before adding the new release.
+                self._set(run["id"], "cancelled", reason)
+                return "cancelled"
         if run["library_file"] is None and run["replace"]:
             self._resolve_library_file(client, run)
         if (

@@ -471,3 +471,50 @@ def test_a_follow_without_a_target_keeps_the_numeric_cutoff(world):
     follow(world, upgrade=True, cutoff=int(old) + 1)
     world.follows.tick()
     assert len(runs(world)) == 1  # no target: the best score decides, a 2160p is allowed
+
+
+def test_a_film_upgrade_skips_a_descriptor_previously_refused_for_any_follow(world):
+    unsafe = "d" * 40
+    choices = [release(unsafe, NEW_NAME), release(NEW_HASH, NEW_NAME + "2")]
+    hold(world, releases=choices)
+    world.setup.store.reject_media_torrent(unsafe, "Dangerous file: release/notes.lnk")
+    follow(world, upgrade=True, cutoff=100)
+    world.follows.tick()
+    assert [r["new_hash"] for r in runs(world)] == [NEW_HASH]
+    assert unsafe not in world.client.downloads
+
+
+def test_a_refused_film_upgrade_waits_for_the_owners_retry_switch(world, monkeypatch):
+    from tests.test_follows import until
+    from tests.torrents import make_torrent
+    from torrentlinker.torrent_meta import read_torrent
+
+    folder = world.tmp / "edition"
+    folder.mkdir()
+    (folder / "film.mkv").write_text("film fixture")
+    (folder / "details.exe").write_text("inert fixture")
+    descriptor = make_torrent(folder)
+    bad = read_torrent(descriptor).infohash
+    choices = [{**release(bad, NEW_NAME), "seeders": 100}, release(world.hash, NEW_NAME + "2")]
+    hold(world, releases=choices)
+    made = follow(world, upgrade=True, retry=False, cutoff=100)
+    monkeypatch.setattr(
+        world.setup.indexer(),
+        "fetch_torrent",
+        lambda candidate, **kwargs: (
+            descriptor if candidate.infohash == bad else world.indexers.data
+        ),
+    )
+    world.follows.tick()
+    until(lambda: bad in world.follows.dangerous())
+    world.app.state.replacements.tick(world.client, "default")
+    world.clock.advance(SEARCH_EVERY + 1)
+    world.follows.tick()
+    row = listed(world)
+    assert row["note"] == "failed" and NEW_NAME in row["detail"] and "details.exe" in row["detail"]
+    assert [r["new_hash"] for r in runs(world)] == [bad] and not world.client.downloads
+    assert (world.films / "Dune" / OLD_NAME).read_bytes() == b"x" * 100
+    world.browser.patch(f"/api/follows/{made['id']}", json={"retry": True}).raise_for_status()
+    world.follows.tick()
+    until(lambda: world.hash in world.client.downloads)
+    assert bad not in world.client.downloads

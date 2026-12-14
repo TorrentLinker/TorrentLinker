@@ -25,7 +25,7 @@ from torrentlinker.send import (
     send_one,
 )
 from torrentlinker.store import CatalogueRow, Store
-from torrentlinker.torrent_meta import read_torrent
+from torrentlinker.torrent_meta import DANGEROUS, TorrentMeta, dangerous_file, read_torrent
 
 SEARCH_TAG = "torrentlinker:search"
 
@@ -188,6 +188,18 @@ def run_queue(
             indexer.drop_prefetch()
 
 
+def screen_follow_torrent(
+    store: Store, meta: TorrentMeta, redact: Callable[[str], str], *, queue_key: str | None = None
+) -> None:
+    """Refuse an executable in the exact media descriptor. A manual selection has no follow."""
+    if (bad := dangerous_file(meta.files)) and (
+        queue_key is None or store.follow_download(queue_key)
+    ):
+        reason = redact(f"{DANGEROUS}: {bad}")
+        store.reject_media_torrent(meta.infohash, reason)
+        raise Refused(reason)
+
+
 def _send_pending(
     store, indexer, client, categories, stop, progress, wait, pending, report, ahead, resolve=None
 ):
@@ -253,6 +265,7 @@ def _send_pending(
             category = max(
                 c.categories, key=lambda cid: len(category_path(cid, categories)), default=None
             )
+            screen_follow_torrent(store, meta, source.redact, queue_key=entry.key)
             tags = [SEARCH_TAG]
             if client.supports_category_tags and (tag := category_tag(category, categories)):
                 tags.append(tag)

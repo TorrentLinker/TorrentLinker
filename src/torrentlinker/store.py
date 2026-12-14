@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS search_cache (
     body TEXT NOT NULL,
     fetched_at REAL NOT NULL
 );
+-- A verified media descriptor containing an executable cannot become safe under the same hash.
+CREATE TABLE IF NOT EXISTS unsafe_media_torrent (infohash TEXT PRIMARY KEY, reason TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS download_queue (
     id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
@@ -666,6 +668,24 @@ class Store:
                 raise ValueError("Local Draft changed. Reload it.")
         return self.local_draft(identifier)
 
+    def reject_media_torrent(self, infohash: str, reason: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT OR IGNORE INTO unsafe_media_torrent VALUES (?,?)",
+                (infohash.lower(), reason),
+            )
+
+    def unsafe_media_hashes(self) -> set[str]:
+        with self._lock:
+            return {r[0] for r in self._db.execute("SELECT infohash FROM unsafe_media_torrent")}
+
+    def unsafe_media_reason(self, infohash: str) -> str:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT reason FROM unsafe_media_torrent WHERE infohash=?", (infohash.lower(),)
+            ).fetchone()
+        return row[0] if row else ""
+
     def enqueue_download(self, key: str, payload: dict[str, object]) -> bool:
         """Payload URLs must already have credentials redacted by the Indexer."""
         with self._lock, self._db:
@@ -674,7 +694,35 @@ class Store:
                 " VALUES (?, ?, ?, ?)",
                 (key, json.dumps(payload), time.time(), self.tracker),
             )
-            return cursor.rowcount > 0
+            added = cursor.rowcount > 0
+            origin = payload.get("origin")
+            if not added and isinstance(origin, dict) and origin.get("follow"):
+                # A follow can adopt an existing queue entry. Keep its folder and other origins.
+                self._db.execute(
+                    "UPDATE download_queue SET payload=json_insert(payload, '$.origin', json('{}'),"
+                    " '$.origin.follow', ?, '$.origin.upgrade', ?) WHERE id=? AND status='queued'",
+                    (origin["follow"], int(bool(origin.get("upgrade"))), key),
+                )
+            return added
+
+    def follow_download(self, key: str) -> bool:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT json_extract(payload,'$.origin.follow') FROM download_queue WHERE id=?",
+                (key,),
+            ).fetchone()
+        return bool(row and row[0])
+
+    def refused_follow_upgrades(self, follow_id: str) -> list[tuple[str, str, str]]:
+        with self._lock:
+            return self._db.execute(
+                "SELECT u.infohash,json_extract(q.payload,'$.candidate.title'),u.reason"
+                " FROM download_queue q JOIN unsafe_media_torrent u"
+                " ON u.infohash=lower(json_extract(q.payload,'$.candidate.infohash'))"
+                " WHERE q.status='refused' AND json_extract(q.payload,'$.origin.follow')=?"
+                " AND json_extract(q.payload,'$.origin.upgrade')=1 ORDER BY q.added_at DESC",
+                (follow_id,),
+            ).fetchall()
 
     def queued_downloads(self) -> list[tuple[str, dict[str, object], str, str]]:
         with self._lock:

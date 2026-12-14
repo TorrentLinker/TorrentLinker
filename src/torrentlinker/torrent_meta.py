@@ -4,10 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import io
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import torf
 from torf import _flatbencode
+
+# A release holding one of these beside its media is dangerous (#262): never a film or an episode.
+DANGEROUS_SUFFIXES = (
+    ".exe", ".lnk", ".scr", ".bat", ".cmd", ".com", ".pif", ".msi", ".vbs", ".js",
+)  # fmt: skip
+DANGEROUS = "Dangerous file"
+
+
+def dangerous_file(names: Iterable[str]) -> str:
+    """The first file of a release that can run on the Owner's machine, or ""."""
+    return next((n for n in sorted(names) if n.lower().endswith(DANGEROUS_SUFFIXES)), "")
 
 
 @dataclass(frozen=True)
