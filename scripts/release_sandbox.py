@@ -5,6 +5,7 @@ files for that media. It extends the #292 sandbox (`scripts/arr_sandbox.py`).
 
     python scripts/release_sandbox.py up [--build]    # networks, image, containers; waits for each
     python scripts/release_sandbox.py seed            # media, torrents, indexer catalogue, seeder
+    python scripts/release_sandbox.py seed-sonarr     # two monitored series in separate TV roots
     python scripts/release_sandbox.py env             # the TL_REL_* variables, one per line
     python scripts/release_sandbox.py down            # removes the tlrel-* containers + networks
 
@@ -81,6 +82,7 @@ ROLES = (
     "qbittorrent",
     "deluge",
     "radarr",
+    "sonarr",
     "indexer",
     "catalogue",
     "proxy",
@@ -136,6 +138,7 @@ def folders(base: Path) -> dict[str, Path]:
         "qbittorrent": base / "qbittorrent",  # the profile of qBittorrent: /config
         "deluge": base / "deluge" / "config",
         "radarr": base / "config" / "radarr",
+        "sonarr": base / "config" / "sonarr",
         "seeder-config": base / "seeder-config",
         "evidence": base / "evidence",
         "tmp": base / "tmp",
@@ -180,11 +183,11 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
     if role == "deluge":
         mounts = ["-v", f"{d['deluge']}:/config", "-v", f"{d['data']}:/downloads"]
         return [*head, *owner, *mounts, DELUGE]
-    if role == "radarr":
+    if role in ("radarr", "sonarr"):
         from arr_sandbox import APPS
 
-        mounts = ["-v", f"{d['radarr']}:/config", "-v", f"{d['data']}:/data"]
-        return [*head, *owner, *mounts, APPS["radarr"][0]]
+        mounts = ["-v", f"{d[role]}:/config", "-v", f"{d['data']}:/data"]
+        return [*head, *owner, *mounts, APPS[role][0]]
     if role == "indexer":
         mounts = ["-v", f"{ROOT / 'scripts'}:/app:ro", "-v", f"{d['indexer']}:/data"]
         serve = ["python", "/app/release_indexer.py", "--catalogue", "/data/releases.json"]
@@ -438,6 +441,7 @@ PROBES = {
     "qbittorrent": ("/api/v2/app/version", 8080),
     "deluge": ("/", 8112),
     "radarr": ("/ping", 7878),
+    "sonarr": ("/ping", 8989),
     "indexer": ("/api?t=caps", 9117),
     "catalogue": ("/__sandbox/ping", CONTROL_PORT),
     "proxy": ("", PROXY_PORT),
@@ -634,6 +638,10 @@ def main(argv: list[str]) -> None:
         from release_radarr import seed_radarr
 
         seed_radarr(base)
+    elif command_name == "seed-sonarr":
+        from release_sonarr import seed_sonarr
+
+        seed_sonarr(base)
     elif command_name == "seed":
         for row in seed(base):
             print(f"{row['infohash']}  {row['name']}")
