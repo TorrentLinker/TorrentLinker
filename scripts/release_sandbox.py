@@ -205,6 +205,25 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
         serve = ["python", "/app/release_indexer.py", "--catalogue", "/data/releases.json"]
         serve += ["--torrents", "/data/torrents", "--log", "/data/http.jsonl"]
         return [*head, "--user", f"{os.getuid()}:{os.getgid()}", *mounts, PYTHON, *serve]
+    if role == "webhook":
+        return [
+            *head,
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+            "-v",
+            f"{ROOT / 'scripts/release_webhook.py'}:/receiver.py:ro",
+            "-v",
+            f"{base.resolve() / 'webhook'}:/log",
+            PYTHON,
+            "python",
+            "-B",
+            "/receiver.py",
+        ]
     if role == "c411":
         fixture = base.resolve() / "c411"
         return [
@@ -456,7 +475,8 @@ def build_image() -> None:
 def prepare(base: Path) -> None:
     for path in folders(base).values():
         path.mkdir(parents=True, exist_ok=True)
-    for role in ROLES:
+    (base / "webhook").mkdir(exist_ok=True)
+    for role in (*ROLES, "webhook"):
         for directory in runtime_mounts(base, role).values():
             directory.mkdir(parents=True, exist_ok=True)
             directory.chmod(0o1777)  # container users share their own /tmp and /dev/shm
@@ -477,6 +497,7 @@ def prepare(base: Path) -> None:
 
 CONTROL_PORT = 9120  # the catalogue's plain-HTTP control port: modes and the ping
 PROBES = {
+    "webhook": ("", 8765),
     "c411": ("", 443),
     "tracker": ("", 6969),
     "seeder": ("/transmission/web/", 9091),
