@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from release_indexer import CAPS
+from release_indexer import CAPS, feed
 from release_tmdb import Reply
 
 ACCOUNT, WRONG_ACCOUNT = "42040", "42041"
@@ -137,8 +137,13 @@ def reply(status: int, route: str, value: object) -> Reply:
 class Catalogue:
     def __init__(self, root: Path):
         self.root = root
-        self.records = json.loads((root / "notifications.json").read_text())
-        self.replacement = self.records[SUPERSEDED_ID]["data"]["alternativeTorrent"]["infoHash"]
+        self.profile = root / "account-profile.json"
+        if self.profile.is_file():
+            self.records = {}
+            self.replacement = ""
+        else:
+            self.records = json.loads((root / "notifications.json").read_text())
+            self.replacement = self.records[SUPERSEDED_ID]["data"]["alternativeTorrent"]["infoHash"]
 
     def answer(
         self, method: str, host: str, target: str, cookie: str, *, authorization: str = ""
@@ -171,7 +176,13 @@ class Catalogue:
                 return reply(401, route, {"error": "Use the synthetic catalogue key"})
             if query.get("t") == ["caps"]:
                 return Reply(200, CAPS.encode(), route, kind="application/xml")
-            if query.get("t") == ["get"] and query.get("id") == [self.replacement]:
+            if self.profile.is_file() and query.get("t") in (["search"], ["movie"], ["tvsearch"]):
+                return Reply(200, feed([], TORZNAB).encode(), route, kind="application/xml")
+            if (
+                self.replacement
+                and query.get("t") == ["get"]
+                and query.get("id") == [self.replacement]
+            ):
                 return Reply(
                     200,
                     (self.root / "replacement.torrent").read_bytes(),
@@ -185,6 +196,19 @@ class Catalogue:
             return reply(401, route, {"error": "Open the synthetic session first"})
         account = ACCOUNT if authorization else (self.root / "account").read_text()
         if path == PROFILE:
+            if self.profile.is_file():
+                fixture = json.loads(self.profile.read_text())
+                mode = fixture.get("mode")
+                if mode == "slow":
+                    time.sleep(2)
+                if mode in (401, 404, 429):
+                    return Reply(
+                        mode,
+                        b'{"error":"Synthetic profile failure"}',
+                        route,
+                        {"Retry-After": "2"} if mode == 429 else {},
+                    )
+                return reply(200, route, fixture["profile"])
             return reply(
                 200,
                 route,
@@ -271,7 +295,13 @@ def serve(
                 record["unread"] = json.loads(response.body)["meta"]["unreadCount"]
                 if parsed.get("types") == [",".join(TYPES)]:
                     record["types"] = list(TYPES)
-            if response.route == TORZNAB and parsed.get("t") in (["caps"], ["get"]):
+            if response.route == TORZNAB and parsed.get("t") in (
+                ["caps"],
+                ["get"],
+                ["search"],
+                ["movie"],
+                ["tvsearch"],
+            ):
                 record["operation"] = parsed["t"][0]
                 if parsed.get("id") == [catalogue.replacement]:
                     record["hash"] = catalogue.replacement

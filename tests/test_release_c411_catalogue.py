@@ -264,3 +264,39 @@ def test_l20_tracker_pin_requires_the_case_mounts_running_alias_ip_and_exact_hos
     net["Aliases"] = []
     with pytest.raises(ValueError, match="tracker"):
         fixture.checked_tracker(tmp_path, ip)
+
+
+def test_household_profile_reports_measured_totals_and_serves_empty_torznab_searches(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    from tests.release_request_profile import DOWNLOADED, UPLOADED, set_profile
+
+    service = load("release_c411")
+    root = tmp_path / "profile-service/c411"
+    root.mkdir(parents=True)
+    set_profile(tmp_path)
+    tracker = service.Catalogue(root)
+
+    def profile():
+        return tracker.answer(
+            "GET", "c411.org", service.PROFILE, "", authorization="Bearer " + service.API_KEY
+        )
+
+    body = json.loads(profile().body)
+    assert body["transfer"]["uploaded"]["total"] == UPLOADED
+    assert body["transfer"]["downloaded"]["total"] == DOWNLOADED
+    for status in (401, 404, 429):
+        set_profile(tmp_path, mode=status)
+        result = profile()
+        assert result.status == status
+        assert ("Retry-After" in result.headers) == (status == 429)
+    for action in ("search", "movie", "tvsearch"):
+        result = tracker.answer(
+            "GET", "c411.org", f"{service.TORZNAB}?t={action}&apikey={service.API_KEY}", ""
+        )
+        assert result.status == 200 and ET.fromstring(result.body).find("channel") is not None
+        assert ET.fromstring(result.body).findall("./channel/item") == []
+    answer = tracker.answer("GET", "wrong.example", service.PROFILE, "")
+    assert answer.status == 421
+    assert tracker.answer("GET", "c411.org", service.PROFILE, "").status == 401
+    assert tracker.answer("POST", "c411.org", service.PROFILE, "").status == 405
