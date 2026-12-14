@@ -20,6 +20,7 @@ PORT = 19091
 RPC = "/transmission/rpc"
 SESSION = "X-Transmission-Session-Id"
 LIMIT = 4 * 1024 * 1024  # only the generated release metainfo is accepted
+MAPPING_CLIENTS = frozenset(f"l{n}-transmission" for n in (6, 7, 9, 10, 12, 14, 19))
 Reply = tuple[int, str, bytes]
 
 
@@ -187,20 +188,7 @@ def checked_id(
 ) -> str:
     actual = {m["Destination"]: (m["Type"], Path(m["Source"])) for m in spec["Mounts"]}
     if (
-        not (
-            re.fullmatch(r"l4-[a-z0-9-]+", role)
-            or (
-                mapping
-                and role
-                in (
-                    "l6-transmission",
-                    "l9-transmission",
-                    "l10-transmission",
-                    "l12-transmission",
-                    "l14-transmission",
-                )
-            )
-        )
+        not (re.fullmatch(r"l4-[a-z0-9-]+", role) or (mapping and role in MAPPING_CLIENTS))
         or spec["Name"] != "/tlrel-" + role
         or spec["Config"]["Labels"].get("tl.throwaway") != "release-beta52"
         or spec["Image"] != image
@@ -296,18 +284,7 @@ def scenario_client(
         raise ValueError("Use a fresh release scenario's config")
     if not (
         re.fullmatch(r"l4-[a-z0-9-]*transmission", downloader)
-        or (
-            mapping
-            and downloader
-            in (
-                "l6-transmission",
-                "l9-transmission",
-                "l10-transmission",
-                "l12-transmission",
-                "l14-transmission",
-            )
-            and case.parent == base / "scenarios"
-        )
+        or (mapping and downloader in MAPPING_CLIENTS and case.parent == base / "scenarios")
     ):
         raise ValueError("Unexpected L4 Transmission role")
     network = json.loads(sandbox.run("docker", "network", "inspect", sandbox.NETWORK))[0]

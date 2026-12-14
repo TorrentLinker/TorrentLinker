@@ -34,7 +34,7 @@ class Playback:
     book: dict
 
 
-def generate(data: Path) -> dict[str, Path]:
+def generate(data: Path, *, direct_seconds: int = 60) -> dict[str, Path]:
     movies = data / "Movies"
     tv = data / "TV"
     books = data / "Audiobooks"
@@ -45,7 +45,7 @@ def generate(data: Path) -> dict[str, Path]:
         LONG_MOVIE: movies / f"{LONG_MOVIE} (2024).mkv",
         BOOK: books / f"{BOOK}.m4b",
     }
-    durations = {files[MOVIE]: 60}
+    durations = {files[MOVIE]: direct_seconds}
     for episode, seconds in enumerate((4, 15), start=1):
         name = f"{SERIES} S01E{episode:02d}"
         files[name] = tv / f"{name}.webm"
