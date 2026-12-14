@@ -192,7 +192,13 @@ def checked_id(
             or (
                 mapping
                 and role
-                in ("l6-transmission", "l9-transmission", "l10-transmission", "l14-transmission")
+                in (
+                    "l6-transmission",
+                    "l9-transmission",
+                    "l10-transmission",
+                    "l12-transmission",
+                    "l14-transmission",
+                )
             )
         )
         or spec["Name"] != "/tlrel-" + role
@@ -293,7 +299,13 @@ def scenario_client(
         or (
             mapping
             and downloader
-            in ("l6-transmission", "l9-transmission", "l10-transmission", "l14-transmission")
+            in (
+                "l6-transmission",
+                "l9-transmission",
+                "l10-transmission",
+                "l12-transmission",
+                "l14-transmission",
+            )
             and case.parent == base / "scenarios"
         )
     ):

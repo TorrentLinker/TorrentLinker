@@ -264,7 +264,14 @@ def test_observation_forwards_the_confirmed_fallback_and_counts_the_blocked_alte
 
 
 @pytest.mark.parametrize(
-    "role", ["l6-transmission", "l9-transmission", "l10-transmission", "l14-transmission"]
+    "role",
+    [
+        "l6-transmission",
+        "l9-transmission",
+        "l10-transmission",
+        "l12-transmission",
+        "l14-transmission",
+    ],
 )
 def test_only_the_folder_sample_accepts_the_case_owned_transmission(tmp_path, monkeypatch, role):
     sandbox = load("release_sandbox")
