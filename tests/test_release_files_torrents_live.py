@@ -187,7 +187,9 @@ def test_unregistered_filter_shows_only_the_native_trackers_refusal(files_case):
             gone_hash,
             gone.name,
         )
-        assert item["message"] == reports[0]["lastAnnounceResult"]
+        assert (
+            item["client"] == "Transmission" and item["message"] == reports[0]["lastAnnounceResult"]
+        )
 
         def ready(page):
             panel = page.frame_locator("#torrents-frame")
@@ -196,6 +198,7 @@ def test_unregistered_filter_shows_only_the_native_trackers_refusal(files_case):
             chip.click()
             box = panel.locator(".unreg-panel")
             expect(box.locator("tbody tr")).to_have_count(1)
+            expect(box.get_by_role("cell", name="Transmission", exact=True)).to_be_visible()
             expect(box).to_contain_text(gone.name)
             expect(box).to_contain_text(item["message"])
             expect(box).not_to_contain_text(good.name)
