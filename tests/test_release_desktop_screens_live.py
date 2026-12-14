@@ -67,6 +67,22 @@ def prepare_upload(case, host):
     return source, infohash
 
 
+def capture(qtbot, window, tab, path):
+    # The JS bridge can reply before Qt WebEngine presents the updated page to X11.
+    js(
+        qtbot,
+        tab,
+        """
+        window.releaseScreenPainted = false;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            window.releaseScreenPainted = true;
+        }));
+    """,
+    )
+    wait_js(qtbot, tab, "window.releaseScreenPainted")
+    assert window.screen().grabWindow(window.winId()).save(str(path))
+
+
 def draft_upload(qtbot, window, source, proof, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
 
@@ -102,7 +118,7 @@ def draft_upload(qtbot, window, source, proof, monkeypatch):
     assert not failures, failures
     (draft,) = window.store.local_drafts()
     assert Path(draft["path"]).samefile(source)
-    assert window.grab().save(str(proof / "01-brouillon.png"))
+    capture(qtbot, window, tab, proof / "01-brouillon.png")
 
 
 def click_button(qtbot, tab, text):
@@ -130,7 +146,7 @@ def import_from_radarr(qtbot, window, url, key, proof):
         qtbot, tab, "document.querySelector('.ai-controls button.primary')?.getClientRects().length"
     )
     js(qtbot, tab, "document.querySelector('.ai-controls').scrollIntoView({block:'center'})")
-    assert window.grab().save(str(proof / "02-simulation-radarr.png"))
+    capture(qtbot, window, tab, proof / "02-simulation-radarr.png")
     failures = []
 
     def record_error(_identifier, raw):
@@ -147,7 +163,7 @@ def import_from_radarr(qtbot, window, url, key, proof):
         dialog = js(qtbot, tab, "document.querySelector('dialog.ai-sheet[open]')?.innerText")
         raise AssertionError(str(dialog).replace(key, "…")) from None
     assert not failures, failures
-    assert window.grab().save(str(proof / "03-importation.png"))
+    capture(qtbot, window, tab, proof / "03-importation.png")
     click_button(qtbot, tab, "Fermer")
     window.close_settings()
 
@@ -211,7 +227,7 @@ def test_upload_import_and_follows_on_linux(desktop_apps, qtbot, monkeypatch):
     set_secret(settings.indexer_secret("local-torznab"), ENV["TL_REL_INDEXER_KEY"])
     window = MainWindow(settings, path, Store(directory / "state.db"))
     qtbot.addWidget(window)
-    window.resize(1440, 900)
+    window.resize(1240, 880)
     window.show()
     try:
         draft_upload(qtbot, window, source, proof, monkeypatch)
@@ -223,14 +239,16 @@ def test_upload_import_and_follows_on_linux(desktop_apps, qtbot, monkeypatch):
         wait_js(
             qtbot,
             feeds,
-            "document.querySelector('#follows-body')?.textContent.includes('Nosferatu')",
+            "document.querySelector('[data-tab=follows][aria-selected=true]') && "
+            "document.querySelector('#follows-body')?.getClientRects().length && "
+            "document.querySelector('#follows-body').textContent.includes('Nosferatu')",
         )
         (follow,) = window.assistant_service().agent.feed_control.follows.listing()["follows"]
         assert follow["tmdb"] == str(movie["tmdbId"]) and follow["held_until_takeover"]
         profile = follow["profile"]
         assert profile and profile in window.settings.release_score["profiles"]
         assert profile in Settings.load(path).release_score["profiles"]
-        assert window.grab().save(str(proof / "04-suivis.png"))
+        capture(qtbot, window, feeds, proof / "04-suivis.png")
         (proof / "screens.json").write_text(
             json.dumps(
                 {
