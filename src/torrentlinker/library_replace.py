@@ -29,6 +29,7 @@ from torrentlinker.library_replace_links import (
     movie_file,
     publish_link,
     snapshot,
+    unpair_release_directories,
     verify_cleanup,
 )
 from torrentlinker.media import VIDEO
@@ -194,6 +195,7 @@ class Replacements:
         old_items: list[str] | None = None,
         library_file: str | None = None,
         film_run: bool = True,
+        series_files: dict[str, list[int]] | None = None,
         override: bool = False,
     ) -> str:
         """Record a better release being downloaded; `wait` only counts with `replace`.
@@ -204,7 +206,7 @@ class Replacements:
         if replace:
             self.storage.refuse_owned(*old_paths, override=override)
         library_file = (library_file or "") if replace else ""
-        old_files = {}
+        old_files = series_files or {}
         if replace and film_run and not library_file:
             roots = tuple(self.library_roots(client))
             managed = any(
@@ -251,6 +253,7 @@ class Replacements:
             "old_paths": json.loads(row["old_paths"]),
             "old_items": json.loads(row["old_items"]), "override": bool(row["ownership_override"]),
             "library_file": row["library_file"], "new_library_file": row["new_library_file"],
+            "series_files": row["library_file"] == "" and row["old_files"] != "{}",
         }  # fmt: skip
 
     def runs(self, client: str | None = None) -> list[dict[str, Any]]:
@@ -466,6 +469,22 @@ class Replacements:
                 if run["state"] == "seeding-out" and self.on_complete is not None:
                     self.on_complete(client, run)
                 return self._retire(client, run)
+        if run["series_files"]:
+            with self.storage.mutations:
+                with self._lock:
+                    row = self._db.execute(
+                        "SELECT old_files FROM replacement WHERE id=?", (run["id"],)
+                    ).fetchone()
+                paths = {Path(p) for p in run["old_paths"]}
+                verify_cleanup(self.storage, paths, json.loads(row["old_files"]), override=False)
+                self._refuse_other_torrents(client, run)
+                for path in paths:
+                    unpair_release_directories(self.storage, path)
+                return self._retire(client, run)
+        if run["film"].startswith("series:") and run["actor"] == "follow":
+            raise StorageError(
+                "Cannot verify the original episode files of this legacy season replacement."
+            )
         return self._retire(client, run)
 
     def _refuse_other_torrents(self, client: Qbit, run: dict[str, Any]) -> None:
@@ -473,9 +492,19 @@ class Replacements:
         if run["old_hash"]:
             old = client.torrent(run["old_hash"], with_files=True)
             if old is not None:
-                main, _ = movie_file(old)
-                if self.local_path(run["client"], old.save_path) / main not in paths:
-                    raise StorageError("The original torrent now points to a different file.")
+                base = self.local_path(run["client"], old.save_path)
+                if run["series_files"]:
+                    videos = {
+                        base / relative_path(name)
+                        for name in old.files
+                        if Path(name).suffix.lower() in VIDEO
+                    }
+                    if not videos or not videos.issubset(paths):
+                        raise StorageError("The original torrent now holds different episodes.")
+                else:
+                    main, _ = movie_file(old)
+                    if base / main not in paths:
+                        raise StorageError("The original torrent now points to a different file.")
         for row in client.torrents(with_files=False):
             if row.hash.lower() == run["old_hash"]:
                 continue
@@ -504,7 +533,7 @@ class Replacements:
                     target, run["actor"], "Remplacé par une meilleure version", with_partners=True
                 )
             except StorageError as error:
-                if run["library_file"]:
+                if run["library_file"] or run["series_files"]:
                     raise  # resume the remaining recorded files on the next tick
                 failed.append(str(error))
         self._set(run["id"], "done" if not failed else "trash-failed", "; ".join(failed))

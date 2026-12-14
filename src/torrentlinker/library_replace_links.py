@@ -3,14 +3,55 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from torrentlinker.domain import Torrent
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_items import is_main_video, is_pack_extra
 from torrentlinker.media import VIDEO
+from torrentlinker.paths import PathMapper
+from torrentlinker.qbit import Qbit
+from torrentlinker.reconcile import _hardlink
 from torrentlinker.reseed_links import plain_path, relative_path, source_identity
+
+
+class TorrentFileIndex:
+    """Load exact files only for live torrents whose content can contain a requested name."""
+
+    def __init__(self, client: Qbit, mapper: PathMapper) -> None:
+        self.client, self.mapper = client, mapper
+        self.rows = client.torrents(with_files=False)
+        self.details: dict[str, tuple[Torrent, set[Path]]] = {}
+
+    def matching(self, paths: set[Path]) -> Iterator[tuple[Torrent, set[Path]]]:
+        for row in self.rows:
+            top = Path(self.mapper.to_local(str(row.content_path or row.save_path)))
+            if not any(path.is_relative_to(top) for path in paths):
+                continue
+            if row.hash not in self.details:
+                torrent = self.client.torrent(row.hash, with_files=True)
+                if torrent is None:
+                    continue
+                if not torrent.files:
+                    raise StorageError("Cannot verify a torrent's files before replacement.")
+                base = Path(self.mapper.to_local(str(torrent.save_path)))
+                self.details[row.hash] = (
+                    torrent,
+                    {base / relative_path(name) for name in torrent.files},
+                )
+            torrent, files = self.details[row.hash]
+            if paths.intersection(files):
+                yield torrent, files
+
+
+def registered_names(storage: FileStorage, path: Path) -> set[Path]:
+    partners = storage.partners(path)
+    if partners:
+        inode = _hardlink(plain_path(path))
+        if inode is None or any(_hardlink(plain_path(p)) != inode for p in partners):
+            raise StorageError("The recorded library hardlink no longer matches its download.")
+    return {path, *partners}
 
 
 def library_name(source_names: set[Path], names: Iterable[Path]) -> Path:
@@ -81,7 +122,7 @@ def publish_link(
     """Never overwrite a name. An interrupted link creation is rediscovered on retry."""
     storage.under_roots(plain_path(source))
     folder = old_library.parent
-    root = storage.under_roots(plain_path(folder))
+    storage.under_roots(plain_path(folder))
     if source in old_paths or any(p.exists() and source.samefile(p) for p in old_paths):
         raise StorageError("The replacement and the old release share a file.")
     candidates: list[Path]
@@ -114,15 +155,20 @@ def publish_link(
             finally:
                 os.close(fd)
         storage.pair_names(source, target)
-        # Ranger originally paired the two release directories as well as each file.
-        # The library directory now also contains another torrent and cannot be trashed
-        # together with the old download directory.
-        originals = storage.partners(old_library)
-        for ancestor in old_library.parents:
-            if ancestor == root:
-                break
-            for other in storage.partners(ancestor):
-                if any(original.is_relative_to(other) for original in originals):
-                    storage.unpair_names(ancestor, other)
+        unpair_release_directories(storage, old_library)
         return target
     raise StorageError("No safe library name is available for the completed replacement film.")
+
+
+def unpair_release_directories(storage: FileStorage, path: Path) -> None:
+    """A retained directory with other editions cannot be retired with the old torrent."""
+    originals = storage.partners(path)
+    if not originals:
+        return
+    root = storage.under_roots(path)
+    for ancestor in path.parents:
+        if ancestor == root:
+            break
+        for other in storage.partners(ancestor):
+            if any(original.is_relative_to(other) for original in originals):
+                storage.unpair_names(ancestor, other)

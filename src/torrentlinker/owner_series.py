@@ -933,28 +933,58 @@ class OwnerSeries:
 
     # -- Upgrade automatically (#255) -------------------------------------------------------
 
-    def _holders(self, row: dict[str, Any], paths: list[str]) -> dict[str, Any]:
-        """The client's torrents holding these library files: hash -> (torrent, files held)."""
+    def _incumbents(
+        self,
+        row: dict[str, Any],
+        paths: set[Path],
+        below: set[Path],
+    ) -> tuple[set[str], dict[str, dict[str, list[int]]]]:
+        """Resolve the selected episodes on the live client, including their Ranger names."""
+        from torrentlinker.file_storage import StorageError
+        from torrentlinker.library_replace_links import TorrentFileIndex, registered_names, snapshot
+        from torrentlinker.media import VIDEO
         from torrentlinker.paths import PathMapper
 
-        service = self.f.service
-        setup = service.for_client(row["client"]).setup
-        mapper = PathMapper(setup.settings.path_mappings)
-        held: dict[str, tuple[Any, list[str]]] = {}
-        for torrent in service.for_client(row["client"]).observed:
-            base = Path(mapper.to_local(str(torrent.save_path)))
-            for path in paths:
-                if any((base / name).absolute() == Path(path).absolute() for name in torrent.files):
-                    held.setdefault(torrent.hash.lower(), (torrent, []))[1].append(path)
-        return held
+        storage = self.replacements.storage
+        setup = self.f._setup(row["client"])
+        index = TorrentFileIndex(setup.client(), PathMapper(setup.settings.path_mappings))
+        by_torrent: dict[str, set[Path]] = {}
+        selected: dict[str, set[Path]] = {}
+        for path in paths:
+            names = registered_names(storage, path)
+            if path.stat().st_nlink > len(names):
+                raise StorageError(
+                    "An episode has unregistered hardlinks; its source is ambiguous."
+                )
+            holders = list(index.matching(names))
+            if len(holders) > 1 or (not holders and len(names) > 1):
+                raise StorageError("Cannot confirm one source torrent for the linked episode.")
+            infohash = ""
+            if holders:
+                torrent, files = holders[0]
+                infohash = torrent.hash.lower()
+                by_torrent[infohash] = files
+            if path in below:
+                selected.setdefault(infohash, set()).update(names)
+        for infohash, files in by_torrent.items():
+            # Retiring a torrent would also end sharing of its other seasons or editions.
+            videos = {p for p in files if p.suffix.lower() in VIDEO}
+            if not videos.issubset(selected.get(infohash, set())):
+                selected.pop(infohash, None)
+        manifests = {}
+        for infohash, names in selected.items():
+            storage.refuse_owned(*names)
+            manifest = snapshot(storage, names)
+            if set(manifest) != {str(p) for p in names}:
+                raise StorageError("An episode selected for replacement is missing.")
+            manifests[infohash] = manifest
+        return set(by_torrent), manifests
 
     def _upgrade(self, row: dict[str, Any], now: float) -> None:
         """A followed season whose files score below the cutoff is replaced by a better pack,
         looked at once per SEARCH_EVERY. Files at the cutoff are kept, and so is a torrent that
         also holds one."""
         from torrentlinker.library_replace import FinRule
-        from torrentlinker.media_replace import _top_level
-        from torrentlinker.paths import PathMapper
         from torrentlinker.release_score.preferences import Preferences
 
         if self.replacements is None or now - row["upgrade_checked"] < SEARCH_EVERY:
@@ -977,6 +1007,8 @@ class OwnerSeries:
             if not self.followed(row, n):
                 continue
             held = files[n]
+            if row["library"] != "auto":
+                held = [f for f in held if Path(f["path"]).is_relative_to(row["library"])]
             own = {
                 f["path"]: scorer({"name": f["name"], "size": f["size"], "pack": "episode"}).get(
                     "score"
@@ -998,6 +1030,23 @@ class OwnerSeries:
             ]  # fmt: skip
             if not packs:
                 continue
+            if any(
+                run["film"] == f"series:{row['tmdb']}:{n}"
+                and run["state"] in {"downloading", "seeding-out"}
+                for run in self.replacements.runs(row["client"])
+            ):
+                continue  # a replacement of this season is under way
+            try:
+                incumbents, replaced = self._incumbents(
+                    row, {Path(p) for p in own}, {Path(f["path"]) for f in below}
+                )
+            except Exception as error:  # an offline client cannot confirm which torrent to retire
+                reason = self.f.service.setup.secrets.redact(str(error))[:300]
+                self._note(row["id"], "blocked", reason)
+                return
+            packs = [r for r in packs if r["infohash"].lower() not in incumbents]
+            if not packs or not replaced:
+                continue
             pick = view.preselect({"releases": packs}, [n], scorer, order, 1)["per_season"].get(n)
             if pick is None:
                 continue
@@ -1005,32 +1054,12 @@ class OwnerSeries:
             best_own = max(own[f["path"]] for f in below)
             if score < threshold or score < best_own + UPGRADE_MARGIN:
                 continue
-            if any(
-                run["film"] == f"series:{row['tmdb']}:{n}"
-                and run["state"] in {"downloading", "seeding-out"}
-                for run in self.replacements.runs(row["client"])
-            ):
-                continue  # a replacement of this season is under way
             release = self._target(pick, "season", n, 0, [[n, 0]], scorer)["release"]
-            setup = self.f._setup(row["client"])
-            mapper = PathMapper(setup.settings.path_mappings)
-            below_paths = [f["path"] for f in below]
-            holders = self._holders(row, [f["path"] for f in held])
-            keep = {p for p in own if p not in below_paths}
-            replaced: list[tuple[str, list[Path]]] = []
-            for infohash, (torrent, paths) in holders.items():
-                if keep & set(paths) or not set(paths) & set(below_paths):
-                    continue  # it also holds a file at the cutoff: its torrent stays
-                replaced.append((infohash, _top_level(torrent, mapper)))
-            held_paths = {p for _, (_, ps) in holders.items() for p in ps}
-            loose = [Path(p) for p in below_paths if p not in held_paths]
             try:
                 key = self.f._enqueue(row, release)
                 self.f._send(row["id"], row["client"], release["hash"], key)
-                for infohash, paths in replaced:
-                    self._replace(row, n, release["hash"], infohash, paths, FinRule())
-                if loose:
-                    self._replace(row, n, release["hash"], "", loose, FinRule())
+                for infohash, manifest in replaced.items():
+                    self._replace(row, n, release["hash"], infohash, manifest, FinRule())
             except Exception as error:  # noqa: BLE001 - blocked: tried again at the next tick
                 reason = self.f.service.setup.secrets.redact(str(error))[:300]
                 self._write(row["id"], {"note": "blocked", "detail": reason, "upgrade_checked": 0})
@@ -1040,13 +1069,13 @@ class OwnerSeries:
             return
 
     def _replace(
-        self, row: dict[str, Any], season: int, new_hash: str, old_hash: str, paths: list[Path],
-        rule,
+        self, row: dict[str, Any], season: int, new_hash: str, old_hash: str,
+        manifest: dict[str, list[int]], rule,
     ) -> None:  # fmt: skip
         self.replacements.start(
             row["client"], f"series:{row['tmdb']}:{season}", new_hash=new_hash,
-            old_hash=old_hash, old_paths=paths, replace=True, wait=True, rule=rule,
-            actor="follow", film_run=False,
+            old_hash=old_hash, old_paths=sorted(Path(p) for p in manifest), replace=True, wait=True,
+            rule=rule, actor="follow", film_run=False, series_files=manifest,
         )  # fmt: skip
 
     # -- Running -----------------------------------------------------------------------------

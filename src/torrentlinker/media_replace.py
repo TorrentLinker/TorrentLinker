@@ -16,11 +16,14 @@ from typing import Any
 from torrentlinker.domain import Torrent
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_replace import SEEDING, FinRule, Placement, placement
-from torrentlinker.library_replace_links import library_name, movie_file
+from torrentlinker.library_replace_links import (
+    TorrentFileIndex,
+    library_name,
+    movie_file,
+    registered_names,
+)
 from torrentlinker.media import VIDEO, identity
 from torrentlinker.paths import PathMapper
-from torrentlinker.reconcile import _hardlink
-from torrentlinker.reseed_links import plain_path, relative_path
 
 
 def _top_level(torrent, mapper: PathMapper) -> list[Path]:
@@ -36,37 +39,15 @@ def _free(folder: Path) -> int:
 
 def _linked_release(
     path: Path,
-    partners: list[Path],
     storage: FileStorage,
     setup,
     mapper: PathMapper,
 ) -> tuple[Torrent, list[Path], Path]:
     """Identify a Ranger-linked film from its registered files. A library folder can
     contain other editions, so only the old release's individual files go to the trash."""
-    names = {path, *partners}
-    inode = _hardlink(plain_path(path))
-    if inode is None or any(_hardlink(plain_path(p)) != inode for p in partners):
-        raise StorageError("The recorded library hardlink no longer matches its download.")
-    client = setup.client()
-    rows = client.torrents(with_files=False)
-    details: dict[str, tuple[Torrent, set[Path]]] = {}
-
-    def matching(paths: set[Path]):
-        for row in rows:
-            top = Path(mapper.to_local(str(row.content_path or row.save_path)))
-            if not any(p.is_relative_to(top) for p in paths):
-                continue
-            if row.hash not in details:
-                torrent = client.torrent(row.hash, with_files=True)
-                if torrent is None:
-                    continue
-                base = Path(mapper.to_local(str(torrent.save_path)))
-                details[row.hash] = torrent, {base / relative_path(name) for name in torrent.files}
-            torrent, files = details[row.hash]
-            if paths.intersection(files):
-                yield torrent, files
-
-    holders = list(matching(names))
+    names = registered_names(storage, path)
+    index = TorrentFileIndex(setup.client(), mapper)
+    holders = list(index.matching(names))
     if len(holders) != 1:
         raise StorageError("The linked film needs one confirmed source torrent for replacement.")
     holder, files = holders[0]
@@ -75,13 +56,8 @@ def _linked_release(
         raise StorageError("The selected film does not match the main file of the old torrent.")
     cleanup = set(files)
     for file in files:
-        aliases = storage.partners(file)
-        if aliases:
-            identity = _hardlink(plain_path(file))
-            if identity is None or any(_hardlink(plain_path(p)) != identity for p in aliases):
-                raise StorageError("The recorded library hardlink no longer matches its download.")
-            cleanup.update(aliases)
-    if any(t.hash != holder.hash for t, _ in matching(cleanup)):
+        cleanup.update(registered_names(storage, file))
+    if any(t.hash != holder.hash for t, _ in index.matching(cleanup)):
         raise StorageError("Another torrent shares files of the linked release.")
     return holder, sorted(cleanup), library_name(files, names)
 
@@ -120,7 +96,7 @@ def replace_context(
     linked = storage.partners(path)
     if linked:
         try:
-            live, paths, library_file = _linked_release(path, linked, storage, setup, mapper)
+            live, paths, library_file = _linked_release(path, storage, setup, mapper)
             old["library_file"] = str(library_file)
         except StorageError as error:
             return {"available": False, "problem": str(error)}

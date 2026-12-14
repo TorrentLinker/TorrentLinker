@@ -466,7 +466,10 @@ def test_only_the_torrents_below_the_cutoff_are_replaced(shows):
     shows.catalogue.season(1)
     shows.follows.tick()
     [run] = runs(shows)
-    assert run["old_hash"] == low and run["old_paths"] == [str(shows.films / "Old.Release")]
+    assert run["old_hash"] == low
+    assert set(run["old_paths"]) == {
+        str(shows.films / "Old.Release" / LOW.format(s=1, e=e)) for e in (1, 2)
+    }
 
 
 def test_the_replaced_release_follows_fin_du_partage(shows):
@@ -490,6 +493,87 @@ def test_the_replaced_release_follows_fin_du_partage(shows):
     assert run["state"] == "seeding-out" and run["old_hash"] == old
     assert old in replacements.ending("default")  # it keeps seeding until its rule is met
     assert shows.client.torrent(old, with_files=False) is not None
+
+
+def test_linked_episode_uses_its_live_torrent_and_waits_for_its_share(shows):
+    follow_series(shows, upgrade=True)
+    hold(shows, 1, [1])
+    episode = shows.films / "Severance" / LOW.format(s=1, e=1)
+    source = shows.films / "episode-download" / episode.name
+    source.parent.mkdir()
+    source.hardlink_to(episode)
+    sibling = source.parent / "another-episode.mkv"
+    sibling.write_bytes(b"keep")
+    storage = shows.app.state.file_storage
+    storage.pair_names(source, episode)
+    old = old_torrent(shows, source.parent.name, [1], LOW, state="uploading")
+    shows.service.for_client("default").observed = []  # the previous scan predates the download
+    pack = shows.catalogue.season(1)
+    shows.follows.tick()
+    until(lambda: shows.client.downloads == [pack])
+    [run] = runs(shows)
+    assert run["old_hash"] == old
+    assert set(run["old_paths"]) == {str(source), str(episode)}
+    shows.client._set(pack, progress=1.0, state="uploading")
+    shows.app.state.replacements.tick(shows.client, "default")
+    assert runs(shows)[0]["state"] == "seeding-out"
+    assert episode.samefile(source) and old in shows.client.by_hash
+    assert sibling.read_bytes() == b"keep"
+    # A new claim on the old download during its share also prevents retirement.
+    import dataclasses
+
+    cross = dataclasses.replace(shows.client.by_hash[old], hash="e" * 40)
+    shows.client.by_hash[cross.hash] = cross
+    shows.client._set(old, ratio=2.0)
+    shows.app.state.replacements.tick(shows.client, "default")
+    assert "Another torrent" in runs(shows)[0]["error"]
+    assert old in shows.client.by_hash and episode.samefile(source)
+    shows.clock.advance(7 * 3600)
+    shows.follows.tick()
+    assert shows.client.downloads == [pack] and sibling.read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize(
+    "conflict", ["changed link", "second torrent", "unregistered link", "managed"]
+)
+def test_a_season_upgrade_blocks_before_sending_when_the_old_episode_is_protected(shows, conflict):
+    from dataclasses import replace
+
+    follow_series(shows, upgrade=True)
+    hold(shows, 1, [1])
+    episode = shows.films / "Severance" / LOW.format(s=1, e=1)
+    source = shows.films / "download" / episode.name
+    source.parent.mkdir()
+    source.hardlink_to(episode)
+    storage = shows.app.state.file_storage
+    old = old_torrent(shows, source.parent.name, [1], LOW, state="uploading")
+    if conflict != "unregistered link":
+        storage.pair_names(source, episode)
+    if conflict == "changed link":
+        source.unlink()
+        source.write_bytes(b"someone else's file")
+    elif conflict == "second torrent":
+        second = replace(shows.client.by_hash[old], hash="f" * 40)
+        shows.client.by_hash[second.hash] = second
+    elif conflict == "managed":
+        storage.owner_of = lambda path: "Managed by Sonarr" if path == episode else ""
+    shows.catalogue.season(1)
+    shows.follows.tick()
+    assert listed(shows)["note"] == "blocked"
+    assert not runs(shows) and shows.client.downloads == []
+    assert old in shows.client.by_hash and episode.read_bytes() == b"x" * 100
+
+
+def test_a_season_upgrade_keeps_editions_in_other_tv_libraries(shows):
+    selected, other = (shows.films / name for name in ("Kids TV", "Adult TV"))
+    selected.mkdir()
+    shows.follows.libraries = lambda: [{"path": str(root)} for root in (selected, other)]
+    follow_series(shows, upgrade=True, library=str(selected))
+    hold(shows, 1, [1], folder=other.name)
+    shows.catalogue.season(1)
+    shows.follows.tick()
+    assert not runs(shows) and shows.client.downloads == []
+    assert (other / LOW.format(s=1, e=1)).read_bytes() == b"x" * 100
 
 
 def test_an_upgrade_obeys_the_follows_daily_limits(shows):
