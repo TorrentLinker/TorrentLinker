@@ -35,6 +35,7 @@ from torrentlinker.library_replace_links import (
 from torrentlinker.media import VIDEO
 from torrentlinker.qbit import Qbit
 from torrentlinker.reseed_links import relative_path, source_identity
+from torrentlinker.series_replace_links import publish_episodes
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,8 @@ class Replacements:
         self.on_complete: Callable[[Qbit, dict[str, Any]], None] | None = None
         self.local_path: Callable[[str, Path], Path] = lambda client, path: path
         self.library_roots: Callable[[str], Iterable[Path]] = lambda client: ()
+        self.recover_series: Callable[[dict[str, Any]], dict] | None = None
+        self.series_root_allowed: Callable[[dict[str, Any]], bool] = lambda run: True
         self._tick_lock = threading.Lock()
         self._lock = threading.RLock()
         self._db = sqlite3.connect(directory / "replacements.sqlite", check_same_thread=False)
@@ -138,6 +141,8 @@ class Replacements:
                 ("new_library_file", "TEXT NOT NULL DEFAULT ''"),
                 ("old_files", "TEXT NOT NULL DEFAULT '{}'"),
                 ("new_file_identity", "TEXT"),
+                ("series_plan", "TEXT NOT NULL DEFAULT '{}'"),
+                ("series_links", "TEXT NOT NULL DEFAULT '{}'"),
                 ("ownership_override", "INTEGER NOT NULL DEFAULT 0"),
             ):
                 if name not in columns:
@@ -196,6 +201,7 @@ class Replacements:
         library_file: str | None = None,
         film_run: bool = True,
         series_files: dict[str, list[int]] | None = None,
+        series_plan: dict[str, Any] | None = None,
         override: bool = False,
     ) -> str:
         """Record a better release being downloaded; `wait` only counts with `replace`.
@@ -231,14 +237,15 @@ class Replacements:
             self._db.execute(
                 "INSERT INTO replacement (id, client, film, old_hash, new_hash, old_paths,"
                 " replace, wait, rule, actor, state, started, destination, reason, old_items, "
-                "library_file, old_files, ownership_override)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,'downloading',?,?,?,?,?,?,?)",
+                "library_file, old_files, ownership_override, series_plan)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,'downloading',?,?,?,?,?,?,?,?)",
                 (
                     identifier, client, film, old_hash.lower(), new_hash.lower(),
                     json.dumps([str(p) for p in old_paths]), int(replace), int(replace and wait),
                     json.dumps(rule.__dict__), actor, self.now(),
                     str(where.folder) if where else "", where.reason if where else "",
                     json.dumps(old_items or []), library_file, json.dumps(old_files), int(override),
+                    json.dumps(series_plan or {}),
                 ),
             )  # fmt: skip
         return identifier
@@ -253,6 +260,8 @@ class Replacements:
             "old_paths": json.loads(row["old_paths"]),
             "old_items": json.loads(row["old_items"]), "override": bool(row["ownership_override"]),
             "library_file": row["library_file"], "new_library_file": row["new_library_file"],
+            "series_plan": json.loads(row["series_plan"]),
+            "series_links": json.loads(row["series_links"]),
             "series_files": row["library_file"] == "" and row["old_files"] != "{}",
         }  # fmt: skip
 
@@ -421,6 +430,43 @@ class Replacements:
             run["new_library_file"] = str(target)
         run["download_file"] = str(source)
 
+    def _publish_series(self, client: Qbit, run: dict[str, Any]) -> None:
+        if not run["series_plan"]:
+            if self.recover_series is None:
+                raise StorageError("Cannot recover this replacement's original episode library.")
+            run["series_plan"] = self.recover_series(run)
+            with self._lock, self._db:
+                self._db.execute(
+                    "UPDATE replacement SET series_plan=? WHERE id=?",
+                    (json.dumps(run["series_plan"]), run["id"]),
+                )
+        if not self.series_root_allowed(run):
+            raise StorageError("The original TV library is no longer assigned to this series.")
+        with self._lock:
+            row = self._db.execute(
+                "SELECT old_files FROM replacement WHERE id=?", (run["id"],)
+            ).fetchone()
+        paths = {Path(p) for p in run["old_paths"]}
+        verify_cleanup(self.storage, paths, json.loads(row["old_files"]), override=False)
+        if not run["series_plan"].get("retiring") and any(not p.is_file() for p in paths):
+            raise StorageError("An original episode file is missing before retirement.")
+        for path in paths:
+            if path.exists() and path.stat().st_nlink > len(self.storage.partners(path)) + 1:
+                raise StorageError("An original episode has additional unregistered names.")
+        new = client.torrent(run["new_hash"], with_files=True)
+        if new is None:
+            raise StorageError("The replacement season torrent is missing.")
+        links = publish_episodes(
+            self.storage, new, self.local_path(run["client"], new.save_path), run
+        )
+        if run["series_links"] != links:
+            with self._lock, self._db:
+                self._db.execute(
+                    "UPDATE replacement SET series_links=? WHERE id=?",
+                    (json.dumps(links), run["id"]),
+                )
+            run["series_links"] = links
+
     def _step(self, client: Qbit, run: dict[str, Any]) -> str:
         # Older builds could record the incumbent as its own upgrade.
         if (
@@ -432,6 +478,14 @@ class Replacements:
             return "cancelled"
         if run["library_file"] is None and run["replace"]:
             self._resolve_library_file(client, run)
+        if (
+            run["actor"] == "follow"
+            and run["film"].startswith("series:")
+            and not run["series_files"]
+        ):
+            raise StorageError(
+                "Cannot verify the original files of this legacy season replacement."
+            )
         if run["state"] == "downloading":
             new = client.torrent(run["new_hash"], with_files=False)
             if new is None or new.progress < 1 or "checking" in new.state.lower():
@@ -442,7 +496,13 @@ class Replacements:
             if run["library_file"]:
                 with self.storage.mutations:
                     self._publish(client, run)
-            if self.on_complete is not None:
+            if run["series_files"]:
+                with self.storage.mutations:
+                    self._publish_series(client, run)
+                if run["wait"] and run["old_hash"]:
+                    self._set(run["id"], "seeding-out", since=self.now())
+                    return "seeding-out"
+            elif self.on_complete is not None:
                 self.on_complete(client, run)
             old = client.torrent(run["old_hash"], with_files=False) if run["old_hash"] else None
             seeds = old is not None and old.state.lower() in SEEDING
@@ -471,20 +531,30 @@ class Replacements:
                 return self._retire(client, run)
         if run["series_files"]:
             with self.storage.mutations:
-                with self._lock:
-                    row = self._db.execute(
-                        "SELECT old_files FROM replacement WHERE id=?", (run["id"],)
-                    ).fetchone()
-                paths = {Path(p) for p in run["old_paths"]}
-                verify_cleanup(self.storage, paths, json.loads(row["old_files"]), override=False)
+                self._publish_series(client, run)
                 self._refuse_other_torrents(client, run)
-                for path in paths:
-                    unpair_release_directories(self.storage, path)
+                if run["old_hash"] and run["wait"]:
+                    old = client.torrent(run["old_hash"], with_files=False)
+                    if old is None and not run["series_plan"].get("retiring"):
+                        raise StorageError(
+                            "Cannot verify the original torrent's sharing condition."
+                        )
+                    if old is not None and not FinRule.parse(run["rule"]).met(
+                        old.seeding_time / 3600, old.ratio
+                    ):
+                        return "seeding-out"
+                if self.on_complete is not None:
+                    self.on_complete(client, run)
+                # A restart after removing the torrent can finish trashing its recorded files.
+                run["series_plan"]["retiring"] = True
+                with self._lock, self._db:
+                    self._db.execute(
+                        "UPDATE replacement SET series_plan=? WHERE id=?",
+                        (json.dumps(run["series_plan"]), run["id"]),
+                    )
+                for path in run["old_paths"]:
+                    unpair_release_directories(self.storage, Path(path))
                 return self._retire(client, run)
-        if run["film"].startswith("series:") and run["actor"] == "follow":
-            raise StorageError(
-                "Cannot verify the original episode files of this legacy season replacement."
-            )
         return self._retire(client, run)
 
     def _refuse_other_torrents(self, client: Qbit, run: dict[str, Any]) -> None:

@@ -873,20 +873,25 @@ def create_app(
     def replaced(client: Any, run: dict[str, Any]) -> None:
         """The better release is complete: the film's watch state moves to its file."""
         from torrentlinker.media import identity
-        from torrentlinker.media_replace import follow_replacement
+        from torrentlinker.media_replace import follow_replacement, follow_series_replacement
 
-        old_ids = run["old_items"]
-        if run["new_library_file"]:
-            files = [Path(run["new_library_file"])]
-            # Earlier versions moved progress to the download when the old film began seeding out.
-            old_ids = [*old_ids, identity(run["download_file"])]
+        if run["series_files"]:
+            follow_series_replacement(agent_service.media, run)
         else:
-            new = client.torrent(run["new_hash"], with_files=True)
-            if new is None:
-                return
-            base = replacements.local_path(run["client"], new.save_path)
-            files = [base / name for name in sorted(new.files, key=lambda name: -new.files[name])]
-        follow_replacement(agent_service.media, run["client"], old_ids, files)
+            old_ids = run["old_items"]
+            if run["new_library_file"]:
+                files = [Path(run["new_library_file"])]
+                # Earlier versions stored progress on the download during seeding.
+                old_ids = [*old_ids, identity(run["download_file"])]
+            else:
+                new = client.torrent(run["new_hash"], with_files=True)
+                if new is None:
+                    return
+                base = replacements.local_path(run["client"], new.save_path)
+                files = [
+                    base / name for name in sorted(new.files, key=lambda name: -new.files[name])
+                ]
+            follow_replacement(agent_service.media, run["client"], old_ids, files)
         target = run["client"]
         jobs.submit(
             "media-scan",
@@ -989,7 +994,10 @@ def create_app(
             )
 
     agent_service.feed_control.follows.upgrader = upgrade_film
-    agent_service.feed_control.follows.series.replacements = replacements
+    series = agent_service.feed_control.follows.series
+    series.replacements = replacements
+    replacements.recover_series = series.recover_episode_plan
+    replacements.series_root_allowed = series.series_root_allowed
     # Médias lists neither the old releases a replacement leaves seeding nor what the trash
     # holds where it lay on a full disk.
     agent_service.media.hidden_paths = lambda client_id: [

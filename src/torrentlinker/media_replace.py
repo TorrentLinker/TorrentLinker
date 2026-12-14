@@ -207,10 +207,13 @@ def follow_replacement(media, client_id: str, old_ids: list[str], new_paths: lis
     with media.lock, media.db:
         for old in old_ids:
             media.db.execute(
-                "INSERT OR REPLACE INTO media_progress"
+                "INSERT INTO media_progress"
                 " (client, item, position, duration, watched, account, viewer, updated)"
                 " SELECT client, ?, position, duration, watched, account, viewer, updated"
-                " FROM media_progress WHERE client=? AND item=?",
+                " FROM media_progress WHERE client=? AND item=?"
+                " ON CONFLICT(client,item,account,viewer) DO UPDATE SET position=excluded.position,"
+                " duration=excluded.duration, watched=excluded.watched, updated=excluded.updated"
+                " WHERE COALESCE(excluded.updated,0) >= COALESCE(media_progress.updated,0)",
                 (new_id, client_id, old),
             )
             media.db.execute(
@@ -234,6 +237,41 @@ def follow_replacement(media, client_id: str, old_ids: list[str], new_paths: lis
             f"DELETE FROM media_items WHERE client=? AND id IN ({','.join('?' * len(old_ids))})",
             (client_id, *old_ids),
         )
+
+
+def follow_series_replacement(media, run: dict[str, Any]) -> None:
+    """Keep playback and playlists with the same episode, including an exact multi-episode file."""
+    client = run["client"]
+    links = run["series_links"]
+    transfers = []
+    with media.lock:
+        for path, old in run["series_plan"]["episodes"].items():
+            items = [old["item"], identity(path), *(identity(a) for a in old.get("aliases", []))]
+            matches = [
+                (source, link)
+                for source, link in links.items()
+                if set(link["episodes"]) == set(old["numbers"])
+            ]
+            if len(matches) == 1:
+                source, link = matches[0]
+                transfers.append(
+                    (list(dict.fromkeys([*items, identity(source)])), Path(link["library"]))
+                )
+                continue
+            # A position in a double episode cannot be translated to a different cut. Keep
+            # that edition accessible if a viewer or playlist is still using it.
+            for item in items:
+                if media.db.execute(
+                    "SELECT 1 FROM media_progress WHERE client=? AND item=? UNION ALL "
+                    "SELECT 1 FROM media_playlists, json_each(media_playlists.items) "
+                    "WHERE client=? AND json_each.value=? LIMIT 1",
+                    (client, item, client, item),
+                ).fetchone():
+                    raise StorageError(
+                        "Saved viewing state needs the original multi-episode edition."
+                    )
+        for items, target in transfers:
+            follow_replacement(media, client, items, [target])
 
 
 class CurrentRelease(ValueError):

@@ -123,6 +123,7 @@ def hold(
 def shows(world):  # noqa: F811
     world.service.media.tmdb_client = lambda key: SeriesTmdb()
     world.catalogue = Catalogue(world)
+    world.follows.libraries = lambda: [{"path": str(world.films), "kind": "series"}]
     return world
 
 
@@ -474,6 +475,16 @@ def test_only_the_torrents_below_the_cutoff_are_replaced(shows):
     }
 
 
+def materialized_pack(shows, episodes):
+    from tests.torrents import make_torrent
+
+    folder = shows.tmp / "pack-fixture" / NEW
+    folder.mkdir(parents=True)
+    for episode in episodes:
+        (folder / GOOD_T.format(s=1, e=episode)).write_bytes(f"new episode {episode}".encode())
+    return shows.catalogue.season(1, descriptor=make_torrent(folder))
+
+
 def test_the_replaced_release_follows_fin_du_partage(shows):
     import dataclasses
 
@@ -483,9 +494,10 @@ def test_the_replaced_release_follows_fin_du_partage(shows):
         shows, "Old.Release", [1, 2, 3, 4], LOW,
         state="uploading", progress=1.0,
     )  # fmt: skip
-    pack = shows.catalogue.season(1)
+    pack = materialized_pack(shows, [1, 2, 3, 4])
     shows.follows.tick()
     until(lambda: shows.client.downloads == [pack])
+    (shows.tmp / "pack-fixture" / NEW).rename(shows.films / NEW)
     replacements = shows.app.state.replacements
     shows.client.by_hash[pack] = dataclasses.replace(
         shows.client.by_hash[pack], progress=1.0, state="uploading"
@@ -510,9 +522,10 @@ def test_linked_episode_uses_its_live_torrent_and_waits_for_its_share(shows):
     storage.pair_names(source, episode)
     old = old_torrent(shows, source.parent.name, [1], LOW, state="uploading")
     shows.service.for_client("default").observed = []  # the previous scan predates the download
-    pack = shows.catalogue.season(1)
+    pack = materialized_pack(shows, [1])
     shows.follows.tick()
     until(lambda: shows.client.downloads == [pack])
+    (shows.tmp / "pack-fixture" / NEW).rename(shows.films / NEW)
     [run] = runs(shows)
     assert run["old_hash"] == old
     assert set(run["old_paths"]) == {str(source), str(episode)}
@@ -784,3 +797,219 @@ def test_a_season_pack_holding_an_exe_is_removed_blocked_and_the_next_pack_is_pr
     assert shows.follows.dangerous() == {proposed}
     shows.follows.tick()
     assert targets(shows)["s3"]["release"]["hash"] != proposed
+
+
+@pytest.mark.parametrize(
+    "filename,covered",
+    [
+        ("Severance.S01/S01E01E02.mkv", True),
+        ("Severance/Season 01/01 - Pilot.mkv", True),
+        ("Another.Show.S01/Severance.S01E01.mkv", False),
+        ("Severance.S01/Another.Show.S01E01.mkv", False),
+        ("Severance.S01/Severance.S00E01.mkv", False),
+    ],
+)
+def test_pack_file_must_belong_to_the_followed_series_and_season(filename, covered):
+    from torrentlinker.series_replace_links import episode_numbers
+
+    assert bool(episode_numbers(Path(filename), {"severance"}, 1)) is covered
+
+
+def test_ranger_french_episode_path_keeps_the_series_identity():
+    from torrentlinker.series_replace_links import episode_numbers
+
+    assert episode_numbers(
+        Path("The Lighthouse Keepers/Saison 01/The Lighthouse Keepers S01E01.mkv"),
+        {"the lighthouse keepers"},
+        1,
+    ) == [1]
+
+
+def test_multi_episode_file_cannot_retire_from_a_pack_missing_its_second_episode(shows):
+    follow_series(shows, upgrade=True)
+    name = "Severance.S01E01E02.720p.WEB.H264.mkv"
+    hold(shows, 1, [1], name=name)
+    # The old inventory only recognized the first episode of the double.
+    old = old_torrent(shows, "Severance", [1], name, state="uploading", ratio=2)
+    pack = materialized_pack(shows, [1])
+    shows.follows.tick()
+    if listed(shows)["note"] != "blocked":
+        until(lambda: shows.client.downloads == [pack])
+        (shows.tmp / "pack-fixture" / NEW).rename(shows.films / NEW)
+        shows.client._set(pack, progress=1.0, state="uploading")
+        for _ in range(2):
+            shows.app.state.replacements.tick(shows.client, "default")
+    assert old in shows.client.by_hash and (shows.films / "Severance" / name).is_file()
+    assert listed(shows)["note"] == "blocked" or any(r["error"] for r in runs(shows))
+
+
+def test_season_pack_rechecks_the_persisted_library_and_playback_before_retiring(
+    shows, monkeypatch
+):
+    from torrentlinker.media import identity
+
+    tv = shows.films / "Severance"
+    tv.mkdir()
+    shows.follows.libraries = lambda: [{"path": str(tv)}]
+    follow_series(shows, upgrade=True, library=str(tv))
+    items = hold(shows, 1, [1, 2], folder=tv.name)
+    old = old_torrent(shows, tv.name, [1, 2], LOW, state="pausedUP", ratio=0)
+    pack = materialized_pack(shows, [1, 2])
+    shows.follows.tick()
+    until(lambda: shows.client.downloads == [pack])
+    (shows.tmp / "pack-fixture" / NEW).rename(shows.films / NEW)
+    media = shows.service.media
+    for i, item in enumerate(items, start=1):
+        with media.lock, media.db:
+            media.db.execute(
+                "INSERT INTO media_progress"
+                "(client,item,position,duration,watched,account,viewer,updated)"
+                " VALUES('default',?,?,100,0,'owner','',1)",
+                (item, i * 10),
+            )
+    shows.client._set(pack, progress=1.0, state="uploading")
+    replacements = shows.app.state.replacements
+
+    def tick():
+        return replacements.tick(shows.client, "default")
+
+    tick()
+    tick()
+    assert old in shows.client.by_hash and runs(shows)[0]["state"] == "seeding-out"
+    targets = [tv / GOOD_T.format(s=1, e=n) for n in (1, 2)]
+    sources = [shows.films / NEW / p.name for p in targets]
+    assert all(src.samefile(link) for src, link in zip(sources, targets, strict=True))
+    assert all((tv / LOW.format(s=1, e=i)).is_file() for i in (1, 2))
+
+    # A legitimate on-disk journal from the older worker has original identities only.
+    with replacements._db:
+        replacements._db.execute("UPDATE replacement SET series_plan='{}', series_links='{}'")
+    shows.client._set(old, ratio=2)
+    shows.follows.libraries = lambda: []
+    tick()
+    assert old in shows.client.by_hash and "library" in runs(shows)[0]["error"].lower()
+    shows.follows.libraries = lambda: [{"path": str(tv)}]
+    targets[1].unlink()
+    targets[1].write_bytes(b"other edition")
+    tick()
+    assert old in shows.client.by_hash and targets[1].read_bytes() == b"other edition"
+    targets[1].unlink()
+    targets[1].hardlink_to(sources[1])
+    from torrentlinker.file_storage import StorageError
+
+    # Simulate an interrupted trash operation after the torrent left the client.
+    storage = shows.app.state.file_storage
+    original_trash = storage.trash
+    with monkeypatch.context() as patch:
+
+        def fail_second(path, *args, **kwargs):
+            if path.name == LOW.format(s=1, e=2):
+                raise StorageError("temporarily busy")
+            return original_trash(path, *args, **kwargs)
+
+        patch.setattr(storage, "trash", fail_second)
+        tick()
+        assert old not in shows.client.by_hash and runs(shows)[0]["state"] != "done"
+        assert not (tv / LOW.format(s=1, e=1)).exists()
+    tick()
+    assert old not in shows.client.by_hash and runs(shows)[0]["state"] == "done"
+    assert all(src.samefile(link) for src, link in zip(sources, targets, strict=True))
+    with media.lock:
+        progress = dict(
+            media.db.execute("SELECT item, position FROM media_progress WHERE client='default'")
+        )
+    assert progress == {identity(str(target)): i * 10 for i, target in enumerate(targets, 1)}
+
+
+def test_each_old_episode_torrent_retires_only_after_its_own_file_and_share(shows):
+    tv = shows.films / "TV"
+    tv.mkdir()
+    shows.follows.libraries = lambda: [{"path": str(tv)}]
+    follow_series(shows, upgrade=True, library=str(tv))
+    hold(shows, 1, [1, 2], folder=tv.name)
+    old = []
+    for n in (1, 2):
+        library = tv / LOW.format(s=1, e=n)
+        folder = shows.films / f"download-{n}"
+        folder.mkdir()
+        source = folder / library.name
+        source.hardlink_to(library)
+        shows.app.state.file_storage.pair_names(source, library)
+        old.append(
+            old_torrent(shows, folder.name, [n], LOW, state="uploading", ratio=2 if n == 1 else 0)
+        )
+    pack = materialized_pack(shows, [1, 2])
+    shows.follows.tick()
+    until(lambda: shows.client.downloads == [pack])
+    original = shows.tmp / "pack-fixture" / NEW
+    complete = shows.films / NEW
+    complete.mkdir()
+    files = [GOOD_T.format(s=1, e=n) for n in (1, 2)]
+    (original / files[0]).rename(complete / files[0])
+    shows.client._set(pack, progress=1.0, state="uploading")
+    replacements = shows.app.state.replacements
+    for _ in range(2):
+        replacements.tick(shows.client, "default")
+    assert old[0] not in shows.client.by_hash and old[1] in shows.client.by_hash
+    assert (tv / files[0]).samefile(complete / files[0]) and not (tv / files[1]).exists()
+    (original / files[1]).rename(complete / files[1])
+    replacements.tick(shows.client, "default")
+    replacements.tick(shows.client, "default")
+    assert old[1] in shows.client.by_hash and (tv / files[1]).samefile(complete / files[1])
+    shows.client._set(old[1], ratio=2)
+    replacements.tick(shows.client, "default")
+    assert old[1] not in shows.client.by_hash
+    assert all(r["state"] == "done" for r in runs(shows))
+
+
+def test_saved_progress_keeps_a_double_episode_when_the_pack_splits_it(shows):
+    follow_series(shows, upgrade=True)
+    name = "Severance.S01E01E02.720p.WEB.H264.mkv"
+    [item] = hold(shows, 1, [1], name=name)
+    media = shows.service.media
+    with media.lock, media.db:
+        media.db.execute(
+            "UPDATE media_items SET body="
+            "json_set(body,'$.episode_numbers',json('[1,2]')) WHERE id=?",
+            (item,),
+        )
+        media.db.execute(
+            "INSERT INTO media_progress(client,item,position,duration,watched,account,viewer)"
+            " VALUES('default',?,17,100,0,'owner','')",
+            (item,),
+        )
+    old = old_torrent(shows, "Severance", [1], name, state="uploading", ratio=2)
+    pack = materialized_pack(shows, [1, 2])
+    shows.follows.tick()
+    until(lambda: shows.client.downloads == [pack])
+    (shows.tmp / "pack-fixture" / NEW).rename(shows.films / NEW)
+    shows.client._set(pack, progress=1.0, state="uploading")
+    for _ in range(2):
+        shows.app.state.replacements.tick(shows.client, "default")
+    assert old in shows.client.by_hash and (shows.films / "Severance" / name).is_file()
+    assert "viewing state" in runs(shows)[0]["error"]
+    with media.lock:
+        assert (
+            media.db.execute(
+                "SELECT position FROM media_progress WHERE item=?", (item,)
+            ).fetchone()[0]
+            == 17
+        )
+
+
+def test_season_one_pack_never_retires_a_torrent_also_seeding_a_special(shows):
+    from dataclasses import replace
+
+    follow_series(shows, upgrade=True, specials=False)
+    hold(shows, 1, [1])
+    special = shows.films / "Severance" / LOW.format(s=0, e=1)
+    special.write_bytes(b"keep the special")
+    old = old_torrent(shows, "Severance", [1], LOW, state="uploading", ratio=2)
+    original = shows.client.by_hash[old]
+    shows.client.by_hash[old] = replace(
+        original, files={**original.files, "Severance/" + special.name: special.stat().st_size}
+    )
+    materialized_pack(shows, [1])
+    shows.follows.tick()
+    assert not runs(shows) and shows.client.downloads == []
+    assert old in shows.client.by_hash and special.read_bytes() == b"keep the special"

@@ -230,7 +230,7 @@ class OwnerSeries:
         try:
             with media.lock:
                 rows = media.db.execute(
-                    "SELECT id, path, size, body FROM media_items WHERE client=?"
+                    "SELECT id, path, folder, size, body FROM media_items WHERE client=?"
                     " AND json_extract(body,'$.series') <> ''"
                     " AND json_extract(body,'$.kind')='video'",
                     (row["client"],),
@@ -250,7 +250,7 @@ class OwnerSeries:
             numbers = body.get("episode_numbers") or [body.get("episode")]
             found.setdefault(int(season) if str(season).isdigit() else 1, []).append(
                 {
-                    "id": r["id"], "path": r["path"], "size": r["size"],
+                    "id": r["id"], "path": r["path"], "folder": r["folder"], "size": r["size"],
                     "name": r["path"].replace("\\", "/").rsplit("/", 1)[-1],
                     "episodes": [int(n) for n in numbers if str(n).isdigit()],
                 }
@@ -1070,6 +1070,9 @@ class OwnerSeries:
                 incumbents, replaced = self._incumbents(
                     row, {Path(p) for p in own}, {Path(f["path"]) for f in below}
                 )
+                plans = {h: self._episode_plan(row, n, held, m) for h, m in replaced.items()}
+                if len({p["root"] for p in plans.values()}) > 1:
+                    raise ValueError("Choose one TV library for the season replacement.")
             except Exception as error:  # an offline client cannot confirm which torrent to retire
                 reason = self.f.service.setup.secrets.redact(str(error))[:300]
                 self._note(row["id"], "blocked", reason)
@@ -1089,7 +1092,9 @@ class OwnerSeries:
                 key = self.f._enqueue(row, release)
                 self.f._send(row["id"], row["client"], release["hash"], key)
                 for infohash, manifest in replaced.items():
-                    self._replace(row, n, release["hash"], infohash, manifest, FinRule())
+                    self._replace(
+                        row, n, release["hash"], infohash, manifest, plans[infohash], FinRule()
+                    )
             except Exception as error:  # noqa: BLE001 - blocked: tried again at the next tick
                 reason = self.f.service.setup.secrets.redact(str(error))[:300]
                 self._write(row["id"], {"note": "blocked", "detail": reason, "upgrade_checked": 0})
@@ -1098,14 +1103,80 @@ class OwnerSeries:
             self._note(row["id"], "upgraded", f"{release['name']} (saison {n})")
             return
 
+    def _episode_plan(self, row, season, held, manifest) -> dict[str, Any]:
+        from torrentlinker.file_storage import StorageError
+        from torrentlinker.series_replace_links import verify_old_numbers
+
+        titles = [t for t in (row["title"], row["original_title"]) if t]
+        selected = [f for f in held if f["path"] in manifest]
+        roots = (
+            {str(f["folder"]) for f in selected} if row["library"] == "auto" else {row["library"]}
+        )
+        if len(roots) != 1 or not selected:
+            raise StorageError("Cannot identify one TV library for the original episodes.")
+        root = Path(roots.pop())
+        episodes = {}
+        confirmed = set()
+        for file in selected:
+            path = Path(file["path"])
+            if not file["episodes"] or not path.is_relative_to(root):
+                raise StorageError("Cannot identify the selected episodes in their TV library.")
+            verify_old_numbers(
+                self.replacements.storage,
+                path,
+                {plain(t) for t in titles},
+                season,
+                file["episodes"],
+            )
+            aliases = [str(p) for p in self.replacements.storage.partners(path)]
+            episodes[file["path"]] = {
+                "numbers": file["episodes"],
+                "item": file["id"],
+                "aliases": aliases,
+            }
+            confirmed.update([str(path), *aliases])
+        if confirmed != set(manifest):
+            raise StorageError(
+                "The original episode library names do not match the recorded files."
+            )
+        return {"root": str(root), "season": season, "episodes": episodes, "titles": titles}
+
+    def series_root_allowed(self, run: dict[str, Any]) -> bool:
+        _, tmdb, _ = run["film"].split(":")
+        row = next(
+            (r for r in self._rows() if r["tmdb"] == tmdb and r["client"] == run["client"]), None
+        )
+        if not row:
+            return False
+        root = Path(run["series_plan"]["root"])
+        roots = [Path(lib["path"]) for lib in self.f.libraries()]
+        if row["library"] != "auto":
+            return root == Path(row["library"]) and root in roots
+        configured = self.f._setup(row["client"]).settings.library_folders
+        roots.extend(Path(lib.path) for lib in configured)
+        return any(root.is_relative_to(r) for r in roots)
+
+    def recover_episode_plan(self, run: dict[str, Any]) -> dict[str, Any]:
+        """Recover a pending upgrade from its original Library records."""
+        from torrentlinker.file_storage import StorageError
+
+        _, tmdb, number = run["film"].split(":")
+        row = next(
+            (r for r in self._rows() if r["tmdb"] == tmdb and r["client"] == run["client"]), None
+        )
+        if row is None:
+            raise StorageError("Cannot identify the original series follow for this replacement.")
+        season = int(number)
+        return self._episode_plan(row, season, self._files(row).get(season, []), run["old_paths"])
+
     def _replace(
         self, row: dict[str, Any], season: int, new_hash: str, old_hash: str,
-        manifest: dict[str, list[int]], rule,
+        manifest: dict[str, list[int]], plan: dict[str, Any], rule,
     ) -> None:  # fmt: skip
         self.replacements.start(
             row["client"], f"series:{row['tmdb']}:{season}", new_hash=new_hash,
             old_hash=old_hash, old_paths=sorted(Path(p) for p in manifest), replace=True, wait=True,
-            rule=rule, actor="follow", film_run=False, series_files=manifest,
+            rule=rule, actor="follow", film_run=False, series_files=manifest, series_plan=plan,
         )  # fmt: skip
 
     # -- Running -----------------------------------------------------------------------------
