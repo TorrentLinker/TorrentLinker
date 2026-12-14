@@ -55,6 +55,8 @@ QBITTORRENT = "qbittorrentofficial/qbittorrent-nox:5.3.0-2"  # add stopped, #328
 DELUGE = "lscr.io/linuxserver/deluge:2.2.0"
 SABNZBD = "lscr.io/linuxserver/sabnzbd:latest"
 TRACKER_IMAGE = "lednerb/opentracker-docker:latest"
+ERGO_DIGEST = "sha256:72db5b93b437ea0512fb79d9d4d035f0916ccba07ed736dec19e8d5b5a73f972"
+ERGO = f"ghcr.io/ergochat/ergo@{ERGO_DIGEST}"
 PYTHON = "python:3.12-slim"
 SQUID = "ubuntu/squid:latest"
 # What the proxy lets through to the internet: keyless, read-only services (plan section 3.1).
@@ -224,6 +226,25 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
         serve = ["python", "/app/release_indexer.py", "--catalogue", "/data/releases.json"]
         serve += ["--torrents", "/data/torrents", "--log", "/data/http.jsonl"]
         return [*head, "--user", f"{os.getuid()}:{os.getgid()}", *mounts, PYTHON, *serve]
+    if role == "irc":
+        return [
+            *head,
+            "--pull=never",
+            "--read-only",
+            "--dns=127.0.0.1",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--log-driver=none",  # the stock entrypoint prints the generated operator password
+            "--label",
+            f"tl.scenario={base.name}",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+            "-e",
+            "ERGO__FAKELAG__ENABLED=false",  # measure indexer pacing without server-side delays
+            "-v",
+            f"{base.resolve() / 'irc'}:/ircd",
+            ERGO,
+        ]
     if role == "webhook":
         return [
             *head,
@@ -520,6 +541,7 @@ PROBES = {
     "jellyseerr": ("/api/v1/status/appdata", 5055),
     "ombi": ("/api/v1/Status", 3579),
     "c411": ("", 443),
+    "irc": ("", 6667),
     "tracker": ("", 6969),
     "seeder": ("/transmission/web/", 9091),
     "transmission": ("/transmission/web/", 9091),
