@@ -43,8 +43,9 @@ def build(case: Path) -> dict[str, dict]:
             )
             files.append(episode_name)
         # Keep each run's torrents unique without changing episode identifiers.
-        (folder / "fixture.nfo").write_text(run)
-        files.append("fixture.nfo")
+        metadata = f"{name}.nfo"
+        (folder / metadata).write_text(run)
+        files.append(metadata)
         metainfo, infohash = release_media.make_torrent(folder)
         (torrents / f"{infohash}.torrent").write_bytes(metainfo)
         releases[key] = {

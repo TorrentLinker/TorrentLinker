@@ -32,6 +32,7 @@ def test_season_pack_contains_distinct_upgraded_episodes_with_verified_metainfo(
     assert set(releases) == {"old", "new_episode", "special", "kids", "pack"}
     assert len({r["infohash"] for r in releases.values()}) == 5
     contents = {}
+    metadata_names = set()
     for key, row in releases.items():
         descriptor = tmp_path / "indexer/torrents" / (row["infohash"] + ".torrent")
         meta = read_torrent(descriptor.read_bytes())
@@ -41,6 +42,9 @@ def test_season_pack_contains_distinct_upgraded_episodes_with_verified_metainfo(
             row["name"] + "/" + f: (root / row["name"] / f).stat().st_size for f in row["files"]
         }
         assert sum(meta.files.values()) == row["size"]
+        metadata = [path for path in meta.files if path.endswith(".nfo")]
+        assert metadata == [f"{row['name']}/{row['name']}.nfo"]
+        metadata_names.add(metadata[0].rsplit("/", 1)[-1])
         videos = sorted(p for p in (root / row["name"]).iterdir() if p.suffix == ".mkv")
         assert len(videos) == (3 if key == "pack" else 1)
         for file in videos:
@@ -48,4 +52,5 @@ def test_season_pack_contains_distinct_upgraded_episodes_with_verified_metainfo(
             assert stream["height"] == (1080 if key == "pack" else 720)
             with file.open("rb") as media:
                 contents[file.name] = hashlib.file_digest(media, "sha256").hexdigest()
+    assert len(metadata_names) == len(releases)
     assert len({contents[releases[k]["files"][0]] for k in ("old", "new_episode", "pack")}) == 3
