@@ -355,12 +355,37 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
             "upgrade did not finish and wait for the old share",
             240,
         )
+        better_source = case / "seeder/complete" / better["name"] / better["files"][0]
+        better_download = data / "complete" / better["name"] / better["files"][0]
+
+        def upgraded_library_file():
+            return next(
+                (p for p in (data / "Movies").rglob("*.mkv") if better_download.samefile(p)),
+                None,
+            )
+
         assert seeding() and downloaded.exists()
         assert old["infohash"] not in [
             r["hashString"] for r in torrents(host, "uploadRatio") if r["uploadRatio"] >= 1
         ]
         assert not any(d["items"] for d in owner.get("/api/files/trash")["disks"])
-        capture("05-sharing", old["name"], replacement=replacement())
+        # No peer has earned the ratio yet. Both releases must already have
+        # their own verified film in the library before the old one may be retired.
+        published = upgraded_library_file()
+        assert published is not None, (
+            "the replacement began ending the old share before publication"
+        )
+        assert published != target and target.samefile(downloaded)
+        assert not published.samefile(target) and digest(published) == digest(better_source)
+        film_files = {}
+        for file in (target, downloaded, published, better_download):
+            stat = file.stat()
+            film_files[str(file.relative_to(data))] = {
+                "device": stat.st_dev,
+                "inode": stat.st_ino,
+                "size": stat.st_size,
+            }
+        capture("05-sharing", old["name"], replacement=replacement(), film_files=film_files)
         # Only the original generated seed and this downloader have the old payload.
         # Pause that one seed, so the new peer must earn this client's share ratio.
         seeder = sandbox.ip(INSTANCES["seeder"])
@@ -411,19 +436,9 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
             t["hashString"] == better["infohash"] and t["percentDone"] == 1
             for t in torrents(host, "percentDone")
         )
-        better_source = case / "seeder/complete" / better["name"] / better["files"][0]
-        better_download = data / "complete" / better["name"] / better["files"][0]
         assert not downloaded.exists() and digest(better_download) == digest(better_source)
         assert not better_download.samefile(better_source)
         assert digest(better_download) != digest(source)
-
-        # Auto and Ranger poll completions in the background. The library must
-        # end up containing this new file, even after the old two names are trashed.
-        def upgraded_library_file():
-            return next(
-                (p for p in (data / "Movies").rglob("*.mkv") if better_download.samefile(p)),
-                None,
-            )
 
         try:
             new_library = until(
@@ -439,6 +454,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
                 if (found := upgraded_library_file())
                 else "",
             )
+        assert new_library.samefile(published)
         scan = owner.job(owner.post("/api/jobs", {"kind": "scan"})["id"])
         assert scan["status"] == "completed", scan
         library = owner.get("/api/library", params={"q": FILM["title"]})["rows"]
