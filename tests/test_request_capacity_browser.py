@@ -121,6 +121,7 @@ def test_comparison_updates_three_budgets_and_member_filter(tmp_path):
                 shell_navigate(page, "requests")
                 panel = page.locator(".request-inspector")
                 expect(panel).to_contain_text("Synopsis de Dune")
+                expect(panel.locator(".request-hero")).to_contain_text("155 min")
                 panel.get_by_role("radio", name="Dune.2021.1080p").check()
                 warnings = page.locator(".request-impact .request-warning")
                 expect(warnings).to_have_count(1)

@@ -148,7 +148,7 @@ function requestInspector(panel, row) {
   const text = requestNode("div"), catalogue = row.catalogue || {};
   text.append(requestNode("small", `${row.requester} · ${requestState(row.state)}`), requestNode("h3", [row.title, row.year].filter(Boolean).join(" ")));
   const age = catalogue.age_rating?.rating || (typeof catalogue.age_rating === "string" ? catalogue.age_rating : "");
-  const meta = [catalogue.genre, catalogue.duration && `${catalogue.duration} min`, age].filter(Boolean).join(" · ");
+  const meta = [catalogue.genre, catalogue.duration && `${Math.round(catalogue.duration / 60)} min`, age].filter(Boolean).join(" · ");
   if (meta) text.append(requestNode("small", meta));
   if (catalogue.description) text.append(requestNode("p", catalogue.description));
   if (row.film && !row.catalogue && row.state === "pending" && !row.releases?.some(r => r.tracker === "c411")) {
