@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import shutil
 import time
@@ -38,9 +39,17 @@ PRESERVED = {"files", "organisation", "ranger", "disks"}
 
 
 @contextmanager
-def app_boot(case: Path, image: str, *, role: str = APP):
+def app_boot(case: Path, image: str, *, role: str = APP, hosts: dict[str, str] | None = None):
     command = sandbox.command("tl", case, instance=role)
     assert command.pop() == sandbox.IMAGE
+    for name, address in (hosts or {}).items():
+        assert name in (*sandbox.CATALOGUE_HOSTS, "c411.org")
+        assert (
+            ipaddress.IPv4Address(address).is_private
+            and not ipaddress.IPv4Address(address).is_loopback
+        )
+        command.extend(["--add-host", f"{name}:{address}"])
+
     expected = sandbox.run("docker", "image", "inspect", "-f", "{{.Id}}", image)
     identifier = sandbox.run(*command, "-e", "TL_WEB_MEMBERS=on", expected)
     try:

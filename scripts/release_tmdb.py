@@ -316,14 +316,16 @@ class Catalogue:
     def show_details(self, row: tuple, language: str) -> dict:
         identifier, name, date, genres, tvdb, per_season, _ = row
         seasons = self.seasons(row)
+        airing = identifier == 90001  # New episodes are published during the sandbox scenario.
         return {
             **{k: v for k, v in self.show_card(row, language).items() if k != "genre_ids"},
             "created_by": [], "episode_run_time": [45],
             "genres": self.genre_rows(genres, TV_GENRES, language), "homepage": "",
-            "in_production": False, "languages": ["en"], "last_air_date": date,
+            "in_production": airing, "languages": ["en"], "last_air_date": date,
             "networks": [], "number_of_episodes": sum(per_season),
             "number_of_seasons": len(per_season), "production_companies": [],
-            "seasons": seasons, "status": "Ended", "tagline": "", "type": "Scripted",
+            "seasons": seasons, "status": "Returning Series" if airing else "Ended",
+            "tagline": "", "type": "Scripted",
         }  # fmt: skip
 
     def season_details(self, row: tuple, number: int, language: str) -> dict | None:

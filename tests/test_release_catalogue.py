@@ -139,6 +139,9 @@ def test_details_come_in_the_asked_language_with_the_fields_the_app_reads(served
     assert {g["name"] for g in info.raw["genres"]} == {"Horreur", "Fantastique"}
     series = client().details("90001", "tv")
     assert series and series.type == "tv" and series.title == "The Lighthouse Keepers"
+    assert series.raw["status"] == "Returning Series" and series.raw["in_production"] is True
+    ended = client().details("1396", "tv")
+    assert ended and ended.raw["status"] == "Ended" and ended.raw["in_production"] is False
     assert [s["season_number"] for s in series.raw["seasons"]] == [0, 1]
     with pytest.raises(httpx.HTTPStatusError):  # an unknown id is TMDb's 404
         client().details("999999999", "movie")

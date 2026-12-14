@@ -189,7 +189,7 @@ def checked_id(
     if (
         not (
             re.fullmatch(r"l4-[a-z0-9-]+", role)
-            or (mapping and role in ("l10-transmission", "l14-transmission"))
+            or (mapping and role in ("l6-transmission", "l10-transmission", "l14-transmission"))
         )
         or spec["Name"] != "/tlrel-" + role
         or spec["Config"]["Labels"].get("tl.throwaway") != "release-beta52"
@@ -288,7 +288,7 @@ def scenario_client(
         re.fullmatch(r"l4-[a-z0-9-]*transmission", downloader)
         or (
             mapping
-            and downloader in ("l10-transmission", "l14-transmission")
+            and downloader in ("l6-transmission", "l10-transmission", "l14-transmission")
             and case.parent == base / "scenarios"
         )
     ):
