@@ -360,3 +360,36 @@ def test_hardware_respects_quality_limit_aspect_and_original_size(monkeypatch):
         hdr = PlaybackChoice("720").command(Path("hdr.mkv"), source_facts() | {"hdr": True}, device)
         assert hdr[hdr.index("-c:v") + 1] == "libx264"
         assert "tonemap" in hdr[hdr.index("-vf") + 1]
+
+
+def test_conversion_cleanup_keeps_the_request_loop_available(tmp_path, monkeypatch):
+    """Ending a compatible stream may reap FFmpeg or wait on another cancellation."""
+    import asyncio
+
+    from torrentlinker.media_conversion import Conversion
+
+    original = Conversion.close
+    on_event_loop = []
+
+    def observe(job):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            on_event_loop.append(False)
+        else:
+            on_event_loop.append(True)
+        return original(job)
+
+    monkeypatch.setattr(Conversion, "close", observe)
+    app, root = media_app(tmp_path)
+    video(root / "Example.2024.mkv")
+    with TestClient(app) as browser:
+        login(browser)
+        scan(browser)
+        row = browser.get("/api/media?kind=video").json()["rows"][0]
+        response = browser.get(
+            f"/api/media/items/{row['id']}/playback/stream",
+            params={"quality": "sound", "playback_id": "cleanup-test"},
+        )
+        assert response.status_code == 200 and b"moof" in response.content
+    assert on_event_loop and not any(on_event_loop)

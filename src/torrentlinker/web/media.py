@@ -674,6 +674,8 @@ def media_routes(app, agent, assistant):
     ):
         import asyncio
 
+        from anyio import CancelScope
+
         from torrentlinker.media_conversion import ConversionBusy, PlaybackChoice, playback_facts
 
         chosen = item(request, client_id, identifier)
@@ -698,7 +700,7 @@ def media_routes(app, agent, assistant):
                 if wait == "poll":
                     raise HTTPException(429, str(error), headers={"Retry-After": "1"}) from None
                 if await request.is_disconnected():
-                    conversions.cancel(key)
+                    await asyncio.to_thread(conversions.cancel, key)
                     return Response(status_code=204)
                 if asyncio.get_running_loop().time() >= renew:
                     # Reauthorize waiting native media elements and keep reverse
@@ -716,7 +718,9 @@ def media_routes(app, agent, assistant):
                 while data := await asyncio.to_thread(job.read):
                     yield data
             finally:
-                job.close()
+                # A disconnected player still needs its encoder reaped and slot released.
+                with CancelScope(shield=True):
+                    await asyncio.to_thread(job.close)
 
         return StreamingResponse(
             content(),
