@@ -73,9 +73,9 @@ def scenario(tmp_path):
             add_release(case, seed, release)
         hashes = {r["infohash"] for r in releases.values()}
         until(lambda: complete_hashes(seed) == hashes, "the seeder did not load each real release")
-        # The new airing episode will be announced before its seeder comes online.
-        pending = releases["new_episode"]["infohash"]
-        assert sandbox.rpc(seed, "torrent-stop", ids=[pending])["result"] == "success"
+        # Announce the airing episode and the pack before their seeder comes online.
+        pending = [releases[key]["infohash"] for key in ("new_episode", "pack")]
+        assert sandbox.rpc(seed, "torrent-stop", ids=pending)["result"] == "success"
         sonarr = load("release_sonarr")
         sonarr.seed_sonarr(case, role=INSTANCES["sonarr"], downloader=INSTANCES["transmission"])
         yield case, releases
@@ -376,6 +376,7 @@ def test_sonarr_series_follows_and_season_upgrade(scenario):
         old_hashes = {releases[k]["infohash"] for k in ("old", "new_episode")}
         assert {r["old_hash"] for r in runs()} == old_hashes, runs()
         assert all(r["wait"] and r["actor"] == "follow" for r in runs())
+        seed_pending(("pack",))
 
         def tick():
             owner.post("/api/media/replacements/tick?client_id=default")
