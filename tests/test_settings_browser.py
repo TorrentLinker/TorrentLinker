@@ -58,6 +58,15 @@ def test_connection_drafts_survive_section_changes_and_failed_save(
                 settings_tab(panel, "Clients").click(timeout=5000)
                 name = panel.get_by_label("Client name", exact=True)
                 expect(name).to_be_visible(timeout=5000)
+                choice = panel.get_by_label("Client type", exact=True)
+                initial_name = name.input_value()
+                choice.select_option("transmission")
+                expect(name).to_have_value(initial_name if configured else "Transmission")
+                # An explicit draft name, even the adapter's own label, stays with the profile.
+                name.fill("Transmission")
+                choice.select_option("qbittorrent")
+                expect(name).to_have_value("Transmission")
+                name.fill(initial_name)
                 # Navigate within Settings while the host refresh is still in flight.
                 pending_setup = []
                 page.evaluate("""() => {

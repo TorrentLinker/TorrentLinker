@@ -88,6 +88,33 @@ def test_setup_tests_connection_imports_folders_and_keeps_secrets_private(tmp_pa
         assert seen[-1][1] == "private-client-password"
 
 
+def test_first_connection_names_the_selected_client_and_preserves_saved_names(tmp_path):
+    class Client:
+        def check(self):
+            return "OK"
+
+        def folder_settings(self):
+            return []
+
+    app = create_app(tmp_path, password="test-password-long", connector=lambda *args: Client())
+    with TestClient(app) as browser:
+        browser.headers["X-TorrentLinker"] = "1"
+        assert browser.post("/api/login", json={"password": "test-password-long"}).is_success
+
+        def connect(adapter, **options):
+            result = browser.post(
+                "/api/setup/client",
+                json={"client": adapter, "host": "https://box.example", **options},
+            )
+            assert result.is_success, result.text
+            return browser.get("/api/setup").json()["name"]
+
+        assert connect("transmission") == "Transmission"
+        assert connect("deluge") == "Transmission"
+        assert connect("qbittorrent", name="Seedbox") == "Seedbox"
+        assert connect("transmission") == "Seedbox"
+
+
 def test_folder_browser_cannot_escape_mounted_roots(tmp_path: Path):
     root = tmp_path / "media"
     root.mkdir()

@@ -442,6 +442,14 @@ class Setup:
                 "proxy": asdict(self.settings.proxy),
             }
 
+    def has_initial_client_name(self) -> bool:
+        profile = self.settings.profile()
+        return (
+            profile.id == "default"
+            and profile.name == self.settings.client.display_name
+            and (not self.configured or not self.path.exists())
+        )
+
     def test_client(self, body: Connection, *, save: bool = False) -> dict[str, Any]:
         with self.lock:
             name = CLIENT_SETTINGS[body.client]
@@ -541,6 +549,8 @@ class Setup:
                     self.settings.download_folders.by_category.clear()
                 if body.name.strip():
                     self.settings.profile().name = body.name.strip()
+                elif self.has_initial_client_name():
+                    self.settings.profile().name = body.client.display_name
                 self.settings.client = body.client
                 self.save()
                 self.marker.write_text("connected", encoding="utf-8")

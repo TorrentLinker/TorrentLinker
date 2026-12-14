@@ -17,7 +17,7 @@ from torrentlinker.config import (
     MatchingSettings,
     ProxySettings,
 )
-from torrentlinker.domain import ContentKind, PathMapping
+from torrentlinker.domain import ContentKind, PathMapping, TorrentClient
 from torrentlinker.release_score import PROFILES
 from torrentlinker.release_score.preferences import Preferences as ScorePreferences
 from torrentlinker.trackers import TRACKERS
@@ -375,7 +375,10 @@ class SettingsWorkspace:
             config = getattr(settings, CLIENT_FIELDS[settings.client])
             return {
                 "client_id": profile.id,
-                "clients": setup.snapshot()["clients"],
+                "clients": storage["clients"],
+                "initial_client_names": {t.value: t.display_name for t in TorrentClient}
+                if setup.has_initial_client_name()
+                else {},
                 "default_client_id": (setup._root or setup).settings.default_client_id,
                 "storage": {
                     key: storage[key]

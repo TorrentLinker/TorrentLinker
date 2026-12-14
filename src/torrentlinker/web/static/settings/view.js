@@ -10,6 +10,7 @@ let language = "en",
   agentTokenGeneration = 0;
 const drafts = new Map();
 const draftBaselines = new Map();
+const editedClientNames = new WeakSet();
 const say = (en, fr) => (language === "fr" ? fr : en);
 // Secrets shown by their eye (secrets.js), hidden again when Settings clears secrets.
 const revealedSecrets = new Set();
@@ -541,12 +542,9 @@ function clientsTab(form) {
       "muted selected-client",
     ),
   );
-  field(
-    client,
-    say("Client name", "Nom du client"),
-    data.client,
-    "name",
-  ).required = true;
+  const clientName = field(client, say("Client name", "Nom du client"), data.client, "name");
+  clientName.required = true;
+  clientName.addEventListener("input", () => editedClientNames.add(data.client));
   const choice = field(
     client,
     say("Client type", "Type de client"),
@@ -563,6 +561,8 @@ function clientsTab(form) {
     ],
   );
   choice.oninput = () => {
+    const suggested = snapshot.initial_client_names?.[choice.value];
+    if (suggested && !editedClientNames.has(data.client)) data.client.name = suggested;
     data.client.client = choice.value;
     render();
   };
