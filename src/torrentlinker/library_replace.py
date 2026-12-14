@@ -273,18 +273,22 @@ class Replacements:
         return [self._row(r) for r in rows]
 
     def holds_for_library(self, path: Path, members: Iterable[tuple[str, str]]) -> bool:
-        """Ranger leaves an active linked-film replacement's files and torrents in place."""
+        """Leave files claimed by a film or season upgrade to the replacement worker."""
         hashes = {(client, infohash.lower()) for client, infohash in members if infohash}
         with self._lock:
             rows = self._db.execute(
-                "SELECT client, old_hash, new_hash, library_file, new_library_file, old_paths"
-                " FROM replacement WHERE replace=1 AND (library_file != '' OR library_file IS NULL)"
+                "SELECT client, old_hash, new_hash, library_file, new_library_file, old_paths,"
+                " series_links FROM replacement WHERE replace=1"
                 " AND state IN ('downloading', 'seeding-out')"
+                " AND (library_file != '' OR library_file IS NULL"
+                " OR (actor='follow' AND film LIKE 'series:%'))"
             ).fetchall()
         for row in rows:
             if any((row["client"], row[key]) in hashes for key in ("old_hash", "new_hash")):
                 return True
             names = [row["library_file"], row["new_library_file"], *json.loads(row["old_paths"])]
+            for source, link in json.loads(row["series_links"] or "{}").items():
+                names.extend((source, link["library"]))
             if any(path.is_relative_to(n) or Path(n).is_relative_to(path) for n in names if n):
                 return True
         return False

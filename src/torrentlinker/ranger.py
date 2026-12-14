@@ -2009,7 +2009,7 @@ class Board:
         if entry.get("automatic") and self.replacement_holds(
             top, ((t["client_id"], t["hash"]) for t in index.under(str(top)))
         ):
-            return {"skip": "The film replacement is managing these files."}
+            return {"skip": "The replacement is managing these files."}
         item = self._item_of(entry, index)
         if item is None:
             return {"error": f"{top.name} no longer holds a video."}
@@ -2508,7 +2508,7 @@ class RangerQueue:
             if plan.get("dest") and plan.get("new_top"):
                 paths.add(Path(plan["dest"]) / Path(plan["new_top"]).name)
             if any(self.board.replacement_holds(path, members) for path in paths):
-                return {"skip": "The film replacement is managing these files."}
+                return {"skip": "The replacement is managing these files."}
         if entry.get("automatic_backlog") and plan.get("duplicate"):
             plan = {"error": "Two editions share a destination. Review which edition to keep."}
         with self._lock, self._db:

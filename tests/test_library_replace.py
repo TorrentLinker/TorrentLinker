@@ -262,3 +262,56 @@ def test_the_better_release_completing_tells_médias_before_the_old_one_leaves(w
     assert seen == []
     replacements.tick(Client([torrent(OLD), torrent(NEW)]), "default")
     assert seen == [NEW]
+
+
+def test_ranger_leaves_episodes_with_their_season_upgrade_until_each_old_share_finishes(world):
+    root, _, _, replacements = world
+    show = root / "TV" / "The Lighthouse Keepers" / "Season 01"
+    show.mkdir(parents=True)
+    pack = "f" * 40
+    runs = []
+    for episode, infohash in ((1, OLD), (2, NEW)):
+        path = show / f"The Lighthouse Keepers S01E{episode:02d}.mkv"
+        path.write_bytes(bytes([episode]))
+        stat = path.stat()
+        runs.append(
+            replacements.start(
+                "client",
+                "series:90001:1",
+                old_hash=infohash,
+                new_hash=pack,
+                old_paths=[path],
+                replace=True,
+                wait=True,
+                rule=FinRule(),
+                actor="follow",
+                film_run=False,
+                series_files={
+                    str(path): [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
+                },
+            )
+        )
+    import json
+
+    source = root / "Downloads" / "S01E03.mkv"
+    published = show / "The Lighthouse Keepers S01E03.mkv"
+    links = {str(source): {"library": str(published), "episodes": [3], "identity": [1, 2, 3, 4]}}
+    with replacements._db:
+        replacements._db.execute(
+            "UPDATE replacement SET series_links=? WHERE id=?", (json.dumps(links), runs[1])
+        )
+    assert replacements.holds_for_library(source, []) and replacements.holds_for_library(
+        published, []
+    )
+    assert not replacements.holds_for_library(root / "Kids TV" / published.name, [])
+    sibling = show / "The Lighthouse Keepers S01E04.mkv"
+    assert replacements.holds_for_library(show, [])
+    assert not replacements.holds_for_library(sibling, [])
+    assert replacements.holds_for_library(sibling, [("client", pack.upper())])
+    assert not replacements.holds_for_library(sibling, [("other-client", pack)])
+    replacements._set(runs[0], "done")
+    assert not replacements.holds_for_library(sibling, [("client", OLD)])
+    assert replacements.holds_for_library(sibling, [("client", NEW)])
+    assert replacements.holds_for_library(sibling, [("client", pack)])
+    replacements._set(runs[1], "done")
+    assert not replacements.holds_for_library(show, [("client", pack)])
