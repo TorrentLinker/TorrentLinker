@@ -333,3 +333,60 @@ def write_catalogue(
     catalogue.parent.mkdir(parents=True, exist_ok=True)
     catalogue.write_text(json.dumps(rows, indent=1), encoding="utf-8")
     return rows
+
+
+def write_indexer_sources(case: Path) -> dict[str, list[dict]]:
+    """Six independent movie editions for the Torznab/Newznab import rehearsal."""
+    import hashlib
+    import xml.etree.ElementTree as ET
+    from email.utils import formatdate
+
+    sources = {}
+    for number, source in enumerate(("harbour", "tr4ker", "usenet")):
+        backend = case / "indexer" / source
+        descriptors = backend / ("nzbs" if source == "usenet" else "torrents")
+        descriptors.mkdir(parents=True, exist_ok=True)
+        rows = []
+        for hue, film in enumerate((FILM, BAD_FILM)):
+            name = f"{film['title']}.{film['year']}.MULTi.1080p.WEB-DL.H264-{source.upper()}"
+            payload = case / "seeder/complete" / name / (name + ".mkv")
+            video(payload, hue=number * 10 + hue, size="1920x1080")
+            size = payload.stat().st_size
+            row = {
+                "name": name,
+                "files": [payload.name],
+                "size": size,
+                "category": MOVIES,
+                "pubdate": formatdate(usegmt=True),
+                "tmdb": film["tmdb"],
+                "imdb": film["imdb"],
+            }
+            if source == "usenet":
+                digest = hashlib.sha256(payload.read_bytes()).hexdigest()
+                guid = digest[:32]
+                # One local article for the tiny generated film. No external newsgroup is used.
+                nzb = ET.Element("nzb", xmlns="http://www.newzbin.com/DTD/2003/nzb")
+                file = ET.SubElement(
+                    nzb,
+                    "file",
+                    poster="fixture@release.invalid",
+                    date=str(int(payload.stat().st_mtime)),
+                    subject=f'"{payload.name}" yEnc (1/1)',
+                )
+                ET.SubElement(ET.SubElement(file, "groups"), "group").text = "local.test.movies"
+                segment = ET.SubElement(
+                    ET.SubElement(file, "segments"), "segment", bytes=str(size), number="1"
+                )
+                segment.text = digest + "@release.invalid"
+                ET.ElementTree(nzb).write(
+                    descriptors / (guid + ".nzb"), encoding="utf-8", xml_declaration=True
+                )
+                row["guid"] = guid
+            else:
+                data, infohash = make_torrent(payload.parent)
+                (descriptors / (infohash + ".torrent")).write_bytes(data)
+                row.update(infohash=infohash, seeders=5)
+            rows.append(row)
+        (backend / "releases.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+        sources[source] = rows
+    return sources
