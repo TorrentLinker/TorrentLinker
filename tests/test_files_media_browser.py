@@ -75,6 +75,31 @@ def test_cross_seed_on_completion_switch_saves(served):  # noqa: F811
         browser.close()
 
 
+@pytest.mark.parametrize(
+    ("locale", "message"),
+    [
+        ("fr-FR", "Radarr (Films) gère ce dossier."),
+        ("en-US", "Radarr (Films) manages this folder."),
+    ],
+)
+def test_auto_results_name_the_owner_in_the_readers_language(served, locale, message):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, *_ = served
+    film = SimpleNamespace(hash="a7" * 20, name="Metropolis.1927.1080p")
+    app.state.auto_tidy._record("default", film, "skipped", "Radarr (Films) manages this folder.")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(locale=locale)
+        signed_in(page, base, "files")
+        shell_navigate(page, "files")
+        panel = page.frame_locator("#files-frame")
+        panel.locator('[data-tab="organisation"]').click()
+        row = panel.locator("#og-auto-results tbody tr").filter(has_text=film.name)
+        expect(row.locator("td").nth(2)).to_have_text(message)
+        browser.close()
+
+
 def test_unpack_switch_saves_and_auto_results_name_each_release(served):  # noqa: F811
     from playwright.sync_api import expect, sync_playwright
 
