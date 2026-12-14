@@ -328,3 +328,37 @@ def test_cross_seed_events_are_the_owners_alone(store):
         notices.emit(lea, event, "Show S01", "x", dedup=event)
     assert len(notices.listing(OWNER)["notices"]) == 4
     assert notices.listing(lea)["notices"] == []
+
+
+def test_replacement_batches_are_owner_only_incremental_and_seen_locally(server):
+    from tests.test_c411_replacements import FULL_DELETED, FULL_SUPERSEDED, Session, deleted, h
+    from tests.test_members_signin import sign_in
+
+    app, browser = server
+    member(app, "pat", Permission.APPROVE)
+    workspace = app.state.agent_service.torrents_workspace
+    session = Session([[FULL_DELETED, FULL_SUPERSEDED]])
+    workspace.session = session
+    login(browser)
+    replacements = workspace.replacements()
+    replacements.read()
+    replacements.read()
+    session.pages = [[deleted(410, h("9")), FULL_DELETED, FULL_SUPERSEDED]]
+    replacements.read()
+    observed = list(session.reads)
+    result = browser.get("/api/notifications").json()
+    cards = [n for n in result["notices"] if n.get("kind") == "c411-replacements"]
+    assert [(n["removed"], n["superseded"]) for n in cards] == [(1, 0), (1, 1)]
+    assert result["unread"] == 2 and all(not n["seen"] for n in cards)
+    sign_in(browser, "pat")
+    assert browser.get("/api/notifications").json() == {"notices": [], "unread": 0}
+    assert browser.post("/api/notifications/seen", json={}).is_success
+    browser.cookies.clear()
+    login(browser)
+    assert browser.get("/api/notifications").json()["unread"] == 2
+    assert browser.post("/api/notifications/seen", json={}).is_success
+    result = browser.get("/api/notifications").json()
+    assert result["unread"] == 0 and all(n["seen"] for n in result["notices"])
+    assert session.reads == observed  # opening and dismissing these cards never contacts c411
+    session.account = "another-account"
+    assert browser.get("/api/notifications").json() == {"notices": [], "unread": 0}

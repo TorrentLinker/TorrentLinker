@@ -554,3 +554,24 @@ def test_the_desktop_workspace_reads_through_the_window_s_companion_and_library(
     assert service.library_entries is not None
     assert service.library_entries("default") == [entry]
     assert list(service.library_entries("elsewhere")) == []
+
+
+def test_replaying_a_batch_does_not_duplicate_the_card_or_reset_its_local_seen_state(tmp_path):
+    path = tmp_path / "catalogue.sqlite"
+    first = Store(path)
+    second = Store(path)
+    record = cr.parse(FULL_SUPERSEDED)
+    assert record is not None
+    try:
+        first.save_c411_notifications("42", NOW, [record, record])
+        first.see_c411_notice_batches("42")
+        second.save_c411_notifications("42", NOW + 60, [record])
+        result = second.c411_notice_inbox("42")
+        assert result["unread"] == 0
+        assert [(n["created"], n["removed"], n["superseded"]) for n in result["notices"]] == [
+            (NOW, 0, 1)
+        ]
+        assert second.c411_notifications("42")[0]["read_at"] == NOW
+    finally:
+        first._db.close()
+        second._db.close()

@@ -65,6 +65,12 @@ CREATE INDEX IF NOT EXISTS c411_notifications_hash ON c411_notifications(infohas
 CREATE TABLE IF NOT EXISTS c411_notification_state (
     account TEXT PRIMARY KEY, read_at REAL NOT NULL
 );
+-- One local owner notice per read that delivered new events. Reading it never touches c411.
+CREATE TABLE IF NOT EXISTS c411_notice_batches (
+    id INTEGER PRIMARY KEY, account TEXT NOT NULL, created REAL NOT NULL,
+    removed INTEGER NOT NULL, superseded INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS c411_notice_account ON c411_notice_batches(account, id);
 -- What happened when the owner removed a notified torrent from a client (#323). `snapshot` is the
 -- row as it was listed, so a removed torrent stays listed under "done".
 CREATE TABLE IF NOT EXISTS c411_replacement_outcomes (
@@ -1433,17 +1439,63 @@ class Store:
 
     def save_c411_notifications(self, account: str, read_at: float, records: list[dict]) -> None:
         with self._lock, self._db:
-            self._db.executemany(
-                "INSERT OR REPLACE INTO c411_notifications(account, id, type, infohash, payload,"
-                " read_at) VALUES (?,?,?,?,?,?)",
-                [
-                    (account, r["id"], r["type"], r["infohash"], json.dumps(r), read_at)
-                    for r in records
-                ],
-            )
+            inserted = {}
+            for kind in ("torrent_deleted", "slot_seeder_superseded"):
+                cursor = self._db.executemany(
+                    "INSERT OR IGNORE INTO c411_notifications "
+                    "(account,id,type,infohash,payload,read_at) VALUES (?,?,?,?,?,?)",
+                    (
+                        (account, r["id"], kind, r["infohash"], json.dumps(r), read_at)
+                        for r in records
+                        if r["type"] == kind
+                    ),
+                )
+                inserted[kind] = cursor.rowcount
+            if any(inserted.values()):
+                self._db.execute(
+                    "INSERT INTO c411_notice_batches(account,created,removed,superseded) "
+                    "VALUES (?,?,?,?)",
+                    (
+                        account,
+                        read_at,
+                        inserted["torrent_deleted"],
+                        inserted["slot_seeder_superseded"],
+                    ),
+                )
             self._db.execute(
                 "INSERT OR REPLACE INTO c411_notification_state(account, read_at) VALUES (?,?)",
                 (account, read_at),
+            )
+
+    def c411_notice_inbox(self, account: str | None) -> dict:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT id, created, removed, superseded, seen FROM c411_notice_batches "
+                "WHERE account=? ORDER BY created DESC, id DESC LIMIT 100",
+                (account,),
+            ).fetchall()
+            unread = self._db.execute(
+                "SELECT COUNT(*) FROM c411_notice_batches WHERE account=? AND seen=0", (account,)
+            ).fetchone()[0]
+        return {
+            "notices": [
+                {
+                    "kind": "c411-replacements",
+                    "id": f"c411-{identifier}",
+                    "created": created,
+                    "removed": removed,
+                    "superseded": superseded,
+                    "seen": bool(seen),
+                }
+                for identifier, created, removed, superseded, seen in rows
+            ],
+            "unread": unread,
+        }
+
+    def see_c411_notice_batches(self, account: str | None) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE c411_notice_batches SET seen=1 WHERE account=? AND seen=0", (account,)
             )
 
     def c411_replacement_outcomes(self, account: str) -> dict[str, dict]:

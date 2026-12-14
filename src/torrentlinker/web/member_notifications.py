@@ -38,12 +38,25 @@ def notification_routes(app: FastAPI, accounts, secrets, requests, approval) -> 
     @needs(Audience.ACCOUNT_HOLDER)
     def listing(request: Request):
         notices.collect()
-        return notices.listing(request.state.actor.account)
+        actor = request.state.actor
+        result = notices.listing(actor.account)
+        if actor.owner:
+            replacements = app.state.agent_service.torrents_workspace.replacements()
+            batches = replacements.store.c411_notice_inbox(replacements.account())
+            result["notices"] = sorted(
+                result["notices"] + batches["notices"], key=lambda n: n["created"], reverse=True
+            )[:100]
+            result["unread"] += batches["unread"]
+        return result
 
     @app.post("/api/notifications/seen")
     @needs(Audience.ACCOUNT_HOLDER)
     def seen(request: Request):
-        notices.seen(request.state.actor.account)
+        actor = request.state.actor
+        notices.seen(actor.account)
+        if actor.owner:
+            replacements = app.state.agent_service.torrents_workspace.replacements()
+            replacements.store.see_c411_notice_batches(replacements.account())
         return {"ok": True}
 
     @app.get("/api/notifications/preferences")
