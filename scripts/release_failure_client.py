@@ -258,6 +258,112 @@ class HeldAdd:
         return count(self.control / "rejected-count")
 
 
+def running_role(role: str, tag: str, mounts: dict[str, Path]) -> tuple[dict, str]:
+    import release_sandbox as sandbox
+
+    image = sandbox.run("docker", "image", "inspect", "-f", "{{.Id}}", tag)
+    spec = json.loads(sandbox.run("docker", "inspect", sandbox.name(role)))[0]
+    checked_id(spec, role, image, mounts)
+    if not spec["State"]["Running"]:
+        raise ValueError(f"{role} is not running")
+    return spec, image
+
+
+def scenario_client(case: Path, downloader: str) -> tuple[dict, str, dict[str, Path]]:
+    import release_sandbox as sandbox
+
+    base = Path(os.environ["TL_REL_DATA"]).resolve()
+    if not case.is_relative_to(base / "scenarios") or case == base / "scenarios":
+        raise ValueError("Use a fresh release scenario's config")
+    if not re.fullmatch(r"l4-[a-z0-9-]*transmission", downloader):
+        raise ValueError("Unexpected L4 Transmission role")
+    network = json.loads(sandbox.run("docker", "network", "inspect", sandbox.NETWORK))[0]
+    if not network["Internal"] or network["Labels"].get("tl.throwaway") != "release-beta52":
+        raise ValueError("L4 requires the isolated internal release network")
+    folders = sandbox.folders(case)
+    mounts = {"/config": folders["transmission"], "/downloads": folders["data"]}
+    if any(path != path.resolve() for path in mounts.values()):
+        raise ValueError("L4 mounts must stay in the scenario")
+    spec, image = running_role(downloader, sandbox.TRANSMISSION, mounts)
+    return spec, image, mounts
+
+
+@contextmanager
+def folder_sample(case: Path, *, downloader: str) -> Iterator[str]:
+    """Supply one stopped, private local file for the app's existing-file mapping proof."""
+    import release_sandbox as sandbox
+    import torf
+
+    spec, image, mounts = scenario_client(case.resolve(), downloader)
+    folder = mounts["/downloads"] / "complete"
+    if folder != folder.resolve():
+        raise ValueError("The L4 sample directory must stay in the scenario")
+
+    def rpc(method: str, **kwargs: object) -> dict:
+        current = json.loads(sandbox.run("docker", "inspect", spec["Id"]))[0]
+        if (
+            checked_id(current, downloader, image, mounts) != spec["Id"]
+            or not current["State"]["Running"]
+        ):
+            raise ValueError("The L4 sample client changed or stopped")
+        host = current["NetworkSettings"]["Networks"][sandbox.NETWORK]["IPAddress"]
+        answer = sandbox.rpc(host, method, **kwargs)
+        if answer["result"] != "success":
+            raise RuntimeError(f"L4 sample {method} failed")
+        return answer["arguments"]
+
+    with tempfile.NamedTemporaryFile(
+        prefix="l4-mapping-", suffix=".bin", dir=folder, delete=False
+    ) as handle:
+        sample = Path(handle.name)
+        handle.write(os.urandom(16384))
+        handle.flush()
+        identity = os.fstat(handle.fileno())
+    try:
+        torrent = torf.Torrent(path=sample, private=True, piece_size=16384)
+        if not torrent.generate():
+            raise RuntimeError("The L4 sample could not be hashed")
+        infohash = str(torrent.infohash)
+
+        def rows() -> list:
+            return rpc(
+                "torrent-get", ids=[infohash], fields=["hashString", "downloadDir", "name", "files"]
+            )["torrents"]
+
+        if rows():
+            raise ValueError("The L4 mapping sample is already registered")
+        try:
+            added = rpc(
+                "torrent-add",
+                metainfo=base64.b64encode(torrent.dump()).decode(),
+                paused=True,
+                **{"download-dir": "/downloads/complete"},
+            )
+            if added.get("torrent-added", {}).get("hashString") != infohash:
+                raise RuntimeError("Transmission did not register the L4 sample")
+            yield "/data/complete/" + sample.name
+        finally:
+            remaining = rows()
+            if remaining:
+                (row,) = remaining
+                if (
+                    row["hashString"] != infohash
+                    or row["name"] != sample.name
+                    or row["downloadDir"] != "/downloads/complete"
+                    or [(f["name"], f["length"]) for f in row["files"]]
+                    != [(sample.name, identity.st_size)]
+                ):
+                    raise ValueError("Unexpected native L4 sample registration")
+                rpc("torrent-remove", ids=[infohash], **{"delete-local-data": False})
+                if rows():
+                    raise RuntimeError("The L4 mapping sample is still registered")
+    finally:
+        if os.path.samestat(sample.lstat(), identity):
+            sample.unlink()
+        else:
+            raise ValueError("The L4 sample path changed")
+
+
 @contextmanager
 def held_add(
     case: Path, *, app: str, downloader: str, torrent: bytes, infohash: str, hold: bool = True
@@ -267,30 +373,16 @@ def held_add(
 
     from torrentlinker.torrent_meta import read_torrent
 
-    base = Path(os.environ["TL_REL_DATA"]).resolve()
     case = case.resolve()
-    if not case.is_relative_to(base / "scenarios") or case == base / "scenarios":
-        raise ValueError("Use a fresh release scenario's config")
-    if read_torrent(torrent).infohash != infohash or not re.fullmatch(
-        r"l4-[a-z0-9-]*transmission", downloader
-    ):
-        raise ValueError("Unexpected L4 metainfo or Transmission role")
-    network = json.loads(sandbox.run("docker", "network", "inspect", sandbox.NETWORK))[0]
-    if not network["Internal"] or network["Labels"].get("tl.throwaway") != "release-beta52":
-        raise ValueError("L4 requires the isolated internal release network")
+    if read_torrent(torrent).infohash != infohash:
+        raise ValueError("Unexpected L4 metainfo")
+    client, image, mounts = scenario_client(case, downloader)
+    client_id = client["Id"]
     folders = sandbox.folders(case)
-    mounts = {"/config": folders["transmission"], "/downloads": folders["data"]}
-
-    def resolve(role: str, tag: str, expected: dict[str, Path]) -> tuple[str, str]:
-        image = sandbox.run("docker", "image", "inspect", "-f", "{{.Id}}", tag)
-        spec = json.loads(sandbox.run("docker", "inspect", sandbox.name(role)))[0]
-        cid = checked_id(spec, role, image, expected)
-        if not spec["State"]["Running"]:
-            raise ValueError(f"{role} is not running")
-        return cid, image
-
-    client_id, image = resolve(downloader, sandbox.TRANSMISSION, mounts)
-    app_id, _ = resolve(app, sandbox.IMAGE, {"/config": folders["tl"], "/data": folders["data"]})
+    application, _ = running_role(
+        app, sandbox.IMAGE, {"/config": folders["tl"], "/data": folders["data"]}
+    )
+    app_id = application["Id"]
     control = Path(tempfile.mkdtemp(prefix="uncertain-add-", dir=case))
     role = app + "-add-confirmation"
     args = [

@@ -127,6 +127,35 @@ def test_real_transmission_loses_an_accepted_reply_and_recovers(tmp_path):
             torrent=torrent,
             infohash=infohash,
         ) as fault:
+            from tests.test_release_live import Owner
+
+            owner = Owner(f"http://{sandbox.ip(roles['tl'])}:8787")
+            try:
+                owner.post("/api/setup/client", {"client": "transmission", "host": fault.url})
+                with fixture.folder_sample(case, downloader=roles["transmission"]) as sample:
+                    assert fault.attempts() == fault.rejected_attempts() == 0
+                    folder = owner.post(
+                        "/api/setup/folder",
+                        {
+                            "purpose": "download",
+                            "local": "/data/complete",
+                            "client_path": "/downloads/complete",
+                        },
+                    )
+                    assert (
+                        folder["verification"] == "existing-file"
+                        and folder["sample"]["local"] == sample
+                    )
+                    assert folder["sample"]["client"] == sample.replace("/data/", "/downloads/", 1)
+                    assert owner.get("/api/setup")["download_folder"] == "/data/complete"
+                assert not (case / "data/complete" / Path(sample).name).exists()
+                registrations = sandbox.rpc(
+                    sandbox.ip(roles["transmission"]), "torrent-get", fields=["hashString"]
+                )
+                assert not registrations["arguments"]["torrents"]
+                assert fault.attempts() == fault.rejected_attempts() == 0
+            finally:
+                owner.http.close()
             probe = """
 from pathlib import Path
 from torrentlinker.transmission import TransmissionApi
