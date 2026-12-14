@@ -165,6 +165,12 @@ class AutoTidy:
             if not torrent.files:
                 observed.discard(infohash)
                 continue
+            # A stopped or queued torrent may have been seen at 0% before the client
+            # checked existing archive data. Its explicit zero transfer rules out an unpack.
+            if watching and torrent.downloaded == 0 and self._archive(torrent) is not None:
+                with self._lock, self._db:
+                    self._db.execute("DELETE FROM seen WHERE client=? AND hash=?", key)
+                continue
             if not known:
                 if self._archive(torrent) is None:
                     continue

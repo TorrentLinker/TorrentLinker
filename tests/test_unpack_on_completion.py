@@ -285,3 +285,62 @@ def test_rechecking_existing_archive_pieces_is_not_a_download(world):
         assert tidy.results() == []
     finally:
         tidy.close()
+
+
+@pytest.mark.parametrize("initial", ["stoppedDL", "queuedDL"])
+def test_a_queued_archive_becoming_complete_without_a_transfer_is_left_seeding(world, initial):
+    downloads, torrent = _downloads(world)
+    roots = [downloads]
+    tidy = AutoTidy(
+        world.data, lambda *args: None, unpack_on_completion=lambda: True, background=False
+    )
+    calls = []
+
+    def files(infohash):
+        calls.append(infohash)
+        return torrent.files
+
+    try:
+        # The client API used by poll omits file lists until a completed hash needs them.
+        for state in (initial, "checkingDL", "uploading", "uploading"):
+            snapshot = replace(
+                torrent,
+                files={},
+                progress=1.0 if state == "uploading" else 0,
+                state=state,
+                downloaded=0,
+            )
+            assert tidy.tick("default", [snapshot], roots, files) == []
+        assert len(calls) <= 1  # stop requesting this unchanged seed's file list
+        assert tidy.results() == []
+        assert (downloads / RELEASE / f"{RELEASE}.zip").is_file()
+        assert not (downloads / RELEASE / RELEASE).exists()
+    finally:
+        tidy.close()
+
+
+def test_unpack_guard_preserves_normal_ranging_for_an_observed_film(world):
+    downloads, torrent = _downloads(world)
+    movie = downloads / RELEASE / (RELEASE + ".mkv")
+    movie.write_bytes(b"movie")
+    observed = replace(
+        torrent,
+        files={str(movie.relative_to(downloads)): movie.stat().st_size},
+        progress=0,
+        state="queuedDL",
+        downloaded=0,
+    )
+    queued = []
+    tidy = AutoTidy(
+        world.data,
+        lambda *args: queued.append(args),
+        unpack_on_completion=lambda: True,
+        background=False,
+    )
+    try:
+        assert tidy.tick("default", [observed], [downloads]) == []
+        done = replace(observed, progress=1.0, state="uploading")
+        assert tidy.tick("default", [done], [downloads]) == ["queued"]
+        assert len(queued) == 1
+    finally:
+        tidy.close()
