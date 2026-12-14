@@ -131,6 +131,7 @@ def test_the_owner_adds_tests_and_removes_a_webhook_whose_address_stays_masked(s
         dialog.get_by_label("Nom", exact=True).fill("Discord de la maison")
         dialog.get_by_label("Adresse (URL)", exact=True).fill(address)
         dialog.get_by_label("Format", exact=True).select_option("discord")
+        expect(dialog.get_by_role("checkbox", name="Remplacements c411")).not_to_be_checked()
         dialog.get_by_role("checkbox", name="Échecs").uncheck()
         shot(page, "1b-webhooks-dialog")
         dialog.get_by_role("button", name="Ajouter", exact=True).click()
@@ -180,11 +181,19 @@ def test_the_owner_adds_tests_and_removes_a_webhook_whose_address_stays_masked(s
         row.get_by_role("button", name="Modifier").click()
         edit = panel.locator("dialog[open]")
         expect(edit.locator(".hook-masked code")).to_have_text("https://hooks.example/…")
+        option = edit.get_by_role("checkbox", name="Remplacements c411")
+        expect(option).not_to_be_checked()
+        option.check()
         edit.get_by_label("Nom", exact=True).fill("Discord du salon")
         edit.get_by_role("button", name="Enregistrer", exact=True).click()
         expect(card.locator(".hook-row")).to_contain_text("Discord du salon", timeout=5000)
         hook = api.get("/api/webhooks").json()["webhooks"][0]
         assert hook["name"] == "Discord du salon" and hook["url"] == "https://hooks.example/…"
+        expect(card.locator(".hook-tags")).to_contain_text("Remplacements c411")
+        assert hook["categories"] == ["downloads", "requests", "cross-seed", "c411-replacements"]
+        row.get_by_role("button", name="Modifier").click()
+        expect(option).to_be_checked()
+        edit.get_by_role("button", name="Annuler").click()
         assert app.state.webhooks.secrets.get(f"webhook:{hook['id']}") == address
 
         page.once("dialog", lambda dialog: dialog.accept())

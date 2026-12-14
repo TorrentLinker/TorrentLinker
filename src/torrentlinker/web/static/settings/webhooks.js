@@ -4,6 +4,7 @@ const hookFormats = () => ({ json: say("Generic JSON", "JSON générique"), disc
 const hookCategories = () => ({
   downloads: say("Downloads", "Téléchargements"), requests: say("Requests", "Demandes"),
   "cross-seed": "Cross-seed", failures: say("Failures", "Échecs"),
+  "c411-replacements": say("c411 replacements", "Remplacements c411"),
 });
 async function settingsWebhooks(parent) {
   const [list, lost] = await Promise.all([connectionApi("webhooks"), connectionApi("webhooks/failures")]);
@@ -90,7 +91,7 @@ function webhookDialog(hook, done) {
   const boxes = {};
   for (const [id, label] of Object.entries(hookCategories())) {
     const row = element("label", undefined, "settings-check");
-    const box = element("input"); box.type = "checkbox"; box.checked = hook ? hook.categories.includes(id) : true;
+    const box = element("input"); box.type = "checkbox"; box.checked = hook ? hook.categories.includes(id) : id !== "c411-replacements";
     boxes[id] = box; row.append(box, ` ${label}`); receives.append(row);
   }
   const footer = element("div", undefined, "settings-actions");

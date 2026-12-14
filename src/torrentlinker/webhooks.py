@@ -30,7 +30,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 FORMATS = ("json", "discord", "ntfy", "gotify")
 REPLACEMENT_CATEGORY = "c411-replacements"
-CATEGORIES = ("downloads", "requests", "cross-seed", "failures", REPLACEMENT_CATEGORY)
+DEFAULT_CATEGORIES = ("downloads", "requests", "cross-seed", "failures")
+CATEGORIES = (*DEFAULT_CATEGORIES, REPLACEMENT_CATEGORY)
 ATTEMPTS = 4  # the first try and three more
 BACKOFF = 30.0  # seconds, doubled after each failed try
 TIMEOUT = 10.0

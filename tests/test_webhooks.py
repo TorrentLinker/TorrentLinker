@@ -203,6 +203,17 @@ def test_the_api_adds_lists_tests_and_removes_a_webhook(tmp_path, stub):
             "/api/webhooks",
             json={"name": "ntfy", "url": stub.url, "format": "ntfy", "categories": ["failures"]},
         )
+        legacy = browser.post("/api/webhooks", json={"url": stub.url}).json()
+        defaults = ["downloads", "requests", "cross-seed", "failures"]
+        assert legacy["categories"] == defaults
+        subscribed = browser.put(
+            f"/api/webhooks/{made.json()['id']}",
+            json={"format": "ntfy", "categories": ["failures", "c411-replacements"]},
+        )
+        assert subscribed.json()["categories"] == ["failures", "c411-replacements"]
+        hooks = browser.get("/api/webhooks").json()["webhooks"]
+        assert next(hook for hook in hooks if hook["id"] == legacy["id"])["categories"] == defaults
+        assert browser.delete(f"/api/webhooks/{legacy['id']}").is_success
         assert made.status_code == 201 and "SECRET-TOKEN" not in made.text
         hook_id = made.json()["id"]
         assert "SECRET-TOKEN" not in browser.get("/api/webhooks").text

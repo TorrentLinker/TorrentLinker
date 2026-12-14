@@ -6,14 +6,14 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from torrentlinker.webhooks import CATEGORIES, FORMATS, Webhooks
+from torrentlinker.webhooks import CATEGORIES, DEFAULT_CATEGORIES, FORMATS, Webhooks
 
 
 class Hook(BaseModel):
     name: str = Field(default="", max_length=80)
     url: str = Field(default="", max_length=1000)  # empty on an edit: the stored one stays
     format: str = "json"
-    categories: list[str] = Field(default_factory=lambda: list(CATEGORIES))
+    categories: list[str] = Field(default_factory=lambda: list(DEFAULT_CATEGORIES))
 
 
 def webhook_routes(app: FastAPI, hooks: Webhooks) -> None:
