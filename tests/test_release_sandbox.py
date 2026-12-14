@@ -308,6 +308,37 @@ def test_up_refuses_a_preexisting_container_with_ram_backed_shared_memory(
     assert ("docker", "start", "tlrel-tracker") not in calls
 
 
+@pytest.mark.parametrize(("build", "stale"), [(False, False), (False, True), (True, True)])
+def test_up_only_reuses_the_app_if_its_image_is_current(
+    docker, tmp_path, monkeypatch, build, stale
+):
+    calls, answers = docker
+    monkeypatch.setattr(sandbox, "wait", lambda roles: None)
+    answers["docker ps -aq"] = "existing-app"
+    answers["docker images -q"] = "short-image-id"
+    answers["docker network inspect"] = "10.9.0.0/16"
+    answers["docker inspect -f {{json .Mounts}}"] = json.dumps(
+        [
+            {"Destination": target, "Source": str(source), "Type": "bind", "RW": True}
+            for target, source in sandbox.runtime_mounts(tmp_path, "tl").items()
+        ]
+    )
+    wanted = "sha256:" + "a" * 64
+    existing = "sha256:" + "b" * 64 if stale else wanted
+    answers["docker inspect -f {{.Image}} tlrel-tl"] = existing
+    answers["docker image inspect -f {{.Id}} " + sandbox.IMAGE] = wanted
+    if stale:
+        with pytest.raises(SystemExit, match="recreate tlrel-tl") as refused:
+            sandbox.up(tmp_path, ["tl"], build=build)
+        assert wanted in str(refused.value) and existing in str(refused.value)
+    else:
+        sandbox.up(tmp_path, ["tl"], build=build)
+    assert (("docker", "start", "tlrel-tl") in calls) is (not stale)
+    if build:
+        built = next(i for i, args in enumerate(calls) if args[:2] == ("docker", "build"))
+        assert built < calls.index(("docker", "image", "inspect", "-f", "{{.Id}}", sandbox.IMAGE))
+
+
 def test_the_torrentlinker_container_is_the_sandbox_image_with_the_data_folder(tmp_path):
     cmd = sandbox.command("tl", tmp_path)
     assert cmd[-1] == "torrentlinker:sandbox-beta52"

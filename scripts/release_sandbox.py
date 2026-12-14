@@ -490,6 +490,13 @@ def up(base: Path, roles: list[str], *, build: bool = False) -> None:
                 raise SystemExit(
                     f"recreate {name(role)} with writable SSD mounts for /tmp and /dev/shm"
                 )
+            if role == "tl":
+                existing = run("docker", "inspect", "-f", "{{.Image}}", name(role))
+                wanted = run("docker", "image", "inspect", "-f", "{{.Id}}", IMAGE)
+                if existing != wanted:
+                    raise SystemExit(
+                        f"recreate {name(role)}: its image is {existing}, but {IMAGE} is {wanted}"
+                    )
             run("docker", "start", name(role), check=False)
         else:
             run(*command(role, base))
