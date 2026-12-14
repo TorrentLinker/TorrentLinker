@@ -208,6 +208,10 @@ class SettingsBridge(ViewBridge):
                     else None
                 )
 
+                if operation in {"import", "rollback"}:
+                    # An interrupted import can already have saved some settings.
+                    view.changed.emit()
+
                 def work():
                     if importer is not None:
                         if operation == "import":
@@ -331,19 +335,9 @@ class SettingsView(BundledView):
     diagnostics_requested = Signal()
 
     def arr_importer(self):
-        """The Radarr import of the current client, over the Follows of the agent service and the
-        Files storage of the configuration folder (one importer, so one run at a time)."""
-        setup = self.workspace.setup
-        if self._arr_importer is None or self._arr_importer.setup is not setup:
-            from torrentlinker.arr_import import ArrImport
-            from torrentlinker.file_storage import FileStorage
-
-            if self.agent_service is None:
-                raise ValueError("The import is unavailable.")
-            follows = self.agent_service().feed_control.follows
-            storage = FileStorage(setup.path.parent, getattr(setup, "roots", ()))
-            self._arr_importer = ArrImport(setup, follows, storage)
-        return self._arr_importer
+        if self._arr_importer is None:
+            raise ValueError("The import is unavailable.")
+        return self._arr_importer()
 
     def __init__(
         self,
@@ -353,12 +347,13 @@ class SettingsView(BundledView):
         assistant_service=None,
         companion_action=None,
         agent_service=None,
+        arr_importer=None,
         community_service=None,
         agent_endpoint="",
     ):
         self.workspace = workspace
         self.pending = 0
-        self._arr_importer = None
+        self._arr_importer = arr_importer
         self.assistant_service = assistant_service
         self.companion_action = companion_action
         self.agent_service = agent_service
@@ -416,13 +411,21 @@ class SettingsPage(QWidget):
                 stack.enter_context(owner.agent_runtime.editing_settings())
             if owner.agent_runtime.setup.settings != setup.settings:
                 owner.agent_runtime.reset(setup.settings)
-            view.agent_endpoint = owner.agent_runtime.url
-            view.refresh()
+            if view.agent_endpoint != owner.agent_runtime.url:
+                view.agent_endpoint = owner.agent_runtime.url
+                view.refresh()
             return assistant
 
         def agents():
             service()
             return owner.agent_runtime.service
+
+        def importer():
+            service()
+            # Follows validates profiles against the runtime settings. Keep the editor on that
+            # same object so closing Settings preserves imported profiles and rollback changes.
+            setup.settings = owner.agent_runtime.setup.settings
+            return owner.agent_runtime.app.state.arr_import
 
         def community():
             from torrentlinker.community_site import community_site
@@ -457,6 +460,7 @@ class SettingsPage(QWidget):
             section=section,
             assistant_service=service,
             agent_service=agents,
+            arr_importer=importer,
             community_service=community,
             companion_action=companion,
         )
