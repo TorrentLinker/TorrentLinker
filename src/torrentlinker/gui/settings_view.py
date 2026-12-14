@@ -188,24 +188,28 @@ class SettingsBridge(ViewBridge):
                     done(None)
                     return
 
+                operation = body.get("action")
+                app = body.get("app")
+                if operation != "state" and app not in {
+                    "sonarr",
+                    "radarr",
+                    "lidarr",
+                    "whisparr",
+                    "readarr",
+                    "mylar",
+                    "kapowarr",
+                }:
+                    raise ValueError("Unknown source application.")
+                # Acquiring the importer can start the desktop service and refresh this Qt view.
+                # Only its network and database work belongs on the worker.
+                importer = (
+                    view.arr_importer()
+                    if operation in {"import", "import-status", "download-clients", "rollback"}
+                    else None
+                )
+
                 def work():
-                    connections = ArrConnections(workspace.setup)
-                    operation = body.get("action")
-                    if operation == "state":
-                        return connections.visible()
-                    app = body.get("app")
-                    if app not in {
-                        "sonarr",
-                        "radarr",
-                        "lidarr",
-                        "whisparr",
-                        "readarr",
-                        "mylar",
-                        "kapowarr",
-                    }:
-                        raise ValueError("Unknown source application.")
-                    if operation in {"import", "import-status", "download-clients", "rollback"}:
-                        importer = view.arr_importer()
+                    if importer is not None:
                         if operation == "import":
                             if app in {"readarr", "mylar", "kapowarr"}:
                                 value = body.get("value", {})
@@ -219,6 +223,9 @@ class SettingsBridge(ViewBridge):
                         if operation == "rollback":
                             return importer.rollback(app, str(body["value"]["run_id"]))
                         return importer.download_clients(app)
+                    connections = ArrConnections(workspace.setup)
+                    if operation == "state":
+                        return connections.visible()
                     if operation == "preview":
                         return connections.preview(app)
                     if operation == "disconnect":

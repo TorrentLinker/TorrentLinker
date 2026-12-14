@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import threading
 
 import pytest
 
@@ -60,9 +61,12 @@ def test_the_desktop_bridges_the_radarr_and_sonarr_imports(qtbot, tmp_path, app)
     from tests.settings_support import settings_page
 
     calls = []
+    owner_thread = threading.get_ident()
+    factory_threads = []
 
     class Importer:
         def run(self, app, *, confirm_disable_clients=False):
+            assert threading.get_ident() != owner_thread
             calls.append(("run", app, confirm_disable_clients))
             return {"status": "waiting"}
 
@@ -79,7 +83,12 @@ def test_the_desktop_bridges_the_radarr_and_sonarr_imports(qtbot, tmp_path, app)
             return [{"id": 1, "name": "qBittorrent", "implementation": "", "enabled": True}]
 
     dialog = settings_page(qtbot, tmp_path)
-    dialog.view.arr_importer = lambda: Importer()
+
+    def importer():
+        factory_threads.append(threading.get_ident())
+        return Importer()
+
+    dialog.view.arr_importer = importer
     answers = []
     dialog.view.bridge.response.connect(lambda _, value: answers.append(json.loads(value)))
     client = dialog.setup.settings.active_client_id
@@ -96,6 +105,7 @@ def test_the_desktop_bridges_the_radarr_and_sonarr_imports(qtbot, tmp_path, app)
             message["value"] = value
         dialog.view.bridge.requestAsync(number, "arr", json.dumps(message))
     qtbot.waitUntil(lambda: len(answers) == 5, timeout=10000)
+    assert set(factory_threads) == {owner_thread}, "the native importer belongs to the Qt window"
     assert sorted(calls) == [
         ("clients", app),
         ("rollback", app, "r1"),
