@@ -276,6 +276,7 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       if (newCommand) {
         commandId = next.command.id;
+        if (next.command.replacements) repl.on = true;
         query = next.command.hash || "";
         hashes = next.command.hashes || [];
         if (typeof next.command.tracker === "string") filters.tracker = next.command.tracker;

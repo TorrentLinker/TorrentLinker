@@ -19,6 +19,25 @@ async function loadNotifications() {
   controls.append(seen, settings); root.append(controls);
   for (const item of data.notices) {
     const card = requestNode("section", undefined, "card");
+    if (item.kind === "c411-replacements" && state.actor?.owner) {
+      card.dataset.noticeKind = item.kind;
+      const count = (n, singular, plural) => n ? n + " " + (n === 1 ? singular : plural) : "";
+      const summary = [
+        count(item.removed, say("torrent removed", "torrent retiré"), say("torrents removed", "torrents retirés")),
+        count(item.superseded, say("new version", "nouvelle version"), say("new versions", "nouvelles versions")),
+      ].filter(Boolean).join(" · ");
+      const open = requestNode("button", say("View proposals", "Voir les propositions"));
+      open.onclick = (event) => guard(async () => {
+        await navigate("torrents");
+        await shellSelectClient("all");
+        torrentsCommand = {id: ++torrentsSequence, replacements: true};
+        torrentsEnvironment();
+      }, event.currentTarget);
+      card.append(requestNode("h3", say("c411 replacements", "Remplacements c411")),
+        requestNode("p", summary), open);
+      root.append(card);
+      continue;
+    }
     card.append(requestNode("h3", item.title), requestNode("p", `${requestState(item.state)} · ${new Date(item.created * 1000).toLocaleString()}`));
     if (item.note) card.append(requestNode("p", item.note));
     root.append(card);
