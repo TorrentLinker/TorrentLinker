@@ -498,27 +498,36 @@ def create_app(
 
         def auto_tidy_loop() -> None:
             """Range the downloads that finished in a provenance with Auto on."""
-            while not shutdown.wait(60):
+            # Inventory existing archives at startup so a download in the first minute is seen.
+            delay = 0 if feature_on("ranger") and file_storage.unpack_on_completion() else 60
+            while not shutdown.wait(delay):
+                initial_inventory = delay == 0
+                delay = 60
                 try:
                     with activities["ranger"].operation() as allowed:
                         if not allowed:
+                            auto_tidy.retain_archive_polls(set())
                             continue
                         roots = board.auto_roots()
-                        for profile in service.settings.client_profiles if roots else ():
-                            if profile.enabled:
-                                try:
-                                    from torrentlinker.paths import MappedQbit, PathMapper
+                        profiles = [
+                            p for p in service.settings.client_profiles if p.enabled and roots
+                        ]
+                        auto_tidy.retain_archive_polls({p.id for p in profiles})
+                        for profile in profiles:
+                            try:
+                                from torrentlinker.paths import MappedQbit, PathMapper
 
-                                    setup = for_client(profile.id).setup
-                                    client = MappedQbit(
-                                        setup.client(), PathMapper(setup.settings.path_mappings)
-                                    )
-                                    auto_tidy.poll(profile.id, client, roots)
-                                except Exception:
-                                    logger.warning(
-                                        "Auto could not check client %s.", profile.id, exc_info=True
-                                    )
-                        ranger.reconcile()
+                                setup = for_client(profile.id).setup
+                                client = MappedQbit(
+                                    setup.client(), PathMapper(setup.settings.path_mappings)
+                                )
+                                auto_tidy.poll(profile.id, client, roots)
+                            except Exception:
+                                logger.warning(
+                                    "Auto could not check client %s.", profile.id, exc_info=True
+                                )
+                        if not initial_inventory:
+                            ranger.reconcile()
                 except Exception:  # noqa: BLE001 - tried again a minute later
                     logger.warning("Auto could not run.", exc_info=True)
 

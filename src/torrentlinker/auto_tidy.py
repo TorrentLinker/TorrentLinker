@@ -28,6 +28,7 @@ from torrentlinker.media import VIDEO
 from torrentlinker.music_organisation import AUDIO
 from torrentlinker.storage_moves import refusal
 
+MEDIA_SUFFIXES = {*VIDEO, *AUDIO, ".m4b"}
 ACTOR = "Rangement automatique"
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ class AutoTidy:
         # Owner's webhooks (#265).
         self.completed = completed
         self._jobs: queue.Queue[tuple[str, Any, Path] | None] = queue.Queue()
+        self._archive_polls: dict[str, tuple[set[Path], set[str]]] = {}
         self._pending: set[tuple[str, str]] = set()
         self._worker: threading.Thread | None = None
         self._lock = threading.RLock()
@@ -100,6 +102,11 @@ class AutoTidy:
         """Read completion from the mapped client even when no UI refresh is running."""
         return self.tick(client_id, client.torrents(with_files=False), roots, client.files)
 
+    def retain_archive_polls(self, clients: set[str]) -> None:
+        """A re-enabled client starts with its current inventory as the baseline."""
+        for client_id in self._archive_polls.keys() - clients:
+            del self._archive_polls[client_id]
+
     def tick(
         self,
         client_id: str,
@@ -111,17 +118,25 @@ class AutoTidy:
         `files(hash)` reads a finished torrent's files from its client: the snapshot the
         loop gets is read without them."""
         if not self.enabled():
+            self._archive_polls.pop(client_id, None)
             return []
+        watching = bool(roots) and self.unpack_on_completion()
+        previous_roots, previous_hashes = self._archive_polls.get(client_id, (set(), set()))
+        observed: set[str] = set()
         queued = []
         for torrent in torrents:
+            infohash = torrent.hash.lower()
+            if watching:
+                observed.add(infohash)
             where = Path(torrent.save_path)
             root = next((r for r in roots if where == r or where.is_relative_to(r)), None)
-            if root is None:
+            if root is None or "cross-seed" in torrent.tags:
                 continue
-            key = (client_id, torrent.hash.lower())
+            key = (client_id, infohash)
             with self._lock, self._db:
                 if torrent.progress < 1:
-                    self._db.execute("INSERT OR IGNORE INTO seen VALUES (?,?)", key)
+                    if not refusal(torrent) and "check" not in torrent.state.lower():
+                        self._db.execute("INSERT OR IGNORE INTO seen VALUES (?,?)", key)
                     continue
                 known = self._db.execute(
                     "SELECT 1 FROM seen WHERE client=? AND hash=?", key
@@ -129,21 +144,38 @@ class AutoTidy:
                 tidied = self._db.execute(
                     "SELECT 1 FROM tidied WHERE client=? AND hash=?", key
                 ).fetchone()
-            if not known or tidied or "check" in torrent.state.lower():
+            # A small archive can arrive and finish entirely between inventories. Only a
+            # new hash in a continuously watched folder qualifies. Historical archives and
+            # torrents moved from elsewhere in the same client are already in the baseline.
+            fresh = watching and root in previous_roots and infohash not in previous_hashes
+            if tidied or (not known and not fresh):
                 continue
-            if refusal(torrent):
-                continue  # under Reseed Verification or a Link Folder: never moved
-            if self.owner_of(where):
-                continue  # managed by another app: left alone, looked at again next minute
+            if not known and not torrent.downloaded:
+                continue
+            if refusal(torrent) or "check" in torrent.state.lower() or self.owner_of(where):
+                if fresh:
+                    observed.discard(infohash)  # reconsider when the check or ownership ends
+                continue
             if not torrent.files and files is not None:
                 try:
                     torrent = replace(torrent, files=files(torrent.hash))
-                except Exception:  # noqa: BLE001 - the client did not answer: next minute
+                except Exception:  # noqa: BLE001 - a transient RPC failure: next poll
+                    observed.discard(infohash)
                     continue
             if not torrent.files:
-                continue  # its files are not known yet: tried again next minute
+                observed.discard(infohash)
+                continue
+            if not known:
+                if self._archive(torrent) is None:
+                    continue
+                with self._lock, self._db:
+                    self._db.execute("INSERT OR IGNORE INTO seen VALUES (?,?)", key)
             if state := self._queue(client_id, torrent, root):
                 queued.append(state)
+        if watching:
+            self._archive_polls[client_id] = (set(roots), observed)
+        else:
+            self._archive_polls.pop(client_id, None)
         return queued
 
     def range_one(
@@ -243,6 +275,8 @@ class AutoTidy:
         found = []
         for name in sorted(torrent.files):
             low = Path(name).name.lower()
+            if Path(low).suffix in MEDIA_SUFFIXES:
+                return None  # Auto ranges the media itself in a mixed release
             if low.endswith((".zip", ".7z")):
                 found.append(name)
             elif low.endswith(".rar") and not _later_volume(low):

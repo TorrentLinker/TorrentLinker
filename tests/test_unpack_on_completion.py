@@ -188,3 +188,100 @@ def test_a_finished_download_is_announced_for_the_webhooks(world):
     tidy.tick("c", [torrent], roots)
     tidy.tick("c", [replace(torrent, progress=1.0, state="uploading")], roots)
     assert told == [(RELEASE, "queued")]
+
+
+def test_a_fast_archive_finishing_between_polls_is_unpacked_once(world):
+    downloads, torrent = _downloads(world)
+    done = replace(torrent, progress=1.0, state="uploading", downloaded=torrent.total_size)
+    old = replace(done, hash="a" * 40)
+    roots = [downloads]
+    queued: list = []
+    tidy = AutoTidy(
+        world.data,
+        lambda *args: queued.append(args),
+        unpack_on_completion=lambda: True,
+        background=False,
+    )
+    try:
+        # The existing completed archive is already seeding when Auto starts.
+        assert tidy.tick("default", [old], roots) == []
+        assert tidy.tick("default", [old, done], roots) == ["queued"]
+        assert tidy.tick("default", [old, done], roots) == []
+        assert [row["hash"] for row in tidy.results()] == [done.hash]
+        assert len(queued) == 1
+        assert (downloads / RELEASE / RELEASE / f"{RELEASE}.mkv").read_bytes() == b"g" * 40
+    finally:
+        tidy.close()
+
+
+def test_fast_archive_retries_file_lookup_after_a_temporary_failure(world):
+    downloads, torrent = _downloads(world)
+    done = replace(
+        torrent, progress=1.0, state="uploading", downloaded=torrent.total_size, files={}
+    )
+    roots = [downloads]
+
+    def unavailable(_hash):
+        raise ConnectionError("client restarting")
+
+    tidy = AutoTidy(
+        world.data, lambda *args: None, unpack_on_completion=lambda: True, background=False
+    )
+    try:
+        assert tidy.tick("default", [], roots) == []
+        assert tidy.tick("default", [done], roots, unavailable) == []
+        assert tidy.tick("default", [done], roots, lambda _: torrent.files) == ["queued"]
+    finally:
+        tidy.close()
+
+
+@pytest.mark.parametrize(
+    "reason", ["outside", "new-root", "disabled", "mixed", "existing-data", "unknown-bytes", "twin"]
+)
+def test_a_fast_completion_only_unpacks_a_new_archive_in_a_watched_folder(world, reason):
+    downloads, torrent = _downloads(world)
+    done = replace(torrent, progress=1.0, state="uploading", downloaded=torrent.total_size)
+    roots = [downloads]
+    tidy = AutoTidy(
+        world.data, lambda *args: None, unpack_on_completion=lambda: True, background=False
+    )
+    try:
+        if reason == "outside":
+            tidy.tick("default", [replace(done, save_path=downloads.parent)], roots)
+        else:
+            tidy.tick(
+                "default", [], [downloads.parent / "other"] if reason == "new-root" else roots
+            )
+        if reason == "disabled":
+            tidy.retain_archive_polls(set())
+        elif reason == "mixed":
+            done = replace(done, files={**done.files, "trailer.mkv": 42})
+        elif reason == "existing-data":
+            done = replace(done, downloaded=0)
+        elif reason == "unknown-bytes":
+            done = replace(done, downloaded=None)
+        elif reason == "twin":
+            done = replace(done, tags=frozenset({"cross-seed"}))
+        assert tidy.tick("default", [done], roots) == []
+        assert tidy.results() == []
+        assert not (downloads / RELEASE / RELEASE).exists()
+    finally:
+        tidy.close()
+
+
+def test_rechecking_existing_archive_pieces_is_not_a_download(world):
+    downloads, torrent = _downloads(world)
+    tidy = AutoTidy(
+        world.data, lambda *args: None, unpack_on_completion=lambda: True, background=False
+    )
+    try:
+        # The client hashes existing data before it starts a cross-seed twin.
+        checking = replace(torrent, state="checkingDL", progress=0.0, downloaded=0)
+        done = replace(
+            torrent, state="uploading", progress=1.0, downloaded=0, tags=frozenset({"cross-seed"})
+        )
+        assert tidy.tick("default", [checking], [downloads]) == []
+        assert tidy.tick("default", [done], [downloads]) == []
+        assert tidy.results() == []
+    finally:
+        tidy.close()
