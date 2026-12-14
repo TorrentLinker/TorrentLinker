@@ -141,3 +141,47 @@ def test_the_unpack_on_completion_switch_is_off_until_the_owner_turns_it_on(serv
     reply = browser.post("/api/files/organisation/unpack-on-completion", json={"on": True})
     assert reply.status_code == 200 and reply.json() == {"unpack_on_completion": True}
     assert board(browser)["unpack_on_completion"] is True
+
+
+def test_ranger_hardlinks_a_film_that_started_seeding_after_the_summary(server, monkeypatch):
+    from tests.fake_qbit import FakeQbit
+    from torrentlinker.domain import Torrent
+
+    app, browser, old, films, _ = server
+    monkeypatch.setattr("torrentlinker.web.app.SEEDING_FOR", 600)
+    client = FakeQbit()
+    setup = app.state.agent_service.setup
+    setup.connector = lambda *args: client
+    setup.configured = True
+    for path, role, kind in ((old, "prov", ""), (films, "lib", "films")):
+        browser.post(
+            "/api/files/organisation/role", json={"path": str(path), "role": role, "kind": kind}
+        ).raise_for_status()
+    browser.post("/api/files/organisation/link-into-library", json={"on": True}).raise_for_status()
+    board(browser)
+    summary = browser.post("/api/files/organisation/summary", json={"paths": [str(old)]})
+    assert summary.json()["n"] == 1
+
+    source = next(old.glob("Moon*.mkv"))
+    key = "a" * 40
+    client.by_hash[key] = Torrent(
+        key,
+        source.name,
+        old,
+        {source.name: source.stat().st_size},
+        content_path=source,
+        progress=1.0,
+        state="uploading",
+    )
+    cached = browser.post("/api/files/organisation/summary", json={"paths": [str(old)]})
+    assert cached.json()["torrents"] == 0  # the board still shows its earlier snapshot
+    browser.post("/api/files/organisation/ranger", json={"paths": [str(old)]}).raise_for_status()
+    for _ in range(100):
+        tasks = browser.get("/api/files/tasks").json()["tasks"]
+        if tasks and tasks[0]["state"] not in ("queued", "running"):
+            break
+        time.sleep(0.05)
+    assert tasks[0]["state"] == "done", tasks[0]["items"]
+    named = films / "Moon (2009)" / "Moon (2009).mkv"
+    assert source.is_file() and named.samefile(source)
+    assert client.by_hash[key].save_path == old and client.by_hash[key].is_seeding

@@ -688,7 +688,7 @@ def create_app(
             target.client(), PathMapper(target.settings.path_mappings), target.store.cached_torrent
         )
 
-    def seeding(*, selected: Path | None = None) -> list[tuple[Path, dict[str, Any]]]:
+    def seeding(selected: Path | None = None) -> list[tuple[Path, dict[str, Any]]]:
         """What each torrent puts on disk, read from the clients themselves every few seconds.
         Fichiers moves a seeded file through its client and copies a free one: a client that
         cannot answer stops the move rather than have its files taken for free."""
@@ -744,8 +744,9 @@ def create_app(
                     "quels fichiers il partage."
                 ) from error
             rows += [(client_id, name, torrent) for torrent in live]
-        seeding_cache.update(at=time.monotonic(), seeds=seeds_of(rows) + originals)
-        return seeding_cache["seeds"]
+        seeds = seeds_of(rows) + originals
+        seeding_cache.update(at=time.monotonic(), seeds=seeds)
+        return seeds
 
     def annotate_entries(folder: Path, entries: list[dict[str, Any]]) -> None:
         """Explorateur's rows know their film and the torrent that seeds them."""
@@ -947,6 +948,7 @@ def create_app(
         lambda old, new: replace_library(service, accounts, old, new),
         release_media=release_media,
         replacement_holds=replacements.holds_for_library,
+        current_seeds=seeding,
     )
     ranger = RangerQueue(directory, board, lambda: app.state.file_tasks)
     app.state.file_tasks.shutdown_requested = shutdown.is_set

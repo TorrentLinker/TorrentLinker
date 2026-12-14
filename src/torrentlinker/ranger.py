@@ -205,6 +205,7 @@ class Board:
         threaded: bool = True,
         release_media: Callable[[str, str], dict] = lambda client, key: {},
         replacement_holds: Callable[[Path, Iterable[tuple[str, str]]], bool] = lambda *_: False,
+        current_seeds: Callable[[Path], list[tuple[Path, dict[str, Any]]]] | None = None,
     ) -> None:
         self.storage, self.organisation, self.media = storage, organisation, media
         self.library_folders, self.download_folders = library_folders, download_folders
@@ -212,6 +213,7 @@ class Board:
         self.link_root_of, self.register_library, self.swap = link_root_of, register_library, swap
         self.release_media = release_media
         self.replacement_holds = replacement_holds
+        self.current_seeds = current_seeds or (lambda path: self.seeds())
         self.threaded = threaded
         self._scans: dict[str, dict[str, Any]] = {}
         self._bodies: dict[str, dict[str, Any]] = {}
@@ -1999,7 +2001,9 @@ class Board:
                     return {"skip": "Source no longer present in the managed folder."}
         if not os.path.lexists(top):
             return {"error": f"{top} n'existe plus."}
-        index = SeedIndex(self.seeds())
+        # A download can finish between the summary and the job. Choose its move or
+        # hardlink using current client ownership, including torrents sharing a sidecar.
+        index = SeedIndex(self.current_seeds(top))
         if entry.get("automatic_backlog") and top.is_file() and part_number(top.name):
             for member in index.under(str(top)):
                 if top.parent != Path(member["save_path"]) and self._registered_series(
