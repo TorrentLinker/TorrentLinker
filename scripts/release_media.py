@@ -8,7 +8,9 @@ per release under `root` and returns the `Release` rows the local Torznab server
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import shutil
 import subprocess
 import zipfile
@@ -68,9 +70,10 @@ def video(
     path: Path,
     *,
     hue: int = 0,
-    seconds: int = 3,
+    seconds: float = 3,
     subtitles: tuple[str, ...] = (),
     size: str = "320x180",
+    bitexact: bool = False,
 ) -> Path:
     """A short MKV (H.264 + AAC), with embedded SRT and/or ASS text tracks when asked."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,6 +93,17 @@ def video(
         codecs += [f"-c:s:{number}", "ass" if kind == "ass" else "srt"]
         codecs += [f"-metadata:s:s:{number}", f"language={'eng' if kind == 'ass' else 'fre'}"]
     try:
+        if bitexact:
+            codecs += [
+                "-fflags",
+                "+bitexact",
+                "-flags:v",
+                "+bitexact",
+                "-flags:a",
+                "+bitexact",
+                "-threads:v",
+                "1",
+            ]
         ffmpeg(*inputs, *maps, *codecs, "-shortest", str(path))
     finally:
         for text in texts:
@@ -300,12 +314,15 @@ def build_media(root: Path) -> list[Release]:
     return made
 
 
-def make_torrent(folder: Path, announce: str = TRACKER) -> tuple[bytes, str]:
+def make_torrent(
+    folder: Path, announce: str = TRACKER, *, source: str | None = None, private: bool = False
+) -> tuple[bytes, str]:
     """The metainfo of a release folder, announcing to the sandbox tracker, and its infohash."""
     import torf
 
     torrent = torf.Torrent(path=folder, trackers=[announce], created_by="release-sandbox")
-    torrent.private = False
+    torrent.source = source
+    torrent.private = private
     torrent.generate()
     torrent.validate()
     return torrent.dump(), str(torrent.infohash)
@@ -337,7 +354,6 @@ def write_catalogue(
 
 def write_indexer_sources(case: Path) -> dict[str, list[dict]]:
     """Six independent movie editions for the Torznab/Newznab import rehearsal."""
-    import hashlib
     import xml.etree.ElementTree as ET
     from email.utils import formatdate
 
@@ -390,3 +406,63 @@ def write_indexer_sources(case: Path) -> dict[str, list[dict]]:
         (backend / "releases.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
         sources[source] = rows
     return sources
+
+
+def write_completion_sources(case: Path) -> dict[str, dict]:
+    """A cross-seed pair and three archive downloads for a fresh L11 sandbox."""
+    root = case / "seeder/complete"
+    indexer = case / "indexer"
+    harbour, tr4ker = "harbour", "tr4ker"
+    name = "Nosferatu.1922.MULTi.720p.WEB.x264-L11"
+    movie = video(root / name / (name + ".mkv"), size="1280x720", bitexact=True)
+    # Separate fresh test runs at the internal tracker even when their bytes are identical.
+    swarm = hashlib.sha256(str(case.resolve()).encode()).hexdigest()[:16]
+    result = {}
+
+    def register(
+        key: str, source: str, payload: Path, film: dict, members: dict | None = None
+    ) -> None:
+        folder = payload.parent
+        data, infohash = make_torrent(folder, source=f"L11-{swarm}-{source}", private=True)
+        descriptors = indexer / source / "torrents"
+        descriptors.mkdir(parents=True, exist_ok=True)
+        (descriptors / (infohash + ".torrent")).write_bytes(data)
+        result[key] = {
+            "name": folder.name,
+            "files": [payload.name],
+            "size": payload.stat().st_size,
+            "source": source,
+            "infohash": infohash,
+            "category": MOVIES,
+            "seeders": 1 if key != "twin" else 0,
+            "pubdate": "Mon, 07 Dec 2026 10:00:00 +0000",
+            "tmdb": film["tmdb"],
+            "imdb": film["imdb"],
+            "payload_sha256": {payload.name: hashlib.sha256(payload.read_bytes()).hexdigest()},
+        }
+        if members:
+            result[key]["members_sha256"] = members
+
+    register("original", harbour, movie, FILM)
+    register("twin", tr4ker, movie, FILM)
+    for key, kind, tag, hue, size, seconds in (
+        ("zip", "zip", "720p.ZIP", 9, "1280x720", 3),
+        ("7z", "7z", "720p.7Z", 10, "1280x720", 3),
+        ("fast_zip", "zip", "Fast.ZIP", 11, "160x90", 0.4),
+    ):
+        title = f"The.General.1926.{tag}-L11"
+        member = root / title / (title + ".mkv")
+        member.parent.mkdir(parents=True, exist_ok=True)
+        # Pack an actual generated MKV, hashing it before deleting the loose source.
+        video(member, size=size, seconds=seconds, hue=hue, bitexact=True)
+        checksum = hashlib.sha256(member.read_bytes()).hexdigest()
+        os.utime(member, (946684800, 946684800))
+        packed = archive(member, kind)
+        member.unlink()
+        register(key, harbour, packed, ARCHIVE_FILM, {member.name: checksum})
+    for source in (harbour, tr4ker):
+        rows = [r for r in result.values() if r["source"] == source]
+        (indexer / source / "releases.json").write_text(
+            json.dumps(rows, indent=1), encoding="utf-8"
+        )
+    return result
