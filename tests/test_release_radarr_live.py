@@ -12,14 +12,23 @@ import base64
 import json
 import shutil
 import sqlite3
-import time
 from pathlib import Path
 
 import httpx
 import pytest
 
 from tests.release_evidence import release_screen
-from tests.test_release_live import ENV, FILM, LIVE, Owner, digest, listing, sandbox, torrents
+from tests.test_release_live import (
+    ENV,
+    FILM,
+    LIVE,
+    Owner,
+    digest,
+    listing,
+    sandbox,
+    torrents,
+    until,
+)
 from tests.test_release_sandbox import load
 from torrentlinker.media import identity
 
@@ -32,15 +41,6 @@ INSTANCES = {
     "indexer": "l2-indexer",
     "tl": "radarr-candidate",
 }
-
-
-def until(read, message: str, seconds: int = 90):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if result := read():
-            return result
-        time.sleep(1)
-    raise AssertionError(message)
 
 
 @pytest.fixture

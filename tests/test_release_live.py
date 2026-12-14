@@ -74,6 +74,15 @@ TMDB_KEY = "sandbox-tmdb-key"  # any non-empty key: the catalogue only checks it
 WAIT = 240  # seconds a download and a scan may take: the files are a few dozen KiB
 
 
+def until(read, message: str, seconds: int = 90):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if result := read():
+            return result
+        time.sleep(1)
+    raise AssertionError(message)
+
+
 class Owner:
     """The Owner's browser: signed in, every call through the HTTP API."""
 
