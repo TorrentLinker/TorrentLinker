@@ -1153,9 +1153,9 @@ class Tasks:
     ) -> None:
         from torrentlinker.storage_moves import move_torrent, verify_at
 
-        nested = source.parent != save
         try:
-            verify_at(client, hash, destination, verify_files=nested)
+            # The client's own check can be too quick to be seen: confirm locally if so.
+            verify_at(client, hash, destination, verify_files=True)
             if not target.exists() or os.path.lexists(source):
                 raise StorageError(f"The move to {target} was not confirmed on disk.")
         except Exception as error:
@@ -1164,7 +1164,7 @@ class Tasks:
                 raise StorageError(f"{error} Rollback would overwrite {source}.") from error
             try:
                 move_torrent(client, hash, save)
-                verify_at(client, hash, save, verify_files=nested)
+                verify_at(client, hash, save, verify_files=True)
             except Exception as rollback:
                 client.pause(hash)
                 raise StorageError(f"{error}. Could not verify rollback: {rollback}.") from error

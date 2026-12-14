@@ -71,6 +71,8 @@ def _wait(client: Qbit, hash: str, done: Callable[[Torrent], bool], timeout: flo
 
 
 CHECK_STARTS_WITHIN = 20.0  # seconds a client takes to start a requested check
+# A torrent this small can start and finish its check between two looks at the client.
+FAST_CHECK_BYTES = 256 * 1024 * 1024
 
 
 def _check_result(
@@ -149,6 +151,14 @@ def verify_at(
         from torrentlinker.transfer_storage import verify
 
         data = metadata(client, hash)
+        if not data and 0 < registered.total_size <= FAST_CHECK_BYTES:
+            # No .torrent to match pieces against (Transmission cannot export one), and a check
+            # too quick to be seen. The client has just checked: its idle, complete, error-free
+            # registration at this place stands, with every file there at its exact size.
+            _confirm_files_on_disk(registered, save)
+            if registration().files != registered.files:
+                raise StorageMoveError("The registered files changed during the file check.")
+            return
         if not data:
             raise StorageMoveError("Original .torrent metadata is required to verify the files.")
         meta = read_torrent(data)
@@ -171,6 +181,19 @@ def verify_at(
         confirm_layout(registration())
 
 
+def _confirm_files_on_disk(torrent: Torrent, save: Path) -> None:
+    if not torrent.files:
+        raise StorageMoveError("The Torrent Client did not list the files to check.")
+    for name, size in torrent.files.items():
+        file = save / name
+        try:
+            found = file.stat()
+        except OSError as error:
+            raise StorageMoveError(f"{file} is not where the Torrent Client says.") from error
+        if not file.is_file() or found.st_size != size:
+            raise StorageMoveError(f"{file} does not have the size the Torrent Client expects.")
+
+
 def metadata(client: Qbit, hash: str) -> bytes | None:
     if getattr(client, "needs_repoint_metadata", False):
         from torrentlinker.torrent_meta import read_torrent
@@ -183,7 +206,17 @@ def metadata(client: Qbit, hash: str) -> bytes | None:
             raise StorageMoveError("The matching original .torrent is required to move this seed.")
         return data
     export = getattr(client, "export_torrent", None)
-    return export(hash) if export else None
+    if export:
+        return export(hash)
+    # A client that cannot export it (Transmission): this app's own copy, when it added it.
+    cached = getattr(client, "cached_metadata", None)
+    data = cached(hash.lower()) if cached else None
+    if data is not None:
+        from torrentlinker.torrent_meta import read_torrent
+
+        if read_torrent(data).infohash.lower() != hash.lower():
+            return None
+    return data
 
 
 def _roots(torrent: Torrent) -> list[str]:

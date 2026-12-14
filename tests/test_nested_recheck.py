@@ -116,3 +116,64 @@ def test_vacated_source_zero_percent_precedes_actual_check(seed, monkeypatch):
     monkeypatch.setattr("torrentlinker.storage_moves.CHECK_STARTS_WITHIN", 2)
     monkeypatch.setattr(client, "torrent", lambda *args, **kwargs: next(sequence, original))
     verify_at(client, key, save, verify_layout=lambda _: pytest.fail("a fresh check completed"))
+
+
+# A small torrent moved by a client that cannot export its .torrent (Transmission): its check
+# starts and ends between two polls, and no .torrent is at hand for a piece match.
+@pytest.fixture
+def unexported(seed):
+    client, key, save = seed
+    del type(client).export_torrent
+    return client, key, save
+
+
+def test_unexported_tiny_check_accepts_files_the_client_found_complete(unexported):
+    client, key, save = unexported
+    verify_at(client, key, save, verify_files=True)
+
+
+def test_unexported_tiny_check_uses_the_apps_own_copy_of_the_torrent(unexported, seed):
+    client, key, save = unexported
+    from tests.torrents import make_torrent
+
+    data = make_torrent(save / "Series")
+    client.cached_metadata = lambda hash: data
+    (save / "Series/S22/episode").write_bytes(b"other episode")  # same size, other bytes
+    with pytest.raises(StorageMoveError, match="contents do not match"):
+        verify_at(client, key, save, verify_files=True)
+
+
+@pytest.mark.parametrize("change", ["missing", "wrong_size", "client_incomplete", "client_error"])
+def test_unexported_tiny_check_refuses_what_is_not_all_there(unexported, change):
+    client, key, save = unexported
+    if change == "missing":
+        (save / "Series/S22/subtitle").unlink()
+    elif change == "wrong_size":
+        (save / "Series/S22/subtitle").write_bytes(b"longer text")
+    elif change == "client_incomplete":
+        client.job = replace(client.job, progress=0.5)
+    else:
+        client.job = replace(client.job, state="error")
+    with pytest.raises(StorageMoveError):
+        verify_at(client, key, save, verify_files=True)
+
+
+def test_unexported_large_check_still_needs_the_client_to_be_seen_checking(unexported, monkeypatch):
+    client, key, save = unexported
+    monkeypatch.setattr("torrentlinker.storage_moves.FAST_CHECK_BYTES", 10)
+    with pytest.raises(StorageMoveError):
+        verify_at(client, key, save, verify_files=True)
+
+
+def test_a_move_through_the_client_opts_in_to_the_local_check(tmp_path, monkeypatch):
+    """Cross-disk as well as nested: the move's recheck may be too quick to see."""
+    from torrentlinker import storage_moves
+    from torrentlinker.file_tasks import Tasks
+
+    seen = []
+    monkeypatch.setattr(storage_moves, "verify_at", lambda *a, **k: seen.append(k))
+    source, save = tmp_path / "a" / "Film", tmp_path / "a"
+    destination = tmp_path / "b"
+    (destination / "Film").mkdir(parents=True)
+    Tasks._recheck(object(), "a" * 40, source, destination / "Film", save, destination)
+    assert seen == [{"verify_files": True}]
