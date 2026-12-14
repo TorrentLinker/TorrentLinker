@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.file_features import FILES_ON
@@ -56,25 +57,38 @@ def test_acting_features_require_opt_in_and_keep_their_configuration(tmp_path):
         assert browser.get("/api/files/trash").json()["retention_days"] == 17
 
 
-def test_an_upgraded_install_keeps_the_acting_features_it_already_ran(tmp_path):
+@pytest.mark.parametrize("old_cross_seed", [False, True])
+def test_an_upgraded_install_keeps_the_acting_features_it_already_ran(tmp_path, old_cross_seed):
     root, config = tmp_path / "root", tmp_path / "config"
     root.mkdir()
     config.mkdir()
     # A settings file written before the switches existed, from a copy of a fixture.
     fixture = Settings(library_folders=[LibraryFolder(str(root))])
-    fixture.cross_seed.enabled = True
+    fixture.cross_seed.enabled = old_cross_seed
     fixture.save(config / "settings.json")
     saved = json.loads((config / "settings.json").read_text())
     saved.pop("feature_choices")
+    saved["cross_seed"].pop("on_completion")  # beta.51 did not have this trigger
     (config / "settings.json").write_text(json.dumps(saved))
     with TestClient(application(config, root)) as browser:
         login(browser)
         status = browser.get("/api/settings/features").json()
-        assert status["cross-seed"]["enabled"]
+        assert status["cross-seed"]["enabled"] == old_cross_seed
+        assert browser.get("/api/indexers").json()["cross_seed"]["on_completion"] is False
         assert all(status[name]["enabled"] for name in ("files", "organisation", "ranger", "disks"))
         assert all(status[name]["enabled"] for name in PAGES)
         assert browser.get("/api/files/trash").status_code == 200
         assert "files" in browser.get("/api/shell").json()["pages"]
+
+        # A later Owner choice must win over the one-time upgrade defaults.
+        switch(browser, "ranger", False).raise_for_status()
+    with TestClient(application(config, root)) as browser:
+        login(browser)
+        status = browser.get("/api/settings/features").json()
+        assert status["ranger"]["choice"] is False
+        assert all(status[name]["enabled"] for name in ("files", "organisation", "disks"))
+        assert status["cross-seed"]["enabled"] == old_cross_seed
+        assert browser.get("/api/indexers").json()["cross_seed"]["on_completion"] is False
 
 
 def test_a_fresh_install_and_a_later_acting_feature_start_off(tmp_path, monkeypatch):

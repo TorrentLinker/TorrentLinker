@@ -214,11 +214,18 @@ def test_a_catalogue_without_tracker_demand_or_dates_gains_them_from_stored_meta
                 ("cc", "No metadata", None),
             ],
         )
-    for _ in range(2):  # A second start leaves the result alone.
-        rows = {row.title: row for row in Store(path).catalogue()}
-        assert rows["Dated"].published_at == 1767225600
-        assert rows["Undated"].published_at is None and rows["No metadata"].published_at is None
-        assert all(row.leechers is None for row in rows.values())
+    store = Store(path)
+    rows = {row.title: row for row in store.catalogue()}
+    assert rows["Dated"].published_at == 1767225600
+    assert rows["Undated"].published_at is None and rows["No metadata"].published_at is None
+    assert all(row.leechers is None for row in rows.values())
+
+    # A detail read can supply a creation date after the upgrade. A replay of the
+    # historical date backfill would silently replace this row's missing list date.
+    store.merge_catalogue_metadata("bb", {"createdAt": "2026-03-01T00:00:00Z"})
+    reopened = Store(path)
+    assert reopened.catalogue_metadata(["bb"])["bb"]["createdAt"] == "2026-03-01T00:00:00Z"
+    assert {row.title: row for row in reopened.catalogue()} == rows
 
 
 def test_an_interrupted_rebuild_is_recovered_with_dates_from_its_metadata(tmp_path):
