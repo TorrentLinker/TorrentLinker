@@ -142,3 +142,62 @@ def test_deluge_without_metainfo_has_no_verified_piece_count():
 
     row = fixture.deluge_snapshot(rpc)["torrents"]["a" * 40]
     assert row["pieces_have"] is None and not row["seeding"] and row["downloaded"] == 0
+
+
+def test_stopped_import_refuses_a_preexisting_destination_without_touching_the_client(tmp_path):
+    import hashlib
+
+    release_media = load("release_media")
+
+    fixture = load("release_completion_client")
+    folder = tmp_path / "seeder/complete/NativeArchive"
+    folder.mkdir(parents=True)
+    name = "Synthetic.zip"
+    payload = folder / name
+    payload.write_bytes(b"synthetic local archive")
+    descriptor, h = release_media.make_torrent(folder, private=True)
+    root = tmp_path / "indexer/harbour/torrents"
+    root.mkdir(parents=True)
+    (root / (h + ".torrent")).write_bytes(descriptor)
+    target = tmp_path / "data/complete/NativeArchive" / name
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"already here")
+    row = {
+        "source": "harbour",
+        "name": folder.name,
+        "files": [name],
+        "size": payload.stat().st_size,
+        "infohash": h,
+        "payload_sha256": {name: hashlib.sha256(payload.read_bytes()).hexdigest()},
+    }
+    native = fixture.Native(tmp_path, "qbittorrent", "l11-check-qbittorrent", "", None)
+    with pytest.raises(FileExistsError):
+        native.stage_stopped_archive(row)
+    assert target.read_bytes() == b"already here"
+
+
+def test_real_qbittorrent_rechecks_a_stopped_untagged_local_archive(tmp_path):
+    import os
+    from pathlib import Path
+
+    from tests.test_release_live import LIVE
+
+    if not LIVE:
+        pytest.skip("requires the isolated release sandbox")
+    fixture = load("release_completion_client")
+    sandbox = load("release_sandbox")
+    case = Path(os.environ["TL_REL_DATA"]) / "scenarios" / (tmp_path.parent.name + "-stopped-qbit")
+    case.mkdir()
+    sandbox.prepare(case)
+    archive = sandbox.release_media.write_completion_sources(case)["fast_zip"]
+    with fixture.client(case, "qbittorrent", role="l11-local-qbittorrent") as native:
+        initial = native.snapshot()
+        stopped = native.stage_stopped_archive(archive)
+        assert stopped["state"] in {"stoppedDL", "pausedDL"} and stopped["tags"] == []
+        assert (
+            stopped["progress"] == 0 and stopped["pieces_have"] == 0 and stopped["pieces_total"] > 0
+        )
+        verified = native.verify_staged_archive(archive)
+        assert verified["seeding"] and verified["pieces_have"] == verified["pieces_total"] > 0
+        assert verified["downloaded"] == 0 and verified["tags"] == []
+        assert native.snapshot()["session_downloaded"] == initial["session_downloaded"]

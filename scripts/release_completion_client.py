@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
 import sys
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -66,6 +68,9 @@ def qbit_snapshot(http: httpx.Client) -> dict:
         files = get("torrents/files", hash=h)
         pieces = get("torrents/pieceStates", hash=h)
         torrents[h] = {
+            "state": row["state"],
+            "progress": row["progress"],
+            "tags": [tag.strip() for tag in row["tags"].split(",") if tag.strip()],
             "name": row["name"],
             "files": {f["name"]: f["size"] for f in files},
             "save_path": row["save_path"],
@@ -164,6 +169,96 @@ class Native:
                 "client_path": "/downloads/complete",
             },
         )
+
+    def _local_archive(self, row: dict) -> tuple[bytes, Path, Path]:
+        from torrentlinker.torrent_meta import read_torrent
+
+        infohash = row["infohash"]
+        if (
+            self.kind != "qbittorrent"
+            or row["source"] != "harbour"
+            or not re.fullmatch("[0-9a-f]{40}", infohash)
+        ):
+            raise ValueError(
+                "This stopped import requires the isolated qBittorrent and a Harbour archive"
+            )
+        (name,) = row["files"]
+        folder = row["name"]
+        if any(
+            Path(n).name != n or n in {"", ".", ".."} for n in (name, folder)
+        ) or not name.endswith(".zip"):
+            raise ValueError("Expected the single ZIP file in its release folder")
+        src = self.case / "seeder/complete" / folder / name
+        dst = self.case / "data/complete" / folder / name
+        meta_path = self.case / "indexer/harbour/torrents" / (infohash + ".torrent")
+        if any(p.resolve() != p for p in (src, dst, meta_path)):
+            raise ValueError("The L11 archive must stay within its assigned scenario paths")
+        data = meta_path.read_bytes()
+        meta = read_torrent(data)
+        if (
+            meta.infohash != infohash
+            or meta.name != folder
+            or meta.files != {f"{folder}/{name}": row["size"]}
+            or hashlib.sha256(src.read_bytes()).hexdigest() != row["payload_sha256"][name]
+        ):
+            raise ValueError("The staged ZIP does not match the scenario release")
+        return data, src, dst
+
+    def _wait_archive(self, infohash: str, phase: str) -> dict:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            row = self.snapshot()["torrents"].get(infohash)
+            if row:
+                if row["downloaded"] or row["tags"]:
+                    raise ValueError("The observed local import received data or acquired a tag")
+                full = row["pieces_have"] == row["pieces_total"] > 0
+                if (
+                    phase == "stopped"
+                    and row["state"] in {"stoppedDL", "pausedDL"}
+                    and row["progress"] == 0
+                    and row["pieces_have"] == 0
+                ):
+                    return row
+                if phase == "verified" and full and row["state"] in {"stoppedUP", "pausedUP"}:
+                    return row
+                if phase == "seeding" and full and row["seeding"]:
+                    return row
+            time.sleep(0.25)
+        raise TimeoutError(f"Local qBittorrent archive did not reach {phase}")
+
+    def stage_stopped_archive(self, row: dict) -> dict:
+        """Register a stopped, untagged torrent; its bytes still live in local import storage."""
+        from torrentlinker.qbit import QbitApi
+
+        data, _, dst = self._local_archive(row)
+        if dst.exists():
+            raise FileExistsError(dst)
+        h = row["infohash"]
+        if h in self.snapshot()["torrents"]:
+            raise ValueError("The local import is already registered")
+        if QbitApi(str(self.http.base_url), "", "").add(data, "/downloads/complete", []) != h:
+            raise ValueError("qBittorrent registered a different local import")
+        return self._wait_archive(h, "stopped")
+
+    def verify_staged_archive(self, row: dict) -> dict:
+        """Attach the existing bytes and ask the stopped client to verify before resuming it."""
+        from torrentlinker.qbit import QbitApi
+
+        _, src, dst = self._local_archive(row)
+        h = row["infohash"]
+        stopped = self._wait_archive(h, "stopped")
+        if (
+            stopped["files"] != {f"{dst.parent.name}/{dst.name}": src.stat().st_size}
+            or stopped["save_path"] != "/downloads/complete"
+        ):
+            raise ValueError("The native local registration uses unexpected paths or sizes")
+        dst.parent.mkdir(exist_ok=True)
+        dst.hardlink_to(src)  # creates the previously missing filename without replacing anything
+        qbit = QbitApi(str(self.http.base_url), "", "")
+        qbit.recheck(h)
+        self._wait_archive(h, "verified")
+        qbit.resume(h)
+        return self._wait_archive(h, "seeding")
 
     def deluge(self, method: str, *args: object):
         result = (
