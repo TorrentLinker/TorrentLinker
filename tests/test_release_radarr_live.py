@@ -21,6 +21,7 @@ import pytest
 from tests.release_evidence import release_screen
 from tests.test_release_live import ENV, FILM, LIVE, Owner, digest, listing, sandbox, torrents
 from tests.test_release_sandbox import load
+from torrentlinker.media import identity
 
 radarr = load("release_radarr")
 pytestmark = pytest.mark.skipif(not LIVE, reason="requires the seeded release sandbox")
@@ -139,10 +140,15 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         if reqs.is_file():
             shutil.copyfile(reqs, folder / "indexer-http.jsonl")
 
-        show_torrents = step in {"03-linked", "05-sharing", "06-upgraded-library", "07-finished"}
+        show_library = step in {"03-linked", "07-finished"}
+        show_torrents = step in {"05-sharing", "06-upgraded-library"}
 
         def ready(page):
-            if show_torrents:
+            if show_library:
+                library = page.frame_locator("#reseed-frame")
+                row = library.locator(f".torrent[data-item={json.dumps(label)}]")
+                row.get_by_text("En partage · lien physique", exact=True).wait_for()
+            elif show_torrents:
                 client = page.frame_locator("#torrents-frame")
                 row = client.locator("tbody tr").filter(has_text=label)
                 row.wait_for()
@@ -156,7 +162,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
                 if label:
                     film.get_by_text(label, exact=True).wait_for()
 
-        view = "torrents" if show_torrents else "feeds"
+        view = "library" if show_library else "torrents" if show_torrents else "feeds"
         release_screen(app, ENV["TL_REL_PASSWORD"], folder / f"{view}.png", view, ready)
 
     try:
@@ -240,9 +246,12 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         assert not film()["held_until_takeover"] and film()["auto"]
         # Enable upgrades only after the new release appears, so the first upgrade check sees it.
         owner.call("PATCH", route, json={"upgrade": False}).raise_for_status()
-        found = film()
-        if not found["sent"]:
-            found = owner.post(route + "/search")
+
+        def automatically_sent():
+            current = film()
+            return current if current["sent"] else None
+
+        found = until(automatically_sent, "the released follow did not find and send the movie")
         assert found["sent"] and found["sent"]["hash"] == old["infohash"], found
         assert found["sent"]["auto"] and found["sent"]["verified"]
         capture("02-takeover", "Envoyé", follow=found, radarr_client_enabled=False)
@@ -288,7 +297,7 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         assert seeding()
         capture(
             "03-linked",
-            old["name"],
+            "/data/" + str(target.relative_to(data)),
             library=library,
             target=str(target.relative_to(data)),
         )
@@ -391,9 +400,13 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
             sandbox.rpc(seeder, "torrent-start", ids=[old["infohash"]])
         assert old["infohash"] not in [r["hashString"] for r in torrents(host)]
         final = owner.get("/api/files/trash")
-        assert any(
-            item["from"] in run["old_paths"] for disk in final["disks"] for item in disk["items"]
-        )
+        old_name = "/data/" + str(downloaded.relative_to(data))
+        retired = [
+            item for disk in final["disks"] for item in disk["items"] if item["from"] == old_name
+        ]
+        assert len(retired) == 1, final
+        trashed = data / ".corbeille" / retired[0]["id"] / retired[0]["name"]
+        assert digest(trashed) == digest(source)
         assert any(
             t["hashString"] == better["infohash"] and t["percentDone"] == 1
             for t in torrents(host, "percentDone")
@@ -429,11 +442,15 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         scan = owner.job(owner.post("/api/jobs", {"kind": "scan"})["id"])
         assert scan["status"] == "completed", scan
         library = owner.get("/api/library", params={"q": FILM["title"]})["rows"]
+        library_path = "/data/" + str(new_library.relative_to(data))
         assert any(
-            row["path"] == "/data/" + str(new_library.relative_to(data))
-            and row["state"] == "seeded"
+            row["path"] == library_path and row["state"] == "seeded" and row["hardlinked"]
             for row in library
         ), library
+        media_scan = owner.job(owner.post("/api/media/scan")["id"])
+        assert media_scan["status"] == "completed", media_scan
+        media = owner.get("/api/media", params={"kind": "video", "q": FILM["title"]})["rows"]
+        assert any(row["id"] == identity(library_path) and row["available"] for row in media), media
         sandbox.run("docker", "stop", sandbox.name(INSTANCES["radarr"]))
         assert (
             sandbox.run(
@@ -443,7 +460,11 @@ def test_radarr_import_takeover_download_hardlink_and_upgrade(scenario):
         )
         capture(
             "07-finished",
-            better["name"],
+            library_path,
+            library=library,
+            media=media,
+            old_sha256=digest(trashed),
+            upgraded_sha256=digest(new_library),
             trash=final,
             replacement=replacement(),
             radarr_running=False,
