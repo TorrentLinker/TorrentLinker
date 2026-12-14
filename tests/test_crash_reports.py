@@ -5,6 +5,7 @@ import sys
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_web_jobs import login
@@ -79,6 +80,15 @@ def test_trace_drops_private_messages_paths_names_hashes_and_source(monkeypatch)
     assert parsed.path == "/TorrentLinker/TorrentLinker/issues/new"
     assert parse_qs(parsed.query)["body"] == [draft["body"]]
     assert "OS:" in draft["body"] and "TorrentLinker:" in draft["body"]
+
+
+def test_packaging_smoke_rejects_a_draft_without_a_shipped_frame(monkeypatch):
+    from torrentlinker.app import _check_crash_draft
+
+    _check_crash_draft()
+    monkeypatch.setattr(crash_reports, "exception_draft", lambda error: {"body": "No frames."})
+    with pytest.raises(AssertionError, match="Missing sanitized application frame"):
+        _check_crash_draft()
 
 
 def test_frozen_trace_uses_only_source_names_listed_in_the_shipped_wheel(monkeypatch, tmp_path):

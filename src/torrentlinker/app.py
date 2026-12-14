@@ -33,6 +33,7 @@ def smoke_checks() -> None:
     logger = logging.getLogger("torrentlinker")
     for name, check in (
         ("assets", _check_packaged_assets),
+        ("crash draft", _check_crash_draft),
         ("WebView", webview_smoke_checks),
         ("media", media_smoke_checks),
         ("Library", library_smoke_checks),
@@ -43,6 +44,21 @@ def smoke_checks() -> None:
         check()
         logger.info("Smoke check passed: %s in %.2fs", name, time.monotonic() - started)
     print("smoke test OK")
+
+
+def _check_crash_draft() -> None:
+    """Check that the running bundle can name its own frame in a private-safe report."""
+    from torrentlinker.crash_reports import exception_draft
+
+    try:
+        raise RuntimeError("private-smoke-marker")
+    except RuntimeError as error:
+        assert error.__traceback__ is not None
+        location = f"app.py:{error.__traceback__.tb_lineno}"
+        draft = exception_draft(error)
+    assert f"```text\n{location}\n```" in draft["body"], "Missing sanitized application frame"
+    assert all("private-smoke-marker" not in value for value in draft.values())
+    print(f"Sanitized crash frame: {location}")
 
 
 def _check_packaged_assets() -> None:
