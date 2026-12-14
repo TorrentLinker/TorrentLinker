@@ -119,9 +119,9 @@ class OwnerSeries:
     def by_tmdb(self, tmdb: str) -> dict[str, Any] | None:
         with self.lock:
             row = self.db.execute(
-                "SELECT id FROM owner_series WHERE tmdb=?", (str(tmdb),)
+                "SELECT * FROM owner_series WHERE tmdb=?", (str(tmdb),)
             ).fetchone()
-        return self.follow(row["id"]) if row else None
+        return self._public(self._decode(row)) if row else None
 
     def listing(self) -> dict[str, Any]:
         return {
@@ -194,9 +194,10 @@ class OwnerSeries:
     def _targets(self, identifier: str) -> list[dict[str, Any]]:
         with self.lock:
             rows = self.db.execute(
-                "SELECT * FROM owner_series_target WHERE follow=? ORDER BY target", (identifier,)
+                "SELECT t.*, s.delay FROM owner_series_target AS t "
+                "JOIN owner_series AS s ON s.id=t.follow WHERE t.follow=? ORDER BY t.target",
+                (identifier,),
             ).fetchall()
-        row = self._row(identifier)
         out = []
         for r in rows:
             release = json.loads(r["release"])
@@ -205,7 +206,7 @@ class OwnerSeries:
                     "target": r["target"], "kind": release["kind"], "season": release["season"],
                     "episode": release["episode"], "release": release,
                     "covers_seasons": sorted({c[0] for c in release["covers"]}),
-                    "ready_at": r["first"] + row["delay"] * 60,
+                    "ready_at": r["first"] + r["delay"] * 60,
                 }
             )  # fmt: skip
         return out

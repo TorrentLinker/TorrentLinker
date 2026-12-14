@@ -158,6 +158,23 @@ def test_a_series_follow_holds_its_seasons_and_the_two_flags(shows):
     assert bad.status_code in (400, 422)  # the specials have their own flag
 
 
+def test_listing_survives_removal_after_reading_the_follow(shows, monkeypatch):
+    identifier = follow_series(shows)["id"]
+    series = shows.follows.series
+    read_rows = series._rows
+
+    def remove_after_snapshot():
+        rows = read_rows()
+        if rows:
+            series.remove(identifier)
+        return rows
+
+    monkeypatch.setattr(series, "_rows", remove_after_snapshot)
+    snapshot = series.listing()["follows"]
+    assert [row["id"] for row in snapshot] == [identifier]
+    assert series.listing()["follows"] == []
+
+
 def test_a_series_known_by_tvdb_only_is_translated_and_an_unknown_one_refused(shows):
     made = follow_series(shows, tmdb="", tvdb=TVDB)
     assert made["tmdb"] == SHOW and made["tvdb"] == TVDB
