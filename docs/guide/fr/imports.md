@@ -12,6 +12,16 @@ Avec le compte propriétaire, ouvrez **Paramètres → Connexions → Imports** 
 
 Après la reprise, **Annuler l’import** affiche les enregistrements et les réglages que TorrentLinker peut annuler. Il garde les enregistrements que vous avez modifiés depuis et les liste à la fin. Les téléchargements en cours se poursuivent et les fichiers déjà déplacés restent à leur emplacement.
 
+![Simulation Radarr avec le détail des enregistrements et les options de reprise](../images/radarr-import-preview-fr.png)
+
+Dans cet exemple, le dossier racine est encore indiqué « Non vérifié ». Dépliez-le pour contrôler la correspondance avant de confirmer.
+
+### Retirer Sonarr ou Radarr
+
+Sauvegardez la configuration et la base de données de l’ancienne application. Laissez le client de téléchargement en marche. Si vous avez choisi d’attendre l’arrêt de la source, désactivez son redémarrage automatique, arrêtez son service puis rouvrez l’import dans TorrentLinker. Vérifiez la prise de relais et la bibliothèque d’un suivi importé. Dans le client, ouvrez un téléchargement repris et vérifiez que son chemin mène toujours aux mêmes fichiers.
+
+Une fois le téléchargement arrivé dans la bonne bibliothèque, vous pouvez désinstaller l’ancienne application ou retirer son conteneur. Conservez la sauvegarde, les dossiers de téléchargement et les bibliothèques. Dans un projet Compose partagé, retirez uniquement le service Sonarr ou Radarr. Pour revenir à votre ancienne configuration, examinez les opérations proposées par l’annulation de l’import et vérifiez quels clients doivent être réactivés avant de relancer les tâches de l’ancienne application.
+
 ## Readarr, Mylar3 et Kapowarr
 
 ![Les connexions et les dossiers de Readarr](../images/import-readarr.png)

@@ -142,3 +142,9 @@ Every Owner can open **Reading room** from the sidebar, even before connecting a
 For M4B files or a book split into MP3 chapters, add a Library Folder of type **Audiobooks**. Open **Reading room → Audiobooks** and choose **Scan library** on the web or **Refresh library** on desktop. Use **Authors** to browse by author. When you return to a book you’ve started, open **Resume** on the web or **Continue** on desktop. Select the book to continue from its saved chapter and time.
 
 ![Audiobooks shelf showing the saved time and chapter for Voyage](../images/en/reading-room-audio.png)
+
+## Keep or retire watched films and seasons
+
+The Owner can connect a media server under **Settings → Connections → Media servers**. Test the connection and check which users TorrentLinker can see. Map the server’s library path to the folder that contains the same files in TorrentLinker.
+
+In **Files → Cleanup**, choose a library and the accounts that must have watched a film or season. Set the minimum age, its starting point and the grace period. Review the listed items before that period ends. Choose **Keep** to exempt an item. A matching item that is still seeding waits for the configured sharing time or ratio. Items sent to the trash can be restored in **Files**.

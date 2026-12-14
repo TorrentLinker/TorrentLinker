@@ -77,9 +77,17 @@ Avec un client SABnzbd ou NZBGet activé, les suivis consultent aussi les indexe
 
 Si le client cesse de répondre pendant l’envoi, le suivi conserve la réservation du quota et suspend tous les NZB et torrents pour le même film, épisode, album ou autre cible du suivi. Les autres cibles peuvent toujours être téléchargées. Vérifiez la file et l’historique du client avant de la renvoyer depuis la Recherche.
 
+Après la mise à niveau d’un film ou d’une série, le torrent précédent reste en partage jusqu’à la vérification du nouveau fichier dans la bibliothèque du suivi et au respect de la règle de fin de partage. Pour un pack de saison, chaque épisode encore fourni par l’ancien torrent compte.
+
 ### Lorsqu’un téléchargement suivi se bloque
 
 Pour un film ou une série, **Essayer une autre release** permet au suivi de reprendre la recherche après un échec confirmé. Dans l’en-tête web des **Suivis**, **Sans progrès depuis** règle le seuil commun de blocage en heures, entre 1 et 720. La valeur initiale est de 72 heures. La ligne du suivi indique la cause de l’échec. Une release qui contient un exécutable dangereux à côté du média peut être bloquée pour tous les suivis. Son retrait du client conserve les données. Un envoi dont le résultat est incertain attend votre validation.
+
+## Utiliser les annonces IRC avec un suivi
+
+Dans **Paramètres → Connexions → Indexeurs**, modifiez l’indexeur et ouvrez **Annonces IRC (optionnel)**. Renseignez le serveur, le pseudo et le canal d’annonces. Si le tracker exige une invitation, ajoutez la commande ou la clé, puis vérifiez que le canal a été rejoint.
+
+Quand une annonce correspond à un suivi ou à une règle RSS, TorrentLinker demande la release à cet indexeur. Les seuils, les préférences de format et les limites d’envoi continuent de s’appliquer. Si la release n’est pas encore indexée, laissez les annonces activées pour que TorrentLinker réessaie.
 
 ## Assistant et MCP
 

@@ -6,7 +6,7 @@ L'image est publiée sur `ghcr.io/torrentlinker/torrentlinker` pour amd64 et arm
 | --- | --- |
 | `beta` | dernière préversion (recommandé) |
 | `latest` | dernière version stable |
-| `1.0.0-beta.16` | une version précise, pour ne pas changer de version sans le décider |
+| `1.0.0-beta.52` | une version précise, pour ne pas changer de version sans le décider |
 
 ## Démarrage sans les sources
 
@@ -76,10 +76,10 @@ Dans le dossier du fichier Compose, lancez `docker compose config --quiet`. Quan
 
 L'image démarre toujours avec l'UID/GID 1000 par défaut. Les déploiements existants avec `cap_drop: [ALL]` ne changent pas. `TL_UID` et `TL_GID` restent disponibles à la construction.
 
-La prise en charge de PUID/PGID au démarrage est disponible à partir de **1.0.0-beta.21**. Choisissez cette version ou le tag `beta` ; l'ancienne image stable `latest` ne la contient pas. Pour utiliser un compte du NAS, activez explicitement l'initialisation :
+La prise en charge de PUID/PGID au démarrage est disponible à partir de **1.0.0-beta.21**. Choisissez cette version ou le tag `beta` ; l'ancienne image stable `latest` ne la contient pas. Pour utiliser un compte du NAS, activez explicitement l’initialisation. Une fois la bêta 52 publiée, cette commande permet de conserver cette version précise de l’image.
 
 ```bash
-TL_IMAGE_TAG=1.0.0-beta.49 PUID=1001 PGID=100 docker compose \
+TL_IMAGE_TAG=1.0.0-beta.52 PUID=1001 PGID=100 docker compose \
   -f compose.yaml -f deploy/compose.identity.yaml up -d --pull always
 ```
 
@@ -287,7 +287,7 @@ Pour proposer **Se connecter avec Jellyfin**, connectez le serveur dans **Param�
 
 ### Envoyer les notifications du propriétaire à un webhook
 
-Dans **Paramètres → Notifications → Webhooks**, cliquez sur **Ajouter un webhook** et indiquez un nom et l’adresse du destinataire. Choisissez **JSON générique**, Discord, ntfy ou Gotify. Sous **Reçoit**, cochez les téléchargements, les demandes, le cross-seed ou les échecs. Enregistrez puis cliquez sur **Envoyer une notification de test** pour vérifier la livraison.
+Dans **Paramètres → Notifications → Webhooks**, cliquez sur **Ajouter un webhook** et indiquez un nom et l’adresse du destinataire. Choisissez **JSON générique**, Discord, ntfy ou Gotify. Sous **Reçoit**, cochez les téléchargements, les demandes, le cross-seed ou les échecs. Enregistrez puis cliquez sur **Envoyer une notification de test** pour vérifier la livraison. Pour transmettre le nombre de nouveaux retraits et de nouvelles versions à ce destinataire, cochez **Remplacements c411**.
 
 Après l’enregistrement, seul le nom d’hôte reste visible. Utilisez **Remplacer l’adresse** pour changer de destinataire. En cas d’échec, TorrentLinker réessaie après 30 secondes, une minute et deux minutes. Si tous les essais échouent, **Notifications non livrées** affiche l’erreur et le nombre de tentatives. Corrigez la destination, testez-la puis cliquez sur **Ignorer** pour retirer l’ancienne erreur. Les membres règlent de leur côté les notifications par courriel et dans le navigateur.
 

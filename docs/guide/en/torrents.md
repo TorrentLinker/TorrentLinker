@@ -40,6 +40,10 @@ A torrent c411 removed with no replacement has a **Remove from the client** butt
 
 A torrent with a new version has a **Replace** button. It asks first, showing what is downloaded, where (the same client and the same save location as the old torrent), and whether the free-download deadline has passed: past it, the dialog says the download now counts against yours. Once you confirm, TorrentLinker fetches the new `.torrent` by its info hash with your c411 API key and sends it to that client; the row shows “Downloading the replacement” with its progress. The old torrent keeps seeding until the new one is complete. Then the files are swapped through the usual Replace flow (a Library item follows the new release, with its watch state, and the old files go to the Corbeille) and the old torrent is removed from the client without its data; if it is still seeding, the **Fin du partage** rule applies first. The row moves under **Done** as “Files swapped”. If anything fails (the fetch, the send, the download or the swap), the old torrent and your Library files stay untouched and the reason shows on the row; nothing is tried again by itself, and a send the client did not confirm is marked uncertain and never sent twice. Replacing swaps files, so it needs **Files** switched on in Settings, and it works the same in the web service and in the desktop app (which follows the download while it is open, and resumes after a restart). An agent can only propose it (`propose_c411_replacement`); nothing is downloaded or removed until you approve it in TorrentLinker.
 
+### Receive replacement notices
+
+When a read finds newly removed or replaced releases, the Owner’s **Notifications** card shows the counts. **View proposals** opens the replacement list. To forward these counts to a receiver, select **c411 replacements** in that webhook’s settings. Existing webhooks start with the category unchecked. Review each proposal in TorrentLinker before removing or replacing a release.
+
 ## Reuse the client's folders
 
 In **Settings → Download Folders**, choose **Import folders from Torrent Client…**. The app reads the client selected in Connections, including connection details you have just entered.
@@ -92,3 +96,11 @@ For files which are not mounted locally, choose **Configure file access** for th
 TorrentLinker copies the data from the desktop computer or Web server. Transfers between two seedboxes pass through that machine. The browser does not carry the files. The server must report free space, and folders containing symbolic links are not supported. The entire plan must pass its checks before Start is enabled.
 
 Each torrent shows copied bytes, speed and remaining time. After an interruption, reopen its transfer history and resume after review. TorrentLinker checks existing partial data before continuing. Source cleanup remains a separate confirmation, available only after the destination's content and seeding are verified.
+
+![French owner notification showing two removals and one new version](../images/c411-owner-notification-fr.png)
+
+## When a download finishes
+
+In **Settings → Indexers → Cross-seed**, turn on **Enable Cross-seed**, then **Cross-seed when the download ends**. A completed torrent gets priority when checking other Indexers for a matching release. Each Indexer keeps its own rate limit. Check the match in the client before counting on it to seed.
+
+In **Files → Organisation**, choose **Unpack when finished** to extract completed ZIP and 7z downloads beside the archive. Keep the original in place for seeding. A torrent added solely to check data you already have does not trigger extraction.

@@ -268,6 +268,8 @@ The Owner's option on a film of "Meilleures versions sur le tracker": the better
 **Fin du partage**:
 The rule that lets a replaced release that still seeds finish its share first: a time and/or a ratio, either one or both. Meanwhile the old release is hidden from Médias and Torrents marks it "en fin de partage"; when the rule is met it is removed and its files are trashed.
 
+A replacement is ready when its completed download and its entry in the assigned Library Folder are verified as the same file. For a season pack this check applies to each episode supplied by the old torrent before its sharing rule can retire it.
+
 ### Import and follows
 
 **Follow**:

@@ -16,6 +16,7 @@ Find torrents matching your existing files and reseed them in **qBittorrent, Del
 - **Media**: integrated video and music playback, resume, playlists and Assistant chat beside the player, on desktop and the Web. Control your account’s active players from a phone, or use a keyboard or gamepad in Media Center. [Guide](docs/guide/en/media.md).
 - Send a Newznab release to SABnzbd or NZBGet from Search, or let a follow select a release that meets its rules. [Usenet guide](docs/guide/en/search.md#send-a-usenet-release).
 - **MCP agents**: connect an assistant, prepare Plans and approve its actions. [Guide](docs/guide/en/agents.md).
+- Import an existing Sonarr or Radarr library, review the dry run and choose when TorrentLinker takes over its follows. [Import guide](docs/guide/en/imports.md).
 - **Named clients**: multiple connections, a combined overview and Plans distributed across selected clients.
 - **Library**: guided setup, list and inspection view, and independent file progression from search to reseeding.
 - **Search**: filter torrents, explore details in tabs and prepare a download queue.

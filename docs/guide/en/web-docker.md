@@ -6,7 +6,7 @@ The image is published at `ghcr.io/torrentlinker/torrentlinker` for amd64 and ar
 | --- | --- |
 | `beta` | newest preview (recommended) |
 | `latest` | newest stable release |
-| `1.0.0-beta.16` | one fixed version, so upgrades happen only when you choose |
+| `1.0.0-beta.52` | one fixed version, so upgrades happen only when you choose |
 
 ## Start without the source
 
@@ -76,10 +76,10 @@ In the Compose directory, run `docker compose config --quiet`. When playback and
 
 The image still starts as UID/GID 1000 by default. Existing deployments with `cap_drop: [ALL]` need no change. `TL_UID` and `TL_GID` remain build-time options.
 
-Runtime PUID/PGID support is available from **1.0.0-beta.21**. Select that version or the `beta` tag; the older `latest` stable image does not include it. To use a NAS account, enable initialization explicitly:
+Runtime PUID/PGID support is available from **1.0.0-beta.21**. Select that version or the `beta` tag; the older `latest` stable image does not include it. To use a NAS account, enable initialization explicitly. Once beta.52 is published, this command pins that exact image.
 
 ```bash
-TL_IMAGE_TAG=1.0.0-beta.49 PUID=1001 PGID=100 docker compose \
+TL_IMAGE_TAG=1.0.0-beta.52 PUID=1001 PGID=100 docker compose \
   -f compose.yaml -f deploy/compose.identity.yaml up -d --pull always
 ```
 
@@ -281,7 +281,7 @@ To offer **Sign in with Jellyfin**, connect the server in **Settings → Connect
 
 ### Send Owner notifications to a webhook
 
-In **Settings → Notifications → Webhooks**, click **Add a webhook** and enter a name and destination URL. Choose **Generic JSON**, Discord, ntfy or Gotify. Under **Receives**, select downloads, requests, cross-seed events or failures. Save the webhook and click **Send a test notice** to check delivery.
+In **Settings → Notifications → Webhooks**, click **Add a webhook** and enter a name and destination URL. Choose **Generic JSON**, Discord, ntfy or Gotify. Under **Receives**, select downloads, requests, cross-seed events or failures. Save the webhook and click **Send a test notice** to check delivery. To receive counts of new removals and replacement versions, select **c411 replacements** for this receiver.
 
 Only the host is shown after saving. Use **Replace the address** to change the destination. A failed delivery is retried after 30 seconds, one minute and two minutes. If all attempts fail, **Undelivered notices** shows the error and attempt count. Fix the destination, test it again and dismiss the old entry. Members manage their own email and browser notifications separately.
 

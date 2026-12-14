@@ -38,6 +38,10 @@ Un torrent retiré par c411 sans remplaçant a un bouton **Retirer du client**. 
 
 Un torrent qui a une nouvelle version a un bouton **Remplacer**. Il demande d’abord confirmation, en indiquant ce qui est téléchargé, où (le même client et le même emplacement que l’ancien torrent) et si la date limite de téléchargement gratuit est dépassée : passé ce délai, la fenêtre dit que le téléchargement compte désormais dans votre download. Après votre accord, TorrentLinker récupère le nouveau `.torrent` par son info hash avec votre clé API c411 et l’envoie à ce client ; la ligne affiche « Téléchargement du remplaçant » avec sa progression. L’ancien torrent continue de partager tant que le nouveau n’est pas terminé. Les fichiers sont alors échangés par le parcours « Remplacer » habituel (un élément de la Bibliothèque suit la nouvelle version, avec son état de visionnage, et les anciens fichiers vont à la Corbeille), puis l’ancien torrent est retiré du client sans ses données ; s’il partage encore, la règle **Fin du partage** s’applique d’abord. La ligne passe sous **Terminés** avec « Fichiers échangés ». Si une étape échoue (récupération, envoi, téléchargement ou échange), l’ancien torrent et vos fichiers de la Bibliothèque ne sont pas touchés et la raison s’affiche sur la ligne ; rien n’est retenté tout seul, et un envoi que le client n’a pas confirmé est marqué incertain et n’est jamais renvoyé. Remplacer échange des fichiers : il faut que **Fichiers** soit activé dans les Paramètres, et cela fonctionne de la même façon dans le service web et dans l’application de bureau (qui suit le téléchargement tant qu’elle est ouverte et le reprend après un redémarrage). Un agent peut seulement le proposer (`propose_c411_replacement`) ; rien n’est téléchargé ni retiré avant votre accord dans TorrentLinker.
 
+### Recevoir les avis de remplacement
+
+Lorsqu’une lecture trouve de nouveaux retraits ou de nouvelles versions, la carte **Notifications** du propriétaire en indique le nombre. **Voir les propositions** ouvre la liste des remplacements. Pour transmettre ces nombres à un destinataire, cochez **Remplacements c411** dans les réglages de son webhook. La case est décochée sur les webhooks existants. Examinez chaque proposition dans TorrentLinker avant de retirer ou de remplacer la release.
+
 ## Reprendre les dossiers du client
 
 Dans **Paramètres → Dossiers de téléchargement**, cliquez sur **Importer les dossiers du client torrent…**. L’application interroge le client choisi dans Connexions, avec les informations de connexion que vous venez de saisir.
@@ -90,3 +94,11 @@ Pour des fichiers qui ne sont pas montés localement, choisissez **Configurer l�
 TorrentLinker copie les données depuis l’ordinateur de bureau ou le serveur Web. Un transfert entre deux seedboxes passe par cette machine. Le navigateur ne transporte pas les fichiers. Le serveur doit fournir l’espace disponible ; les dossiers contenant des liens symboliques ne sont pas pris en charge. Tous les éléments du plan doivent passer les contrôles avant l’activation du bouton de démarrage.
 
 Chaque torrent affiche les octets copiés, le débit et le temps restant. Après une interruption, ouvrez son historique de transfert et reprenez après vérification. TorrentLinker contrôle les données partielles avant de continuer. Le nettoyage à la source demande une confirmation séparée, disponible seulement après vérification du contenu et du seed à destination.
+
+![Notification du propriétaire pour deux torrents retirés et une nouvelle version](../images/c411-owner-notification-fr.png)
+
+## À la fin du téléchargement
+
+Dans **Paramètres → Indexeurs → Cross-seed**, cochez **Activer le cross-seed**, puis **Cross-seed à la fin du téléchargement**. Le torrent terminé passe en priorité pour la recherche d’une correspondance sur les autres indexeurs. Chacun conserve sa propre limite de requêtes. Vérifiez le résultat du contrôle des fichiers dans le client.
+
+Dans **Fichiers → Organisation**, cochez **Décompresser à la fin** pour extraire les téléchargements ZIP et 7z à côté de l’archive. Gardez l’original à sa place pour le partage. Un torrent ajouté uniquement pour vérifier des données déjà présentes ne déclenche pas d’extraction.

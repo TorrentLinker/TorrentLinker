@@ -83,6 +83,8 @@ STEP, GCODE, BLEND, F3D, SLDPRT et FCStd n’ont pas d’aperçu : préparez leu
 
 ## Répondre à une demande c411
 
+Vérifiez que la release répond à la demande avant de préparer l’upload. Une demande c411 est distincte de la demande de film ou de série qu’un membre du foyer vous adresse dans TorrentLinker.
+
 Les membres de c411 demandent des releases (« qui peut uploader X ? »), certaines avec une prime en Zen. L’onglet **Demandes c411** d’**Upload** liste les demandes ouvertes que votre Bibliothèque peut remplir. Il nécessite l’[extension navigateur](companion.md) : c411 ne montre les demandes qu’à une session connectée du site, donc l’extension les lit dans votre navigateur, en lecture seule, et rien n’est modifié sur c411 pendant que vous les parcourez.
 
 - **Lecture.** L’onglet lit une fois toutes les demandes ouvertes, puis garde cette lecture avec son heure (« Lu via le compagnon il y a 5 min »). **Actualiser** relit ; la lecture dure environ une minute. Si c411 demande à l’extension de ralentir, la lecture s’arrête et la précédente est conservée.

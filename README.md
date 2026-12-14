@@ -16,6 +16,7 @@ Retrouvez les torrents qui correspondent à vos fichiers et remettez-les en seed
 - **Médias** : lecture vidéo et musicale intégrée, reprise, playlists et discussion avec l’Assistant depuis le lecteur, sur bureau et sur le Web. Depuis le téléphone, chaque compte peut piloter ses lecteurs actifs. Le Media Center accepte le clavier et la manette. [Guide](docs/guide/fr/media.md).
 - Envoyez une release Newznab à SABnzbd ou NZBGet depuis la recherche, ou laissez un suivi choisir une release compatible avec ses critères. [Guide Usenet](docs/guide/fr/recherche.md#envoyer-une-release-usenet).
 - **Agents MCP** : connecter un assistant, préparer des Plans et approuver ses actions. [Guide](docs/guide/fr/agents.md).
+- Importez votre bibliothèque Sonarr ou Radarr, vérifiez la simulation et choisissez quand TorrentLinker prend le relais pour les suivis. [Guide des imports](docs/guide/fr/imports.md).
 - **Clients nommés** : plusieurs connexions, une vue commune et des Plans répartis entre les clients choisis.
 - **Bibliothèque** : parcours guidé, liste avec inspection et progression indépendante des fichiers, de la recherche à la remise en seed.
 - **Recherche** : filtrer les torrents, consulter leurs détails dans des onglets et préparer une file de téléchargement. Chaque release reçoit une note [ReleaseScore](https://github.com/Pilaleur/releasescore), la formule de Pila33 (licence MIT). [Guide](docs/guide/fr/release-score.md).

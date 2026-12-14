@@ -98,6 +98,8 @@ STEP, GCODE, BLEND, F3D, SLDPRT and FCStd items show no preview and say so: make
 
 ## Answer a c411 request
 
+Match the new version to the request before preparing an upload. A c411 request is separate from a household member’s film or series request in TorrentLinker.
+
 c411 members ask for releases ("who can upload X?"), some with a Zen bounty. The **c411 requests** tab of **Upload** lists the open ones your Library can fill. It needs the [browser companion](companion.md): c411 shows requests only to a signed-in website session, so the companion reads them in your browser, read-only, and nothing on c411 changes while you browse them.
 
 - **Reading.** The tab reads every open request once, then keeps that reading with the time ("Read through the companion 5 min ago"). **Refresh** reads again; reading takes about a minute. If c411 asks the companion to slow down, the reading stops and keeps the previous one.

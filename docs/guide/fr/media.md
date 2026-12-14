@@ -111,3 +111,9 @@ Chaque propriétaire peut ouvrir le **Salon de lecture** depuis la barre latéra
 Pour un fichier M4B ou un livre découpé en chapitres MP3, ajoutez un dossier de bibliothèque de type **Livres audio**. Ouvrez **Salon de lecture → Livres audio**, puis **Analyser la bibliothèque** sur le web ou **Actualiser la bibliothèque** sur le bureau. L’onglet **Auteurs** permet de parcourir les livres d’un auteur. Pour retrouver un livre en cours, ouvrez **Reprendre** et choisissez son titre. La lecture reprend au chapitre et à la position enregistrés.
 
 ![Étagère des livres audio avec le temps de reprise et le chapitre de Voyage](../images/reading-room-audio.png)
+
+## Garder ou retirer les films et saisons déjà vus
+
+Le propriétaire peut connecter un serveur dans **Paramètres → Connexions → Serveurs multimédia**. Testez la connexion et vérifiez les utilisateurs visibles par TorrentLinker. Associez le chemin de la bibliothèque sur le serveur au dossier qui contient les mêmes fichiers dans TorrentLinker.
+
+Dans **Fichiers → Nettoyage**, choisissez une bibliothèque et les comptes qui doivent avoir vu le film ou la saison. Réglez l’âge minimum, son point de départ et le délai de grâce. Examinez la liste avant la fin de ce délai. Utilisez **Garder** pour conserver un titre. Une release encore en partage attend la durée ou le ratio configurés. Les éléments mis à la corbeille peuvent être restaurés depuis **Fichiers**.

@@ -12,6 +12,16 @@ As the Owner, open **Settings → Connections → Imports** and select the appli
 
 After takeover, **Roll back the import** shows which records and settings TorrentLinker can undo. It keeps records you subsequently edited and lists them after rollback. Downloads already running continue, and files already moved stay in place.
 
+![Radarr dry run in French with the ready, skipped and conflicting records and takeover controls](../images/radarr-import-preview-fr.png)
+
+In this example, the root is still marked unverified. Expand the root to check its mapping before confirming.
+
+### Retire Sonarr or Radarr
+
+Back up the source configuration and database. Keep the download client running. If you chose to wait for the source to stop, disable its automatic restart, stop its service and reopen the import in TorrentLinker. Check the takeover status and the library of an imported follow. Open an adopted download in the client and verify its path still points to the same files.
+
+Once a download arrives in the intended library, you can uninstall the old application or remove its container. Keep its configuration backup, download folders and libraries. In a shared Compose project, remove only the Sonarr or Radarr service. To switch back, review **Roll back the import** and check which source download clients need enabling before restarting the old scheduler.
+
 ## Readarr, Mylar3 and Kapowarr
 
 ![Readarr connection and offline import fields](../images/en/import-readarr.png)

@@ -95,9 +95,17 @@ With an enabled SABnzbd or NZBGet client, follows also search the configured New
 
 If the client loses its reply, the follow keeps its daily reservation and holds all NZBs and torrents for the same film, episode, album or other followed target. Other targets can still download. Check the client’s queue and history before sending it again from Search.
 
+After a film or series upgrade, the old torrent remains until the new file is verified in the follow’s chosen library and the applicable sharing rule is met. For a season pack this covers every episode the old torrent still supplies.
+
 ### When a followed download stalls
 
 For a film or series, **Try another release** lets a follow resume searching after a confirmed download failure. In the web **Follows** header, **No progress for** sets the shared stall threshold in hours, from 1 to 720. The default is 72. The row shows the reason for a failure. A release carrying a dangerous executable beside the media can be blocked across follows. Removing its torrent from the client preserves its data. An uncertain send still waits for review.
+
+## Use IRC announces with a follow
+
+Open **Settings → Connections → Indexers**, edit the Indexer and open **IRC announces (optional)**. Enter the server, nick and announce channel. If the tracker requires an invitation, enter the command or key and check that the status shows the channel was joined.
+
+When an announce matches a follow or RSS rule, TorrentLinker asks that Indexer for the release. The usual minimums, format preferences and send limits still apply. If the release has yet to reach the Indexer, keep announces enabled for the automatic retries.
 
 ## Assistant and MCP
 
