@@ -25,6 +25,7 @@ from typing import Any
 
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_replace_links import (
+    TorrentFileIndex,
     film_source,
     library_name,
     movie_file,
@@ -118,6 +119,7 @@ class Replacements:
         self.on_complete: Callable[[Qbit, dict[str, Any]], None] | None = None
         self.local_path: Callable[[str, Path], Path] = lambda client, path: path
         self.library_roots: Callable[[str], Iterable[Path]] = lambda client: ()
+        self.other_file_indexes: Callable[[str], Iterable[TorrentFileIndex]] = lambda client: ()
         self.unsafe_media_reason: Callable[[str], str] = lambda infohash: ""
         self.recover_series: Callable[[dict[str, Any]], dict] | None = None
         self.series_root_allowed: Callable[[dict[str, Any]], bool] = lambda run: True
@@ -137,12 +139,16 @@ class Replacements:
                     error TEXT NOT NULL DEFAULT '', old_items TEXT NOT NULL DEFAULT '[]');
                 """
             )
+            # The web and desktop hosts may open and upgrade the same profile concurrently.
+            self._db.execute("BEGIN IMMEDIATE")
             columns = {row["name"] for row in self._db.execute("PRAGMA table_info(replacement)")}
             for name, kind in (
                 ("old_items", "TEXT DEFAULT '[]'"),
                 ("library_file", "TEXT"),
                 ("new_library_file", "TEXT NOT NULL DEFAULT ''"),
                 ("old_files", "TEXT NOT NULL DEFAULT '{}'"),
+                ("external_source", "TEXT NOT NULL DEFAULT ''"),
+                ("external_retiring", "INTEGER NOT NULL DEFAULT 0"),
                 ("new_file_identity", "TEXT"),
                 ("series_plan", "TEXT NOT NULL DEFAULT '{}'"),
                 ("series_links", "TEXT NOT NULL DEFAULT '{}'"),
@@ -408,7 +414,73 @@ class Replacements:
             )
         run["library_file"] = library_file
 
-    def _publish(self, client: Qbit, run: dict[str, Any]) -> None:
+    def _verify_external_film(
+        self,
+        client: Qbit,
+        run: dict[str, Any],
+        paths: set[Path],
+        identities: dict[str, list[int]],
+        recorded_source: str,
+        retirement_started: bool,
+    ) -> bool:
+        """Prove the two names of an externally hardlinked film. Repeat the ownership
+        check when its sharing rule expires, including on resumption after a restart."""
+        library = Path(run["library_file"])
+        if not recorded_source and (
+            run["actor"] != "owner"
+            or not run["old_hash"]
+            or paths != {library}
+            or self.storage.partners(library)
+        ):
+            return False
+        if recorded_source and paths != {library, Path(recorded_source)}:
+            raise StorageError("The recorded film no longer has the same two paths.")
+        if not any(library.is_relative_to(root) for root in self.library_roots(run["client"])):
+            raise StorageError("The original film is outside its configured library.")
+        old = client.torrent(run["old_hash"], with_files=True)
+        if old is None:
+            # Retirement may have removed the torrent before moving both names to the trash.
+            if (
+                not recorded_source
+                and run["new_library_file"]
+                and (not library.exists() or library.stat().st_nlink == 1)
+            ):
+                return False  # Existing in-place runs can resume their journaled cleanup.
+            if not recorded_source or not retirement_started:
+                raise StorageError("Cannot verify the original torrent of this linked film.")
+            source = Path(recorded_source)
+            if any(path.exists() and path.stat().st_nlink > 2 for path in (source, library)):
+                raise StorageError("The original film has acquired another hardlink.")
+        else:
+            source = film_source(old, self.local_path(run["client"], old.save_path))
+            if not recorded_source and source == library:
+                return False
+            self.storage.under_roots(source)
+            if (
+                (recorded_source and source != Path(recorded_source))
+                or source_identity(source) != identities.get(str(library))
+                or not source.samefile(library)
+                or source.stat().st_nlink != 2
+            ):
+                raise StorageError("Cannot verify the original film's two hardlink names.")
+        paths.add(source)
+        if any(
+            next(index.matching(paths), None) for index in self.other_file_indexes(run["client"])
+        ):
+            raise StorageError("Another torrent is now using files of the old release.")
+        verified = sorted(map(str, paths))
+        self._refuse_other_torrents(client, {**run, "old_paths": verified})
+        if not recorded_source:
+            identities[str(source)] = identities[str(library)]
+            with self._lock, self._db:
+                self._db.execute(
+                    "UPDATE replacement SET old_files=?, old_paths=?, external_source=? WHERE id=?",
+                    (json.dumps(identities), json.dumps(verified), str(source), run["id"]),
+                )
+            run["old_paths"] = verified
+        return True
+
+    def _publish(self, client: Qbit, run: dict[str, Any], *, retiring: bool = False) -> None:
         """Publish or recheck the library link inside the same mutation lock as cleanup."""
         new = client.torrent(run["new_hash"], with_files=True)
         if new is None:
@@ -416,9 +488,17 @@ class Replacements:
         paths = {Path(p) for p in run["old_paths"]}
         with self._lock:
             row = self._db.execute(
-                "SELECT old_files, new_file_identity FROM replacement WHERE id=?", (run["id"],)
+                "SELECT old_files,new_file_identity,external_source,external_retiring "
+                "FROM replacement WHERE id=?",
+                (run["id"],),
             ).fetchone()
-        verify_cleanup(self.storage, paths, json.loads(row["old_files"]), override=run["override"])
+        identities = json.loads(row["old_files"])
+        checked = self._verify_external_film(
+            client, run, paths, identities, row["external_source"], bool(row["external_retiring"])
+        )
+        if retiring and not checked:
+            self._refuse_other_torrents(client, run)
+        verify_cleanup(self.storage, paths, identities, override=run["override"])
         source = film_source(new, self.local_path(run["client"], new.save_path))
         stamp = source_identity(source)
         if row["new_file_identity"] and json.loads(row["new_file_identity"]) != stamp:
@@ -567,8 +647,7 @@ class Replacements:
         if run["library_file"]:
             with self.storage.mutations:
                 # The seeding rule can take days. Revalidate at the actual point of retirement.
-                self._refuse_other_torrents(client, run)
-                self._publish(client, run)
+                self._publish(client, run, retiring=True)
                 # Retrying the transfer is safe even if a previous tick stopped after linking.
                 if run["state"] == "seeding-out" and self.on_complete is not None:
                     self.on_complete(client, run)
@@ -636,6 +715,13 @@ class Replacements:
 
     def _retire(self, client: Qbit, run: dict[str, Any]) -> str:
         if run["old_hash"] and client.torrent(run["old_hash"], with_files=False) is not None:
+            if run["library_file"]:
+                with self._lock, self._db:
+                    self._db.execute(
+                        "UPDATE replacement SET external_retiring=1 "
+                        "WHERE id=? AND external_source!=''",
+                        (run["id"],),
+                    )
             client.remove(run["old_hash"], delete_files=False)
         failed = []
         for path in run["old_paths"]:

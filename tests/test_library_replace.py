@@ -315,3 +315,183 @@ def test_ranger_leaves_episodes_with_their_season_upgrade_until_each_old_share_f
     assert replacements.holds_for_library(sibling, [("client", pack)])
     replacements._set(runs[1], "done")
     assert not replacements.holds_for_library(show, [("client", pack)])
+
+
+@pytest.mark.parametrize(
+    "obstacle",
+    [
+        "none",
+        "same-bytes",
+        "extra-name",
+        "shared-source",
+        "shared-library",
+        "replaced-source",
+        "claimed-later",
+        "other-client",
+        "outside-roots",
+        "vanished",
+        "interrupted",
+        "resume-legacy",
+    ],
+)
+def test_a_library_hardlink_made_outside_the_app_needs_exclusive_native_files(
+    world, obstacle, monkeypatch
+):
+    from dataclasses import replace
+
+    from tests.fake_qbit import FakeQbit
+    from torrentlinker.library_replace_links import TorrentFileIndex
+    from torrentlinker.paths import PathMapper
+
+    root, folder, _, swaps = world
+    library = folder / "Dune.2021.1080p.mkv"
+    downloads = (root.parent if obstacle == "outside-roots" else root) / "Downloads"
+    downloads.mkdir()
+    original = downloads / "Dune.old.mkv"
+    if obstacle == "same-bytes":
+        original.write_bytes(library.read_bytes())
+    else:
+        original.hardlink_to(library)
+    surprise = root / "Another edition.mkv"
+    if obstacle == "extra-name":
+        surprise.hardlink_to(original)
+    new = downloads / "Dune.new.mkv"
+    new.write_bytes(b"new film")
+    client = FakeQbit()
+    old_torrent = Torrent(
+        OLD, original.name, downloads, {original.name: original.stat().st_size}, state="uploading"
+    )
+    client.by_hash[OLD] = old_torrent
+    client.by_hash[NEW] = Torrent(
+        NEW, new.name, downloads, {new.name: new.stat().st_size}, state="uploading"
+    )
+    if obstacle in {"shared-source", "shared-library"}:
+        other = original if obstacle == "shared-source" else library
+        client.by_hash["c" * 40] = Torrent(
+            "c" * 40, other.name, other.parent, {other.name: other.stat().st_size}
+        )
+    if obstacle == "other-client":
+        second = FakeQbit(by_hash={OLD: old_torrent})
+        swaps.other_file_indexes = lambda _client: [TorrentFileIndex(second, PathMapper([]))]
+    swaps.library_roots = lambda _client: [folder]
+    run = start(swaps, folder)
+    swaps.tick(client, "default")
+    [result] = swaps.runs()
+    assert result["id"] == run
+    after_publication = {
+        "none",
+        "replaced-source",
+        "claimed-later",
+        "vanished",
+        "interrupted",
+        "resume-legacy",
+    }
+    if obstacle in after_publication:
+        assert result["state"] == "seeding-out", result
+        assert set(result["old_paths"]) == {str(original), str(library)}
+        assert Path(result["new_library_file"]).samefile(new)
+        if obstacle == "resume-legacy":
+            # A previous build already published the new link but retained only the library path.
+            import json
+
+            identities = json.loads(
+                swaps._db.execute("SELECT old_files FROM replacement").fetchone()[0]
+            )
+            with swaps._db:
+                swaps._db.execute(
+                    "UPDATE replacement SET old_paths=?, old_files=?, external_source=''",
+                    (
+                        json.dumps([str(library)]),
+                        json.dumps({str(library): identities[str(library)]}),
+                    ),
+                )
+        if obstacle == "replaced-source":
+            original.unlink()
+            original.write_bytes(b"Different original")
+        if obstacle == "claimed-later":
+            client.by_hash["c" * 40] = replace(old_torrent, hash="c" * 40)
+        client.by_hash[OLD] = replace(old_torrent, ratio=2)
+        if obstacle == "vanished":
+            del client.by_hash[OLD]
+        if obstacle == "interrupted":
+            remove = client.remove
+
+            def dropped_after_removal(*args, **kwargs):
+                remove(*args, **kwargs)
+                raise OSError("Client disconnected after recording its removal")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(client, "remove", dropped_after_removal)
+                swaps.tick(client, "default")
+                assert not client.torrent(OLD) and library.exists() and original.exists()
+                assert swaps.runs()[0]["state"] == "seeding-out"
+            storage = swaps.storage
+            swaps.close()
+            swaps = Replacements(root.parent / "data", storage)
+            swaps.library_roots = lambda _client: [folder]
+        swaps.tick(client, "default")
+    [result] = swaps.runs()
+    if obstacle in {"none", "interrupted", "resume-legacy"}:
+        assert result["state"] == "done", result
+        assert not original.exists() and not library.exists()
+        assert client.removed == [(OLD, False)]
+        assert Path(result["new_library_file"]).samefile(new)
+    else:
+        assert result["error"] and result["state"] != "done", result
+        assert original.exists() and library.exists() and not client.removed
+        if obstacle not in after_publication:
+            assert not (folder / new.name).exists()
+
+
+def test_two_hosts_upgrade_external_replacement_columns_together(world, monkeypatch):
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+    from threading import Event
+
+    root, folder, storage, original = world
+    run = start(original, folder)
+    original.close()
+    directory = root.parent / "data"
+    with closing(sqlite3.connect(directory / "replacements.sqlite")) as legacy, legacy:
+        legacy.execute("ALTER TABLE replacement DROP COLUMN external_source")
+        legacy.execute("ALTER TABLE replacement DROP COLUMN external_retiring")
+
+    changing, second, resume = Event(), Event(), Event()
+    alteration = "ALTER TABLE replacement ADD COLUMN external_source"
+    connect = sqlite3.connect
+
+    def observed(*args, **kwargs):
+        db = connect(*args, **kwargs)
+        if not changing.is_set():
+
+            def pause(sql):
+                if sql.startswith(alteration):
+                    changing.set()
+                    resume.wait(10)
+
+            db.set_trace_callback(pause)
+        else:
+            db.set_trace_callback(
+                lambda sql: (
+                    second.set() if sql.startswith(("BEGIN IMMEDIATE", alteration)) else None
+                )
+            )
+        return db
+
+    monkeypatch.setattr(sqlite3, "connect", observed)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_host = pool.submit(Replacements, directory, storage)
+        try:
+            assert changing.wait(10)
+            second_host = pool.submit(Replacements, directory, storage)
+            assert second.wait(10)
+        finally:
+            resume.set()
+        with closing(first_host.result()) as first, closing(second_host.result()) as other:
+            assert [r["id"] for r in first.runs()] == [r["id"] for r in other.runs()] == [run]
+            assert tuple(
+                first._db.execute(
+                    "SELECT external_source, external_retiring FROM replacement"
+                ).fetchone()
+            ) == ("", 0)

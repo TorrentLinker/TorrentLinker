@@ -820,6 +820,19 @@ def create_app(
     replacements.local_path = lambda client, path: Path(
         PathMapper(for_client(client).setup.settings.path_mappings).to_local(str(path))
     )
+
+    def other_file_indexes(selected: str):
+        from torrentlinker.library_replace_links import TorrentFileIndex
+
+        for profile in service.settings.client_profiles:
+            if profile.enabled and profile.id != (selected or service.settings.default_client_id):
+                target = service.for_client(profile.id)
+                if target.configured:
+                    yield TorrentFileIndex(
+                        target.client(), PathMapper(target.settings.path_mappings)
+                    )
+
+    replacements.other_file_indexes = other_file_indexes
     replacements.library_roots = lambda client: (
         folder.path for folder in for_client(client).setup.settings.library_folders
     )
