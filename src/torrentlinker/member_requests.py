@@ -29,11 +29,31 @@ from datetime import time as midnight
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from torrentlinker.accounts import OWNER, Accounts, Caps
+from torrentlinker.sqlite_support import migration
 
 EXPIRY = 14 * 86400  # a Request or Wish pending this long expires
 ACCEPTED = ("accepted", "sent", "send_failed", "downloading", "available")
 OPEN = ("pending", *ACCEPTED)
 STATES = (*OPEN, "refused", "cancelled", "expired")
+
+
+# Deleting a Member leaves their request history intact.
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS requests (
+    id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL,
+    state TEXT NOT NULL, title TEXT NOT NULL, year TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '', infohash TEXT, release TEXT, size INTEGER,
+    created REAL NOT NULL, updated REAL NOT NULL, accepted REAL,
+    answered_by TEXT, answer TEXT NOT NULL DEFAULT '',
+    seen INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS requests_account ON requests(account, state);
+CREATE TABLE IF NOT EXISTS request_events (
+    request TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    at REAL NOT NULL, state TEXT NOT NULL, actor TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
+"""
 
 
 def week(now: float) -> tuple[float, float]:
@@ -87,34 +107,13 @@ class Requests:
     def __init__(self, accounts: Accounts):
         self.accounts = accounts
         self.db, self.lock = accounts.db, accounts.lock
-        with self.lock, self.db:
-            # No foreign key to accounts: a deleted Member's Requests stay in the history.
-            self.db.executescript("""
-                CREATE TABLE IF NOT EXISTS requests (
-                    id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL,
-                    state TEXT NOT NULL, title TEXT NOT NULL, year TEXT NOT NULL DEFAULT '',
-                    note TEXT NOT NULL DEFAULT '', infohash TEXT, release TEXT, size INTEGER,
-                    created REAL NOT NULL, updated REAL NOT NULL, accepted REAL,
-                    answered_by TEXT, answer TEXT NOT NULL DEFAULT '',
-                    seen INTEGER NOT NULL DEFAULT 1
-                );
-                CREATE INDEX IF NOT EXISTS requests_account ON requests(account, state);
-                CREATE TABLE IF NOT EXISTS request_events (
-                    request TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
-                    at REAL NOT NULL, state TEXT NOT NULL, actor TEXT NOT NULL,
-                    note TEXT NOT NULL DEFAULT ''
-                );
-            """)
-
-        with self.lock, self.db:
-            if "origin_kind" not in {
-                row[1] for row in self.db.execute("PRAGMA table_info(requests)")
-            }:
+        with self.lock, migration(self.db, SCHEMA):
+            columns = {row[1] for row in self.db.execute("PRAGMA table_info(requests)")}
+            if "origin_kind" not in columns:
                 self.db.execute(
                     "ALTER TABLE requests ADD COLUMN origin_kind TEXT NOT NULL DEFAULT 'request'"
                 )
                 self.db.execute("UPDATE requests SET origin_kind=kind")
-            columns = {row[1] for row in self.db.execute("PRAGMA table_info(requests)")}
             for name, kind in (
                 ("film", "TEXT"),
                 ("quoted", "INTEGER"),
