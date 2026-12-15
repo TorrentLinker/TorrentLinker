@@ -230,21 +230,9 @@ def test_watched_by_two_plex_profiles_waits_for_both(tmp_path):
                 break
             time.sleep(1)
         assert set(titles) <= rows.keys(), "Plex did not scan the films"
-        # Played in a Plex player: the owner all three films, the second profile the first two.
-        # Plex keeps another profile's plays in its history only; a watched mark is not enough.
-        history = (
-            api.get("/status/sessions/history/all", params={"X-Plex-Token": owner_token})
-            .raise_for_status()
-            .json()["MediaContainer"]
-            .get("Metadata", [])
-        )
-        by_key = {str(r["ratingKey"]): name for name, r in rows.items()}
-        plays = {(str(h["accountID"]), by_key.get(str(h["ratingKey"]))) for h in history}
-        players = {account for account, _ in plays}
-        assert len(players) >= 2, plays
-        assert {title for title in titles if all((a, title) in plays for a in players)} == set(
-            titles[:2]
-        ), plays
+        # Played beforehand in a Plex player: the owner all three films, the second profile
+        # (a Plex Home profile) the first two. Plex keeps each profile's flags apart, and its
+        # history may list none of those plays: the app reads each profile's own flags.
         accounts = {
             a["name"]
             for a in api.get("/accounts", params={"X-Plex-Token": owner_token}).json()[
@@ -273,6 +261,24 @@ def test_watched_by_two_plex_profiles_waits_for_both(tmp_path):
         assert (
             owner.job(owner.post("/api/media/scan", {"client_id": "default"})["id"])["status"]
             == "completed"
+        )
+        # plex.tv opens each Plex Home profile; the sandbox reaches it through its proxy only.
+        current = owner.get("/api/settings")["connections"]
+        owner.post(
+            "/api/settings/connections",
+            {
+                "value": {
+                    "client": {
+                        k: current["client"][k] for k in ("client", "name", "host", "username")
+                    },
+                    "indexer": {"url": current["indexer"]["url"]},
+                    "proxy": {
+                        "address": ENV["TL_REL_PROXY_FOR_TL"],
+                        "username": "",
+                        "torrent_client": False,
+                    },
+                }
+            },
         )
         connected = owner.post(
             "/api/media-servers/plex/connect",
