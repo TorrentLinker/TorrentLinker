@@ -116,10 +116,12 @@ class TorrentsTab(BundledView):
         (the c411 replacements read the first and match against the second)."""
         service = self.owner.assistant_service().agent.torrents_workspace
         service.session = self.owner.account_workspace
+        # The window's scan is reconciled with the active client only: for another client the
+        # workspace matches the same items again against that client's notified torrents.
         service.library_entries = lambda client_id: (
             self.owner.library_model.entries
             if client_id == self.owner.settings.active_client_id
-            else ()
+            else None
         )
         return service
 

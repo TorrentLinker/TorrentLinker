@@ -457,8 +457,11 @@ class TorrentWorkspace:
         (hard links included); a client that does not answer holds nothing."""
         from torrentlinker.c411_replacements import Holding, library_by_hash
 
+        settings = self.setup.settings
+        scanned = self.library_entries(settings.active_client_id) if self.library_entries else None
+        notified: set[str] | None = None
         holdings = []
-        for profile in self.setup.settings.client_profiles:
+        for profile in settings.client_profiles:
             if not profile.enabled:
                 continue
             try:
@@ -471,6 +474,20 @@ class TorrentWorkspace:
                     if self.library_entries
                     else target.library.entries
                 )
+                if entries is None:
+                    # The host scanned its Library against another client: match those items
+                    # again, reading only the files of this client's notified torrents.
+                    if notified is None:
+                        notified = {
+                            r["infohash"].lower()
+                            for r in self.replacements().store.c411_all_notifications()
+                        }
+                    entries = rematched(
+                        scanned or (),
+                        target.library.client(),
+                        notified & torrents.keys(),
+                        getattr(getattr(settings, "matching", None), "ignore", None),
+                    )
             except Exception:  # noqa: BLE001 - one client down hides no other
                 continue
             holdings.append(Holding(profile.id, profile.name, torrents, library_by_hash(entries)))
@@ -1010,3 +1027,25 @@ class TorrentWorkspace:
                 except Exception as error:
                     rows.append({"hash": hash, "outcome": "failed", "detail": safe_error(error)})
         return rows
+
+
+def rematched(
+    entries: Iterable[Any], client: Any, hashes: Iterable[str], ignore: Any = None
+) -> list[Any]:
+    """Library entries matched with these torrents of one client (their own paths or a hard
+    link), for a host whose scan was reconciled with another client."""
+    from dataclasses import replace
+
+    from torrentlinker.matching import IgnoreList
+    from torrentlinker.reconcile import SeededFiles
+
+    torrents = [t for h in sorted(hashes) if (t := client.torrent(h)) is not None]
+    if not torrents:
+        return []
+    seeded, ignore = SeededFiles(torrents), ignore or IgnoreList()
+    result = []
+    for entry in entries:
+        cover = seeded.coverage(entry.item, ignore)
+        if cover.hashes:
+            result.append(replace(entry, torrent_hashes=cover.hashes, hardlinked=cover.hardlinked))
+    return result

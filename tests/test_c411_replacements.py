@@ -553,7 +553,55 @@ def test_the_desktop_workspace_reads_through_the_window_s_companion_and_library(
     assert service.session == "its companion"
     assert service.library_entries is not None
     assert service.library_entries("default") == [entry]
-    assert list(service.library_entries("elsewhere")) == []
+    assert service.library_entries("elsewhere") is None  # matched again by the workspace
+
+
+def test_the_desktop_marks_library_items_a_client_that_is_not_active_holds(operations, tmp_path):
+    """The window scans its Library against the active client only; a notified torrent held by
+    another client still finds the Library file it is hardlinked to."""
+    from types import SimpleNamespace
+
+    downloads, films = tmp_path / "second" / "downloads", tmp_path / "second" / "films"
+    downloads.mkdir(parents=True)
+    films.mkdir()
+    source = downloads / "My.Film.2020.mkv"
+    source.write_bytes(b"film")
+    os.link(source, films / "My Film.mkv")
+    scanned = build_library([LibraryFolder(films)], [])  # the active client holds nothing
+    held = Torrent(h("a"), source.name, downloads, {source.name: 4})
+    other = FakeQbit(by_hash={h("a"): held, h("z"): Torrent(h("z"), "Untouched", downloads)})
+    profiles = [
+        SimpleNamespace(id="default", name="Salon", enabled=True),
+        SimpleNamespace(id="second", name="Bureau", enabled=True),
+    ]
+    clients = {"default": FakeQbit(), "second": other}
+    read: list[str] = []
+    other.torrent = lambda hash, with_files=True: read.append(hash) or held  # type: ignore[method-assign]
+
+    def target(client_id):
+        client = clients[client_id]
+        return SimpleNamespace(
+            observed=client.torrents(with_files=False),
+            setup=SimpleNamespace(client=lambda: client),
+            library=SimpleNamespace(entries=[], client=lambda: client),
+        )
+
+    settings = SimpleNamespace(
+        client_profiles=profiles,
+        active_client_id="default",
+        profile=lambda i: next(p for p in profiles if p.id == i),
+    )
+    service = TorrentWorkspace(operations.setup, target)
+    service.setup = SimpleNamespace(settings=settings)  # two clients, the second not active
+    service.library_entries = lambda client_id: scanned if client_id == "default" else None
+    store = Store(tmp_path / "state.db")
+    cr.Replacements(store, Session([[deleted(1, h("a"))]]), lambda: NOW).read()
+    service.replacements = lambda: cr.Replacements(store, Session([]), lambda: NOW)
+    holdings = {x.client_id: x for x in service.replacement_holdings()}
+    assert holdings["default"].library == {}
+    (item,) = holdings["second"].library[h("a")]
+    assert item["name"] == "My Film.mkv" and item["hardlinked"] is True
+    assert read == [h("a")]  # only the notified torrent's files are read
 
 
 def test_replaying_a_batch_does_not_duplicate_the_card_or_reset_its_local_seen_state(tmp_path):
