@@ -1,16 +1,14 @@
 """A real Whisparr v2 gives no StashDB or TPDB id through its API (#47): an episode carries only
-Whisparr's own metadata id, `tvdbId`. The TPDB id is in Whisparr's database (`ExternalId`) and on
-the metadata server Whisparr reads (api.whisparr.com, `/v3/site/<studio tvdbId>`). The import
-reads the database when its config folder is given, else that server.
+Whisparr's own metadata id, `tvdbId`. Only the metadata server Whisparr reads
+(api.whisparr.com, `/v3/site/<studio tvdbId>`) gives TPDB's id: a scene's `ForeignGuid`, as a
+real TPDB lookup confirmed. Its numeric `ExternalId`, also in Whisparr's database, is not TPDB's id
+and is never used.
 
 Shapes come from a real Whisparr 2.3 fed by its real metadata server: field names only, every
 value here is invented."""
 
 # ruff: noqa: F811
 from __future__ import annotations
-
-import sqlite3
-from contextlib import closing
 
 import httpx
 import pytest
@@ -20,8 +18,14 @@ from tests.test_follows import world  # noqa: F401
 from torrentlinker import net
 
 STUDIO = 25001
-SCENES = {9001: "510001", 9002: "510002", 9004: "510004"}  # Whisparr's id -> TPDB number
-GUIDS = {9001: "0f0e0d0c-0b0a-4909-8807-060504030201", 9002: "1f1e1d1c-1b1a-4919-8817-161514131211"}
+SCENES = {9001: "510001", 9002: "510002", 9004: "510004"}  # Whisparr's id -> ExternalId
+GUIDS = {  # Whisparr's id -> TPDB's id
+    9001: "0f0e0d0c-0b0a-4909-8807-060504030201",
+    9002: "1f1e1d1c-1b1a-4919-8817-161514131211",
+    9004: "3f3e3d3c-3b3a-4939-8837-363534333231",
+}
+
+GUIDS_SERVED: dict[int, str] = {}  # what the server gives; a test may drop one
 
 
 def site() -> dict:
@@ -31,9 +35,9 @@ def site() -> dict:
         "ForeignGuid": "2f2e2d2c-2b2a-4929-8827-262524232221",
         "Title": "Invented Studio",
         "Episodes": [
-            {"ForeignId": tvdb, "ForeignGuid": GUIDS.get(tvdb, ""), "ExternalId": tpdb,
+            {"ForeignId": tvdb, "ForeignGuid": GUIDS_SERVED.get(tvdb, ""), "ExternalId": ext,
              "Type": "Scene", "Title": f"Scene {tvdb}"}
-            for tvdb, tpdb in SCENES.items()
+            for tvdb, ext in SCENES.items()
         ],
     }  # fmt: skip
 
@@ -49,6 +53,8 @@ def real(request, monkeypatch):
             episode.pop(name, None)
         episode["tvdbId"] = tvdb
     fake.resources["importlistexclusion"] = []
+    GUIDS_SERVED.clear()
+    GUIDS_SERVED.update(GUIDS)
     w.metadata = {"up": True, "asked": []}
     inner = net.client
 
@@ -76,44 +82,28 @@ def identities(w) -> dict[str, str]:
     return {k: v["tmdb"] for k, v in records(w).items()}
 
 
-def test_without_its_database_the_scene_ids_come_from_whisparrs_metadata_server(real):
+def test_the_scene_ids_are_tpdbs_ids_from_whisparrs_metadata_server(real):
     result = run(real)
     assert result["status"] == "waiting"
-    assert identities(real) == {"101": "tpdb:510001", "102": "tpdb:510002", "104": "tpdb:510004"}
+    assert identities(real) == {
+        "101": f"tpdb:{GUIDS[9001]}", "102": f"tpdb:{GUIDS[9002]}", "104": f"tpdb:{GUIDS[9004]}",
+    }  # fmt: skip
     assert real.metadata["asked"] == [f"/v3/site/{STUDIO}"]  # once per studio
-    assert set(adult_follows(real)) == {"510001", "510002", "510004"}
+    assert set(adult_follows(real)) == {GUIDS[9001], GUIDS[9002], GUIDS[9004]}
 
 
 def test_the_dry_run_identifies_the_scenes_the_same_way(real):
     answer = real.browser.post("/api/arr/whisparr/preview")
     assert answer.status_code == 200, answer.text
-    text = answer.text
-    assert "tpdb:510001" in text and "tpdb:510002" in text
+    assert f"tpdb:{GUIDS[9001]}" in answer.text and f"tpdb:{GUIDS[9002]}" in answer.text
 
 
-def test_with_its_config_folder_the_database_answers_and_the_server_is_not_asked(real, tmp_path):
-    config = tmp_path / "whisparr-config"
-    config.mkdir()
-    (config / "config.xml").write_text("<Config></Config>")
-    with closing(sqlite3.connect(config / "whisparr2.db")) as db:
-        db.execute(
-            "CREATE TABLE Episodes (Id INTEGER PRIMARY KEY, TvdbId INTEGER, ExternalId TEXT)"
-        )
-        db.executemany(
-            "INSERT INTO Episodes (TvdbId, ExternalId) VALUES (?, ?)",
-            [(9001, "610001"), (9002, "610002")],
-        )
-        db.commit()
-    real.metadata["up"] = False
-    result = run(real, config=str(config))
+def test_a_scenes_numeric_external_id_is_never_taken_for_its_tpdb_id(real):
+    del GUIDS_SERVED[9004]
+    result = run(real)
     assert result["status"] == "waiting"
-    # Scene 104 is not in this database: the server is asked for it, and is down.
-    assert identities(real) == {"101": "tpdb:610001", "102": "tpdb:610002"}
-
-
-def test_a_config_folder_without_whisparrs_database_is_refused(real, tmp_path):
-    answer = real.browser.post("/api/arr/whisparr/import", json={"config": str(tmp_path)})
-    assert answer.status_code in (400, 422) and "database" in answer.text.lower()
+    assert "104" not in identities(real)
+    assert not any(v.endswith("510004") for v in identities(real).values())
 
 
 def test_an_unreachable_metadata_server_leaves_the_scenes_conflicted(real):

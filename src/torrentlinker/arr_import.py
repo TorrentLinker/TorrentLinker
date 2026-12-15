@@ -196,16 +196,12 @@ class ArrImport:
             return self.readarr.run(roots=roots, config=config)
         if app in self.comics:
             return self.comics[app].run(roots=roots, config=config)
-        if app == "whisparr" and config.strip():
-            SceneIds(config).check()  # a folder without Whisparr's database is refused at once
         if not self._running.acquire(blocking=False):
             raise ValueError("An import is already running.")
         try:
             source = self.make_source(app)
             unfinished = [j for j in self._journals(app) if j["status"] in UNFINISHED]
             journal = unfinished[-1] if unfinished else self._start(app, source)
-            if app == "whisparr" and config.strip():
-                journal["config"] = config.strip()  # where its scene ids are read (#47)
             journal["status"], journal["error"] = "running", ""
             self._save(journal)
             try:
@@ -276,7 +272,7 @@ class ArrImport:
             return result if isinstance(result, dict) else {}
 
         # A Whisparr v2 answers as a Radarr would (#286).
-        scene_ids = SceneIds(journal.get("config", "")) if app == "whisparr" else None
+        scene_ids = SceneIds() if app == "whisparr" else None  # its TPDB ids (#47)
         view = (
             readable(source, source.status("whisparr"), scene_ids) if app == "whisparr" else source
         )
