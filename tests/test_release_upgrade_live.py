@@ -80,6 +80,74 @@ def app_boot(case: Path, image: str, *, role: str = APP, hosts: dict[str, str] |
         sandbox.run("docker", "rm", identifier)
 
 
+TR4KER_SECRETS = ("indexer-key-tr4ker", "indexer-passkey-tr4ker", "announce-url-tr4ker")
+
+
+def seed_tr4ker(config: Path) -> None:
+    """#14 stories 80-82: the tr4ker account beta.51 still carried, in its stopped config: the
+    Indexer and its order, its key, passkey and Announce URL, the paired browser state, a feed
+    and a Catalogue row. Invented values; the sandbox has no route to tr4ker."""
+    import sqlite3
+
+    from torrentlinker.web.security import ServerSecrets
+
+    settings = json.loads((config / "settings.json").read_text())
+    settings["indexers"].append(
+        {"url": "https://tr4ker.net/api", "id": "tr4ker", "name": "tr4ker", "enabled": True}
+    )
+    settings["tracker_order"] = ["tr4ker", "c411"]
+    (config / "settings.json").write_text(json.dumps(settings))
+    ServerSecrets(config).update(
+        {
+            "indexer-key-tr4ker": "L1-T4K-KEY",
+            "indexer-passkey-tr4ker": "L1-T4K-PASS",
+            "announce-url-tr4ker": "https://tk.tr4ker.net/announce/L1-T4K-PASS",
+        }
+    )
+    (config / "tr4ker-companion.json").write_text("{}")
+    with sqlite3.connect(config / "feeds.sqlite") as db:
+        db.execute(
+            "INSERT INTO subscriptions(id, payload) VALUES(?, ?)",
+            ("l1-t4k", json.dumps({"name": "L1 T4K feed", "tracker": "tr4ker"})),
+        )
+    with sqlite3.connect(config / "catalogue.sqlite") as db:
+        columns = {r[1] for r in db.execute("PRAGMA table_info(catalogue)")}
+        row = {"infohash": "f" * 40, "title": "L1 T4K", "size": 1, "seeders": 1,
+               "category": 2000, "download_url": "", "details_url": "", "seen_at": 1.0,
+               "source": "indexer", "root": 1, "tracker": "tr4ker"}  # fmt: skip
+        row = {k: v for k, v in row.items() if k in columns}
+        db.execute(
+            f"INSERT INTO catalogue ({','.join(row)}) VALUES ({','.join('?' * len(row))})",
+            list(row.values()),
+        )
+
+
+def tr4ker_left(config: Path) -> dict:
+    """What of tr4ker a stopped config still holds."""
+    import sqlite3
+
+    from torrentlinker.config import Settings
+    from torrentlinker.web.security import ServerSecrets
+
+    raw = json.loads((config / "settings.json").read_text())
+    # As this version reads them: a stale entry in the file is dropped on load (ADR-0031).
+    loaded = Settings.load(config / "settings.json")
+    secrets = ServerSecrets(config)
+    with sqlite3.connect(config / "feeds.sqlite") as db:
+        feeds = db.execute("SELECT COUNT(*) FROM subscriptions WHERE id='l1-t4k'").fetchone()[0]
+    with sqlite3.connect(config / "catalogue.sqlite") as db:
+        rows = db.execute("SELECT COUNT(*) FROM catalogue WHERE tracker='tr4ker'").fetchone()[0]
+    return {
+        "in_file": [i["id"] for i in raw["indexers"] if i["id"] == "tr4ker"],
+        "indexers": [i.id for i in loaded.indexers if i.id == "tr4ker"],
+        "order": [t for t in loaded.tracker_order if t == "tr4ker"],
+        "secrets": [name for name in TR4KER_SECRETS if secrets.get(name)],
+        "companion": (config / "tr4ker-companion.json").exists(),
+        "feeds": feeds,
+        "catalogue": rows,
+    }
+
+
 def write_json(path: Path, value) -> None:
     path.write_text(json.dumps(value, indent=2, sort_keys=True), encoding="utf-8")
 
@@ -162,6 +230,7 @@ def test_beta51_configuration_survives_two_candidate_boots(tmp_path):
                 },
             )
         data_fixture.seed(config, data)
+        seed_tr4ker(config)
         records, states, job_ids = [], [], set()
         for stage, image in (
             ("01-beta51", BASELINE),
@@ -174,6 +243,8 @@ def test_beta51_configuration_survives_two_candidate_boots(tmp_path):
                 if image == BASELINE:
                     scan = owner.job(owner.post("/api/media/scan", {"client_id": "default"})["id"])
                     assert scan["status"] == "completed", scan
+                indexers = [i["id"] for i in owner.get("/api/indexers")["indexers"]]
+                assert ("tr4ker" in indexers) == (image == BASELINE), indexers
                 observations = inspect_boot(owner, url, case, folder, candidate=image != BASELINE)
                 observed_ids = {j["id"] for j in observations["jobs"]}
                 assert job_ids <= observed_ids
@@ -182,7 +253,16 @@ def test_beta51_configuration_survives_two_candidate_boots(tmp_path):
             # No writers are running while database structure and historical values are compared.
             state = snapshot(config)
             record = data_fixture.verify(config, data)
-            write_json(folder / "storage.json", {"migrations": state, "fixture": record})
+            left = tr4ker_left(config)
+            write_json(
+                folder / "storage.json", {"migrations": state, "fixture": record, "tr4ker": left}
+            )
+            if image == BASELINE:
+                assert left["in_file"] and left["secrets"] and left["catalogue"], left
+            else:
+                left.pop("in_file")
+                assert left == {"indexers": [], "order": [], "secrets": [], "companion": False,
+                                "feeds": 0, "catalogue": 0}, left  # fmt: skip
             states.append(state)
             records.append(record)
             if image == BASELINE:
