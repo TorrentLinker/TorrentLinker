@@ -393,6 +393,11 @@ class Replacements:
                 raise ValueError(str(error)) from error
             read_at = self.clock()
             self.store.save_c411_notifications(account, read_at, new)
+            # A deletion c411 announces leaves the Catalogue at once (#54); a superseded
+            # torrent may still be listed, so only the refresh's own check removes it.
+            for record in new:
+                if record["type"] == "torrent_deleted":
+                    self.store.drop_unavailable_torrent(record["infohash"])
             return {"new": len(new), "read_at": read_at}
         finally:
             with self._lock:

@@ -844,5 +844,32 @@ def refresh_catalogue(
             progress=progress,
             categories=categories,
         )
-    if not stop():
-        store.save_feed_state(FeedState(REFRESH_FEED, updated_at=clock()))
+    if stop() or not prune_above_site(indexer, store, stop=stop, progress=progress, clock=clock):
+        return
+    store.save_feed_state(FeedState(REFRESH_FEED, updated_at=clock()))
+
+
+def prune_above_site(
+    indexer: Indexer,
+    store: Store,
+    *,
+    stop: Callable[[], bool] = lambda: False,
+    progress: Progress = lambda p: None,
+    clock: Callable[[], float] = time.time,
+) -> bool:
+    """Bring back to parity each category holding more torrents than c411 lists (#54):
+    the newest pages a refresh reads never show a deletion, so such a category gets the
+    whole fetch, which checks every torrent no listing returned. A category at or under
+    c411's count costs nothing more. True once done, False when stopped."""
+    with indexer.background():
+        counts = site_counts(indexer)
+    save_site_counts(store, counts)
+    held, _ = store.catalogue_root_counts()
+    for root in LISTED_ROOTS:
+        if root in counts and held.get(root, 0) > counts[root]:
+            with indexer.background():
+                if stop() or not fetch_root(
+                    indexer, store, root, stop=stop, progress=progress, clock=clock
+                ):
+                    return False
+    return True

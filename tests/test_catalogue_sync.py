@@ -797,6 +797,8 @@ def test_the_whole_catalogue_refresh_reads_each_category_to_what_is_known(
     asked: list[str] = []
 
     def listing(request: httpx.Request) -> httpx.Response:
+        if "category" not in request.url.params:  # c411's counts: one request (#54)
+            return httpx.Response(200, json={"data": [], "meta": {"categories": []}})
         asked.append(request.url.params["category"])
         return httpx.Response(
             200,
@@ -967,3 +969,56 @@ def test_native_catalogue_retains_tracker_demand_and_publication_across_sparse_u
     sync_catalogue(ix, store, [7000])
     (row,) = Store(path).catalogue()
     assert (row.leechers, row.published_at) == (0, 1767225600)
+
+
+def _parity_world(tmp_path: Path, site_count: int):  # type: ignore[no-untyped-def]
+    from torrentlinker.store import CatalogueRow
+
+    store = Store(tmp_path / "s.db")
+    store.save_feed_state(FeedState(SNAPSHOT_NAME, updated_at=1.0))
+
+    def row(h: str, category: int) -> CatalogueRow:
+        return CatalogueRow(h * 40, h, 1, 1, category, "u", "d", 5.0, root=2)
+
+    # a: listed. b: deleted on c411. c: unlisted but alive.
+    store.save_catalogue([row("a", 7010), row("b", 7020), row("c", 7030)])
+    checked: list[str] = []
+
+    def c411(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/torrents/"):
+            h = request.url.path.rsplit("/", 1)[1]
+            checked.append(h[0])
+            return httpx.Response(404 if h[0] == "b" else 200, json={})
+        q = dict(request.url.params)
+        meta = {"page": int(q.get("page", 1)), "perPage": 100, "total": 1, "totalPages": 1}
+        if "category" not in q:
+            meta["categories"] = [{"id": 2, "count": site_count}]
+            return httpx.Response(200, json={"data": [], "meta": meta})
+        item = live_item(int("a" * 40, 16)) | {"infoHash": "a" * 40}
+        return httpx.Response(200, json={"data": [item], "meta": meta})
+
+    return store, c411, checked
+
+
+def test_a_refresh_above_c411_s_count_removes_the_deleted_torrents(tmp_path: Path) -> None:
+    """#54: the refresh the owner runs reaches parity, without a second manual fetch."""
+    from torrentlinker.catalogue_sync import refresh_catalogue
+
+    store, c411, checked = _parity_world(tmp_path, site_count=2)
+    refresh_catalogue(
+        native_indexer(c411), store, {7000: IndexerCategory("Livres", None)}, clock=lambda: 50.0
+    )
+
+    assert {r.infohash[0] for r in store.catalogue()} == {"a", "c"}
+    assert sorted(checked) == ["b", "c"]
+
+
+def test_a_refresh_at_parity_checks_no_torrent_one_by_one(tmp_path: Path) -> None:
+    from torrentlinker.catalogue_sync import refresh_catalogue
+
+    store, c411, checked = _parity_world(tmp_path, site_count=3)
+    refresh_catalogue(
+        native_indexer(c411), store, {7000: IndexerCategory("Livres", None)}, clock=lambda: 50.0
+    )
+
+    assert checked == [] and store.catalogue_size() == 3

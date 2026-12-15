@@ -623,3 +623,20 @@ def test_replaying_a_batch_does_not_duplicate_the_card_or_reset_its_local_seen_s
     finally:
         first._db.close()
         second._db.close()
+
+
+def test_a_deletion_notice_drops_the_torrent_from_the_catalogue_at_once(tmp_path):
+    """#54: a torrent c411 says it deleted leaves the Catalogue as soon as the notice is read,
+    and a refresh never brings it back. A superseded torrent may still be listed: it stays."""
+    from torrentlinker.store import CatalogueRow
+
+    store = Store(tmp_path / "state.db")
+    rows = [CatalogueRow(h(c), c, 1, 1, 2010, "u", "d", 5.0, root=1) for c in "dsk"]
+    store.save_catalogue(rows)
+    session = Session([[deleted(100, h("d")), superseded(101, h("s"), h("n"))]])
+
+    cr.Replacements(store, session, lambda: NOW).read()
+
+    assert {r.infohash[0] for r in store.catalogue()} == {"s", "k"}
+    store.save_catalogue(rows[:1])
+    assert "d" not in {r.infohash[0] for r in store.catalogue()}
