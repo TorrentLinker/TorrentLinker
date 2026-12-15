@@ -678,7 +678,9 @@ class Replacements:
                 for path in run["old_paths"]:
                     unpair_release_directories(self.storage, Path(path))
                 return self._retire(client, run)
-        with self.storage.mutations:  # a film outside every library is checked like a series
+        # A film outside every library is checked like a series, and its trash below checks
+        # against the same read of the clients.
+        with self.storage.one_client_read():
             self._refuse_other_torrents(client, run, identity=False)
             self.storage.refuse_used(
                 *(Path(p) for p in run["old_paths"]),

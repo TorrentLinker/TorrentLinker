@@ -120,3 +120,36 @@ def test_only_the_retired_torrent_is_ignored_not_the_same_hash_in_another_client
     with pytest.raises(StorageError, match="still uses Film.mkv"):
         files.trash(film, "cleanup", with_partners=True, retired=[("a", "1" * 40)])
     assert film.exists()
+
+
+def test_one_action_reads_the_clients_once_for_every_path_and_partner(storage):
+    """Each read asks every client for every torrent's files: one per action, not per path."""
+    files, root = storage
+    film = root / "Film.mkv"
+    film.write_bytes(b"x")
+    os.link(film, root / "Partner.mkv")
+    reads = []
+
+    def reader():
+        reads.append(1)
+        return lambda path: torrents_using(path, [])
+
+    files.client_reader = reader
+    with files.one_client_read():
+        files.refuse_used(film, root / "Partner.mkv")
+        files.trash(film, "replace", with_partners=True)
+    assert len(reads) == 1
+    files.refuse_used(root / "Other.mkv")
+    assert len(reads) == 2
+
+
+def test_a_shared_read_still_refuses_a_path_a_torrent_uses(storage):
+    files, root = storage
+    film = root / "Film.mkv"
+    film.write_bytes(b"x")
+    files.client_reader = lambda: (
+        lambda path: torrents_using(path, seed("a", "1" * 40, root, "Film.mkv"))
+    )
+    with files.one_client_read(), pytest.raises(StorageError, match="still uses Film.mkv"):
+        files.trash(film, "replace", with_partners=True)
+    assert film.exists()

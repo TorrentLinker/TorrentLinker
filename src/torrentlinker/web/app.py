@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from contextlib import ExitStack, asynccontextmanager, nullcontext
 from dataclasses import asdict, replace
 from functools import partial
@@ -787,8 +788,9 @@ def create_app(
 
         return seeds_under(path, seeding(selected=path))
 
-    def torrents_using(path: Path) -> list[dict[str, Any]]:
-        """Who still uses a path, asked of every enabled client; one that does not answer raises."""
+    def read_client_files() -> Callable[[Path], list[dict[str, Any]]]:
+        """Read every enabled client once; the result says who uses any path. A client that
+        does not answer raises."""
         from torrentlinker.file_annotations import link_sources
         from torrentlinker.file_annotations import torrents_using as using
         from torrentlinker.file_storage import StorageError
@@ -815,9 +817,14 @@ def create_app(
                     f"{profile.name} ne répond pas : impossible de savoir quels fichiers "
                     "il utilise."
                 ) from error
-        return using(path, rows, originals)
+        return lambda path: using(path, rows, originals)
+
+    def torrents_using(path: Path) -> list[dict[str, Any]]:
+        """Who still uses a path, asked of every enabled client; one that does not answer raises."""
+        return read_client_files()(path)
 
     file_storage.torrents_using = torrents_using
+    file_storage.client_reader = read_client_files
 
     def rebalancing(cards: list[dict[str, Any]]) -> dict[str, Any]:
         from torrentlinker.file_annotations import media_films

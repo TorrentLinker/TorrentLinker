@@ -8,6 +8,7 @@ Only emptying the trash deletes data for good.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import errno
 import hashlib
@@ -22,7 +23,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -117,6 +118,10 @@ class FileStorage:
         # The torrents of every enabled client that use a path (it raises when a client does
         # not answer); wired by the app, so a bare storage trusts its caller.
         self.torrents_using: Callable[[Path], list[dict[str, Any]]] = lambda path: []
+        # Reads every enabled client once and answers torrents_using for any path from that
+        # read. Set by the app; without it each path asks torrents_using.
+        self.client_reader: Callable[[], Callable[[Path], list[dict[str, Any]]]] | None = None
+        self._client_read: Callable[[Path], list[dict[str, Any]]] | None = None
         self._settings = directory / "files-settings.json"
         self._lock = threading.RLock()
         self._db = concurrent(sqlite3.connect(directory / "files.sqlite", check_same_thread=False))
@@ -346,13 +351,39 @@ class FileStorage:
             if path and (why := self.owner_of(Path(path))):
                 raise StorageError(why)
 
+    @contextlib.contextmanager
+    def one_client_read(self) -> Iterator[None]:
+        """Hold the file operations and check every path of one action against a single read
+        of the clients (#49): a client lists each torrent's files in one request per torrent.
+        The read happens at the first check."""
+        with self.mutations:
+            if self._client_read is not None or self.client_reader is None:
+                yield
+                return
+            reader = self.client_reader
+            read: list[Callable[[Path], list[dict[str, Any]]]] = []
+
+            def lazily(path: Path) -> list[dict[str, Any]]:
+                if not read:
+                    read.append(reader())
+                return read[0](path)
+
+            self._client_read = lazily
+            try:
+                yield
+            finally:
+                self._client_read = None
+
     def refuse_used(self, *paths: Path, ignoring: Iterable[tuple[str, str]] = ()) -> None:
         """Refuse paths a torrent of an enabled client still uses, directly, through a hard link
         or through a symlink, or when a client cannot say. `ignoring` holds (client id, hash) of
         a torrent the caller is itself retiring."""
         skipped = {(client, key.lower()) for client, key in ignoring}
+        using = self._client_read or (
+            self.client_reader() if self.client_reader else self.torrents_using
+        )
         for path in paths:
-            for info in self.torrents_using(Path(os.path.abspath(path))):
+            for info in using(Path(os.path.abspath(path))):
                 if (info["client_id"], info["hash"].lower()) not in skipped:
                     raise StorageError(
                         f"{info['name']} ({info['client']}) still uses {Path(path).name}."
