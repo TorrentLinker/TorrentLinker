@@ -22,7 +22,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -114,6 +114,9 @@ class FileStorage:
         self.mutations = threading.RLock()
         # Who manages a folder (a connected Sonarr or Radarr, #241): the refusal, else None.
         self.owner_of: Callable[[Path], str | None] = lambda path: None
+        # The torrents of every enabled client that use a path (it raises when a client does
+        # not answer); wired by the app, so a bare storage trusts its caller.
+        self.torrents_using: Callable[[Path], list[dict[str, Any]]] = lambda path: []
         self._settings = directory / "files-settings.json"
         self._lock = threading.RLock()
         self._db = concurrent(sqlite3.connect(directory / "files.sqlite", check_same_thread=False))
@@ -343,6 +346,18 @@ class FileStorage:
             if path and (why := self.owner_of(Path(path))):
                 raise StorageError(why)
 
+    def refuse_used(self, *paths: Path, ignoring: Iterable[tuple[str, str]] = ()) -> None:
+        """Refuse paths a torrent of an enabled client still uses, directly, through a hard link
+        or through a symlink, or when a client cannot say. `ignoring` holds (client id, hash) of
+        a torrent the caller is itself retiring."""
+        skipped = {(client, key.lower()) for client, key in ignoring}
+        for path in paths:
+            for info in self.torrents_using(Path(os.path.abspath(path))):
+                if (info["client_id"], info["hash"].lower()) not in skipped:
+                    raise StorageError(
+                        f"{info['name']} ({info['client']}) still uses {Path(path).name}."
+                    )
+
     def under_roots(self, path: Path) -> Path:
         """The storage root holding `path`; refuses anything outside, and symbolic links."""
         candidate = Path(os.path.abspath(path))
@@ -523,12 +538,23 @@ class FileStorage:
         return sum(f.lstat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
 
     def trash(
-        self, path: Path, actor: str, reason: str = "", *, with_partners: bool = False
+        self,
+        path: Path,
+        actor: str,
+        reason: str = "",
+        *,
+        with_partners: bool = False,
+        retired: Iterable[tuple[str, str]] = (),
     ) -> dict[str, Any]:
         """`with_partners`: the other names of a linked release go too. Only a caller whose
         torrent has already left its client asks for it (Replace); otherwise trashing one name
-        never takes the name a torrent may still be seeding from."""
+        never takes the name a torrent may still be seeding from. It is also refused while any
+        torrent still uses one of the names, except those of `retired` (client id, hash): the
+        torrents the caller has just removed, which a client may still list for a moment."""
         with self.mutations:
+            if with_partners:
+                path = Path(os.path.abspath(path))
+                self.refuse_used(path, *self.partners(path), ignoring=retired)
             return self._trash(path, actor, reason, with_partners=with_partners)
 
     def _trash(

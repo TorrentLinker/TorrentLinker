@@ -437,3 +437,74 @@ def test_a_media_server_that_times_out_is_named_as_unreadable():
     )
     assert watch.evidence("default", [unit]) == {}
     assert watch.unreadable == ["jellyfin"]
+
+
+def due_film(world, name: str, **fields) -> Path:
+    film = world.media.item(world.films, name, added=NOW - 90 * DAY)
+    world.media.watch(film, "owner", NOW - 80 * DAY)
+    world.media.watch(film, "anna", NOW - 80 * DAY)
+    rule(world, watched_by="everyone", older_days=60, grace_days=0, **fields)
+    return world.films / name
+
+
+def run_twice(world, client) -> None:
+    world.rules.evaluate(client)
+    world.clock.now += DAY
+    world.rules.evaluate(client)
+
+
+@pytest.mark.parametrize("state", ["stoppedUP", "pausedUP", "error", "missingFiles"])
+def test_a_torrent_in_any_state_waits_for_its_fin_du_partage_and_leaves_before_the_trash(
+    world, state
+):
+    fin = FinRule(use_time=True, hours=48, use_ratio=False)
+    path = due_film(world, "Stopped.mkv", fin=fin)
+    held = Torrent("c" * 40, "Stopped", path.parent, files={path.name: 1}, state=state)
+    client = Client([held])
+    run_twice(world, client)
+    [found] = pending(world)
+    assert found["state"] == "waiting-share" and "Fin du partage" in found["reason"]
+    assert path.exists() and client.removed == []
+    client.held[held.hash] = Torrent(
+        held.hash, "Stopped", path.parent, files={path.name: 1}, state=state,
+        seeding_time=3 * 24 * 3600,
+    )  # fmt: skip
+    world.rules.evaluate(client)
+    assert client.removed == [(held.hash, False)] and not path.exists()
+
+
+def test_a_client_path_with_no_mapping_trashes_nothing_and_says_why(world):
+    path = due_film(world, "Unmapped.mkv")
+    held = Torrent(
+        "d" * 40, "Unmapped", Path("/data/torrents"), files={path.name: 1}, state="uploading"
+    )
+    client = Client([held])
+    run_twice(world, client)
+    [found] = pending(world)
+    assert path.exists() and client.removed == []
+    assert found["state"] == "listed" and "Path Mappings" in found["reason"]
+
+
+def test_a_rule_on_one_title_of_a_pack_leaves_the_pack_in_its_client(world):
+    path = due_film(world, "Part1.mkv")
+    other = world.films / "Part2.mkv"
+    other.write_bytes(b"y")
+    pack = Torrent(
+        "e" * 40, "Pack", world.films, files={path.name: 1, other.name: 1, "Part1.srt": 1},
+        state="uploading",
+    )  # fmt: skip
+    client = Client([pack])
+    run_twice(world, client)
+    [found] = pending(world)
+    assert path.exists() and other.exists() and client.removed == []
+    assert "other titles" in found["reason"]
+
+
+def test_files_a_torrent_of_another_client_still_uses_are_not_trashed(world):
+    path = due_film(world, "Shared.mkv")
+    world.storage.torrents_using = lambda p: [
+        {"client_id": "other", "client": "Other", "hash": "f" * 40, "name": "Twin"}
+    ]
+    run_twice(world, Client([]))
+    [found] = pending(world)
+    assert path.exists() and found["state"] == "failed" and "Twin" in found["reason"]

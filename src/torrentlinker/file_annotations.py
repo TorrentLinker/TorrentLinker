@@ -110,6 +110,44 @@ def seeds_under(
     return [(top, info) for top, info in seeds if _related(path, top)]
 
 
+def torrents_using(
+    path: Path,
+    rows: list[tuple[str, str, Any]],
+    originals: list[tuple[Path, dict[str, Any]]] = (),  # type: ignore[assignment]
+) -> list[dict[str, Any]]:
+    """Every torrent that uses the path: through a file it lists, a hard link of one, or a
+    symlink of a Link Folder (`originals`, the files those symlinks point at). `rows` holds
+    (client id, client name, Torrent) with their files, read fresh."""
+    found: dict[tuple[str, str], dict[str, Any]] = {
+        (info["client_id"], info["hash"]): info for top, info in originals if _related(path, top)
+    }
+    names = _hardlinks(path)
+    for client_id, client_name, torrent in rows:
+        save = Path(torrent.save_path)
+        if torrent.files:
+            files = [save / name for name in torrent.files]
+        else:
+            files = [Path(torrent.content_path) if torrent.content_path else save / torrent.name]
+        for file in files:
+            same = _related(path, file)
+            if not same and names:
+                try:
+                    info = file.lstat()
+                except OSError:
+                    continue
+                same = stat.S_ISREG(info.st_mode) and (info.st_dev, info.st_ino) in names
+            if same:
+                found.setdefault(
+                    (client_id, torrent.hash.lower()),
+                    {
+                        "client": client_name, "client_id": client_id,
+                        "hash": torrent.hash.lower(), "name": torrent.name,
+                    },
+                )  # fmt: skip
+                break
+    return list(found.values())
+
+
 def _hardlinks(path: Path) -> set[tuple[int, int]]:
     """The identities of the files under the path that have another name somewhere."""
     found: set[tuple[int, int]] = set()

@@ -15,11 +15,18 @@ from torrentlinker.library_replace import FinRule, Replacements, placement
 OLD, NEW = "a" * 40, "b" * 40
 
 
+class Held(dict):
+    """The torrents by hash; called, it lists them as a client does."""
+
+    def __call__(self, tag=None, with_files: bool = True) -> list[Torrent]:
+        return list(self.values())
+
+
 class Client:
     """A Torrent Client with two torrents; it records what it was asked to remove."""
 
     def __init__(self, torrents: list[Torrent]) -> None:
-        self.torrents = {t.hash: t for t in torrents}
+        self.torrents = Held((t.hash, t) for t in torrents)
         self.removed: list[tuple[str, bool]] = []
 
     def torrent(self, hash: str, with_files: bool = True) -> Torrent | None:
@@ -495,3 +502,50 @@ def test_two_hosts_upgrade_external_replacement_columns_together(world, monkeypa
                     "SELECT external_source, external_retiring FROM replacement"
                 ).fetchone()
             ) == ("", 0)
+
+
+def unlinked_film(world, *others: Torrent):
+    root, folder, storage, replacements = world
+    film = folder / "Dune.2021.1080p.mkv"
+    old = Torrent(OLD, "Dune", folder, files={film.name: 100}, content_path=film)
+    new = Torrent(NEW, "Dune new", folder, files={"Dune.2160p.mkv": 1}, progress=1.0)
+    start(replacements, folder, wait=False)
+    return Client([old, new, *others]), film
+
+
+def test_a_film_outside_every_library_is_not_trashed_while_a_second_torrent_shares_its_save_path(
+    world,
+):
+    root, folder, storage, replacements = world
+    twin = Torrent(
+        "c" * 40, "Cross-seed", folder, files={"Dune.2021.1080p.mkv": 100},
+        content_path=folder / "Dune.2021.1080p.mkv", state="stoppedUP",
+    )  # fmt: skip
+    client, film = unlinked_film(world, twin)
+    replacements.tick(client, "default")
+    assert "Another torrent" in replacements.runs()[0]["error"]
+    assert film.exists() and client.removed == []
+
+
+def test_a_film_outside_every_library_is_not_trashed_while_a_symlink_points_at_it(world):
+    root, folder, storage, replacements = world
+    client, film = unlinked_film(world)
+    storage.torrents_using = lambda p: [
+        {"client_id": "default", "client": "default", "hash": OLD, "name": "Dune"},  # itself
+        {"client_id": "default", "client": "default", "hash": "d" * 40, "name": "Linked"},
+    ]
+    replacements.tick(client, "default")
+    assert "Linked" in replacements.runs()[0]["error"]
+    assert film.exists() and client.removed == []
+
+
+def test_a_film_outside_every_library_still_goes_when_only_its_own_torrent_uses_it(world):
+    root, folder, storage, replacements = world
+    client, film = unlinked_film(world)
+    storage.torrents_using = lambda p: [  # the client lists what it still holds
+        {"client_id": "default", "client": "default", "hash": h, "name": "Dune"}
+        for h in client.torrents
+        if h == OLD
+    ]
+    replacements.tick(client, "default")
+    assert client.removed == [(OLD, False)] and not film.exists()

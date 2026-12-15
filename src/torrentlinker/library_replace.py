@@ -678,11 +678,19 @@ class Replacements:
                 for path in run["old_paths"]:
                     unpair_release_directories(self.storage, Path(path))
                 return self._retire(client, run)
-        return self._retire(client, run)
+        with self.storage.mutations:  # a film outside every library is checked like a series
+            self._refuse_other_torrents(client, run, identity=False)
+            self.storage.refuse_used(
+                *(Path(p) for p in run["old_paths"]),
+                ignoring=[(run["client"], run["old_hash"])],
+            )
+            return self._retire(client, run)
 
-    def _refuse_other_torrents(self, client: Qbit, run: dict[str, Any]) -> None:
+    def _refuse_other_torrents(
+        self, client: Qbit, run: dict[str, Any], *, identity: bool = True
+    ) -> None:
         paths = {Path(p) for p in run["old_paths"]}
-        if run["old_hash"]:
+        if run["old_hash"] and identity:
             old = client.torrent(run["old_hash"], with_files=True)
             if old is not None:
                 base = self.local_path(run["client"], old.save_path)
@@ -710,7 +718,12 @@ class Replacements:
             if not torrent.files:
                 raise StorageError("Cannot verify the files of another torrent before cleanup.")
             base = self.local_path(run["client"], torrent.save_path)
-            if any(base / relative_path(name) in paths for name in torrent.files):
+            if any(
+                f == p or f.is_relative_to(p)
+                for name in torrent.files
+                if (f := base / relative_path(name))
+                for p in paths
+            ):
                 raise StorageError("Another torrent is now using files of the old release.")
 
     def _retire(self, client: Qbit, run: dict[str, Any]) -> str:
@@ -730,7 +743,11 @@ class Replacements:
                 continue  # already trashed or moved: nothing is lost by skipping
             try:
                 self.storage.trash(
-                    target, run["actor"], "Remplacé par une meilleure version", with_partners=True
+                    target,
+                    run["actor"],
+                    "Remplacé par une meilleure version",
+                    with_partners=True,
+                    retired=[(run["client"], run["old_hash"])] if run["old_hash"] else (),
                 )
             except StorageError as error:
                 if run["library_file"] or run["series_files"]:

@@ -27,6 +27,7 @@ from typing import Any, Protocol
 
 from torrentlinker.file_storage import FileStorage, StorageError
 from torrentlinker.library_replace import FinRule
+from torrentlinker.media import VIDEO
 from torrentlinker.reconcile import _hardlink
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,13 @@ logger = logging.getLogger(__name__)
 ACTOR = "cleanup"
 ACTIVE = ("listed", "waiting-share", "failed")
 DAY = 86400.0
+
+
+def _files(path: Path) -> list[Path]:
+    """The file, or every file under the folder."""
+    if path.is_dir() and not path.is_symlink():
+        return [Path(root) / name for root, _, found in os.walk(path) for name in found]
+    return [path]
 
 
 @dataclass(frozen=True)
@@ -472,12 +480,39 @@ class CleanupRules:
         def matches(path: Path) -> bool:
             return Path(os.path.abspath(path)) in wanted or bool(links and _hardlink(path) in links)
 
+        # Every torrent on the files counts, whatever its state: a stopped one keeps its data
+        # claim, and qBittorrent keeps a torrent whose files are gone.
         seeds = [
             torrent
             for torrent in torrents
-            if torrent.is_seeding
-            and any(matches(Path(torrent.save_path) / name) for name in torrent.files)
+            if any(matches(Path(torrent.save_path) / name) for name in torrent.files)
         ]
+        names = {p.name for path in paths for p in _files(path)}
+        for torrent in torrents:
+            if torrent in seeds or os.path.lexists(torrent.save_path):
+                continue
+            if any(Path(name).name in names for name in torrent.files):
+                self._set(
+                    identifier,
+                    row["state"],
+                    f"{torrent.name} is in a folder this app cannot map to a local one:"
+                    " nothing is trashed (check the Path Mappings).",
+                )
+                return False
+        for torrent in seeds:
+            others = (  # a pack: its other videos; a stray subtitle or nfo is not another title
+                name
+                for name in torrent.files
+                if Path(name).suffix.lower() in VIDEO
+                and not matches(Path(torrent.save_path) / name)
+            )
+            if next(others, None):
+                self._set(
+                    identifier,
+                    row["state"],
+                    f"{torrent.name} also seeds other titles: it stays, nothing is trashed.",
+                )
+                return False
         waiting = [t for t in seeds if not rule.fin.met(t.seeding_time / 3600, t.ratio)]
         if waiting:
             first = waiting[0]
@@ -495,7 +530,11 @@ class CleanupRules:
             for path in paths:
                 if os.path.lexists(path):
                     self.storage.trash(
-                        path, ACTOR, f"Règle de nettoyage: {row['label']}", with_partners=True
+                        path,
+                        ACTOR,
+                        f"Règle de nettoyage: {row['label']}",
+                        with_partners=True,
+                        retired=[(rule.client, t.hash) for t in seeds],
                     )
         except (StorageError, OSError) as error:
             self._set(identifier, "failed", str(error))

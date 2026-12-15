@@ -787,6 +787,38 @@ def create_app(
 
         return seeds_under(path, seeding(selected=path))
 
+    def torrents_using(path: Path) -> list[dict[str, Any]]:
+        """Who still uses a path, asked of every enabled client; one that does not answer raises."""
+        from torrentlinker.file_annotations import link_sources
+        from torrentlinker.file_annotations import torrents_using as using
+        from torrentlinker.file_storage import StorageError
+        from torrentlinker.paths import MappedQbit, PathMapper
+
+        rows: list[tuple[str, str, Any]] = []
+        originals: list[tuple[Path, dict[str, Any]]] = []
+        for profile in service.settings.client_profiles:
+            if not profile.enabled:
+                continue
+            try:
+                target = service.for_client(profile.id)
+                if not target.configured:
+                    continue
+                mapper = PathMapper(target.settings.path_mappings)
+                held = MappedQbit(target.client(), mapper).torrents(with_files=True)
+                link_root = target.settings.profile(profile.id).reseed_link_root
+                for torrent in held:
+                    rows.append((profile.id, profile.name, torrent))
+                    if link_root and torrent.save_path.is_relative_to(link_root):
+                        originals += link_sources(profile.id, profile.name, torrent, mapper)
+            except Exception as error:  # noqa: BLE001 - an unanswered client refuses the trash
+                raise StorageError(
+                    f"{profile.name} ne répond pas : impossible de savoir quels fichiers "
+                    "il utilise."
+                ) from error
+        return using(path, rows, originals)
+
+    file_storage.torrents_using = torrents_using
+
     def rebalancing(cards: list[dict[str, Any]]) -> dict[str, Any]:
         from torrentlinker.file_annotations import media_films
         from torrentlinker.rebalance import proposal
