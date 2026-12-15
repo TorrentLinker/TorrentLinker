@@ -604,6 +604,39 @@ class ReseedWorkspace:
         validate_client_files(record, torrent.files)
         return torrent
 
+    def _adopt_hard_linked(self, checked, record, existing, item) -> bool:
+        """A complete torrent that already seeds the Library file under its own name
+        (a Sonarr or Radarr hard link) is that item's seed: point the record at it.
+        Nothing moves, nothing is renamed and nothing is rechecked."""
+        if existing.progress != 1 or set(existing.files) != set(checked.meta.files):
+            return False
+        destination = existing.save_path
+        if self.setup.path_under_root(str(destination)) != destination:
+            return False
+        files = []
+        for expected, local in checked.match.pairs.items():
+            seeded = destination / relative_path(expected)
+            source = item.save_path / relative_path(local)
+            try:
+                if seeded.is_symlink() or not seeded.is_file() or not seeded.samefile(source):
+                    return False
+            except OSError:
+                return False
+            files.append(
+                {
+                    "name": expected,
+                    "local": expected,
+                    "source": str(seeded),
+                    "identity": source_identity(seeded),
+                }
+            )
+        proposed = {**record, "layout": "client", "destination": str(destination), "files": files}
+        validate_layout(proposed)
+        validate_client_files(proposed, existing.files)
+        record.clear()
+        record.update(proposed)
+        return True
+
     def _recover_missing_location(self, item, checked, record, existing, client, stop, save):
         """Point an existing qBittorrent entry at proven local data only when its old files
         are absent. Its hash, tags and history survive; no Library file is moved."""
@@ -698,6 +731,13 @@ class ReseedWorkspace:
             and existing.save_path != Path(record["destination"])
             and self._recover_missing_location(item, checked, record, existing, client, stop, save)
         )
+        if (
+            existing is not None
+            and not recovered
+            and existing.save_path != Path(record["destination"])
+            and self._adopt_hard_linked(checked, record, existing, item)
+        ):
+            save()
         if (
             existing is not None
             and self._tag(record) not in existing.tags

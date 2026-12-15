@@ -345,6 +345,26 @@ def test_complete_torrent_at_prepared_location_is_reused(tmp_path):
     assert not client.removed and not client.rechecked
 
 
+def test_torrent_already_seeding_a_hard_link_of_the_item_is_recognised(tmp_path):
+    """Sonarr/Radarr setups: the client seeds its own name for the Library file (#13)."""
+    board, client, original, links, meta = workspace(tmp_path)
+    download = tmp_path / "Library" / "transmission" / "complete" / "radarr"
+    download.mkdir(parents=True)
+    os.link(original, download / "Release.mkv")
+    client.add(meta.data, str(download), ["radarr"])
+    client._set(meta.infohash, state="stalledUP", progress=1.0)
+
+    result = run(board, original, links)
+
+    assert result["seeded"] == 1, result["errors"]
+    torrent = client.torrent(meta.infohash)
+    assert torrent.save_path == download
+    assert {"radarr", "torrentlinker:board"} <= torrent.tags
+    assert not client.removed and not client.rechecked
+    assert not any(call.startswith("location ") for call in client.calls)
+    assert board.refresh_client()["errors"] == []
+
+
 def test_missing_torrent_location_is_recovered_from_verified_library_file(tmp_path):
     board, client, original, links, meta = workspace(tmp_path, filename="Release.mkv")
     board.setup.settings.profile().reseed_layout = "client"
