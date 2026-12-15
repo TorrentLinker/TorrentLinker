@@ -179,6 +179,8 @@ class TorrentWorkspace:
         # while a desktop worker holds the application coordinator.
         if action == "tracker-job":
             return self.tracker_request(action, body)
+        if action in {"gone-trackers", "gone-remove", "gone-untag"}:
+            return self.gone_request(action, body)
         if action in {
             "replacements",
             "replacement-refresh",
@@ -492,6 +494,152 @@ class TorrentWorkspace:
                 continue
             holdings.append(Holding(profile.id, profile.name, torrents, library_by_hash(entries)))
         return holdings
+
+    def gone_request(self, action, body):
+        """The torrents whose trackers are gone (#50), and the two ways to clear them up. Nothing
+        is sent to a client before the owner confirmed, and no file is ever deleted."""
+        from torrentlinker import gone_trackers
+        from torrentlinker.agent.coordination import coordinator
+        from torrentlinker.agent.desktop import DesktopSetup
+
+        if action != "gone-trackers" and body.get("confirmed") is not True:
+            raise ValueError("Confirm this first.")
+        access = (
+            coordinator.agent(threading.Event())
+            if isinstance(self.setup, DesktopSetup)
+            else nullcontext()
+        )
+        with access, self.lock:
+            if action == "gone-trackers" and body.get("days") is not None:
+                gone_trackers.save_days(self.setup.store, body["days"])
+            client_id = body.get("client_id") or "all"
+            if action == "gone-remove":
+                return self.gone_remove(client_id, body.get("keys"))
+            if action == "gone-untag":
+                return self.gone_untag(client_id, body.get("keys"))
+            return self.gone_state(client_id)
+
+    def gone_state(self, client_id="all"):
+        """The torrents whose trackers are all gone, read from the clients as they are now."""
+        from torrentlinker import gone_trackers
+        from torrentlinker.c411_replacements import library_by_hash
+        from torrentlinker.paths import MappedQbit, PathMapper
+
+        settings = self.setup.settings
+        profiles = [p for p in settings.client_profiles if p.enabled]
+        if client_id != "all":
+            self.target(client_id)  # an unknown or disabled client is refused
+        scanned = self.library_entries(settings.active_client_id) if self.library_entries else None
+        clients, mapped, errors = [], {}, []
+        for profile in profiles:
+            try:
+                setup = self.target(profile.id).setup
+                mapped[profile.id] = MappedQbit(
+                    setup.client(), PathMapper(setup.settings.path_mappings)
+                )
+                torrents = mapped[profile.id].torrents(with_files=False)
+            except Exception:  # noqa: BLE001 - one client down hides no other
+                errors.append(profile.name)
+                continue
+            gone_trackers.record(self.setup.store, torrents)
+            clients.append((profile.id, profile.name, torrents))
+
+        def library(identifier, hashes):
+            if not hashes:
+                return {}
+            try:
+                target = self.target(identifier)
+                entries = (
+                    self.library_entries(identifier)
+                    if self.library_entries
+                    else target.library.entries
+                )
+                if entries is None:
+                    entries = rematched(
+                        scanned or (),
+                        target.library.client(),
+                        hashes,
+                        getattr(getattr(settings, "matching", None), "ignore", None),
+                    )
+                return library_by_hash(entries)
+            except Exception:  # noqa: BLE001 - without the Library a Cross-seed shows its torrent
+                return {}
+
+        def detail(identifier, infohash):
+            try:
+                return mapped[identifier].torrent(infohash, with_files=True)
+            except Exception:  # noqa: BLE001 - without its files a torrent shows its content path
+                return None
+
+        shown = {p.id for p in profiles} if client_id == "all" else {client_id}
+        return {
+            **gone_trackers.view(clients, shown, self.setup.store, library, detail),
+            "client_errors": errors,
+        }
+
+    def gone_remove(self, client_id, keys):
+        """Remove the listed torrents from their clients, files kept. Only the keys the list
+        still holds are sent; the rest are counted as skipped."""
+        keys = self.gone_keys(keys)
+        state = self.gone_state(client_id)
+        listed = {r["key"] for r in (*state["crossseed"], *state["sole"])}
+        wanted = [k for k in keys if k in listed]
+        items = [
+            TorrentInstance(client_id=k.partition(":")[0], hash=k.partition(":")[2]) for k in wanted
+        ]
+        removed = failed = 0
+        if items:
+            operation = TorrentAction(action="remove", items=items)
+            review = self.action("review", operation)
+            result = self.action("apply", operation.model_copy(update={"token": review["token"]}))
+            removed = sum(r["outcome"] in {"sent", "missing"} for r in result["rows"])
+            failed = len(result["rows"]) - removed
+            gone = {(i.client_id, i.hash) for i in items}
+            for identifier in {i.client_id for i in items}:
+                target = self.target(identifier)
+                target.observed = [
+                    t for t in target.observed if (identifier, t.hash.lower()) not in gone
+                ]
+        return {
+            "removed": removed,
+            "failed": failed,
+            "skipped": len(keys) - len(wanted),
+            "files_deleted": 0,
+            **self.gone_state(client_id),
+        }
+
+    def gone_untag(self, client_id, keys):
+        """Take the tags of a gone tracker, and "cross-seed", off the torrents that stay."""
+        keys = self.gone_keys(keys)
+        stale = {r["key"]: r["tags"] for r in self.gone_state(client_id)["tagged"]}
+        untagged = failed = 0
+        for key in keys:
+            if key not in stale:
+                continue
+            identifier, _, infohash = key.partition(":")
+            try:
+                self.target(identifier).setup.client().remove_tags(infohash, stale[key])
+                untagged += 1
+            except Exception:  # noqa: BLE001 - one torrent that refuses does not stop the others
+                failed += 1
+            self.updated.pop(identifier, None)
+        return {
+            "untagged": untagged,
+            "failed": failed,
+            "skipped": len(keys) - untagged - failed,
+            **self.gone_state(client_id),
+        }
+
+    @staticmethod
+    def gone_keys(keys):
+        if (
+            not isinstance(keys, list)
+            or not keys
+            or len(keys) > 10_000
+            or not all(isinstance(k, str) and re.fullmatch(r"[^:]+:[0-9a-f]{40}", k) for k in keys)
+        ):
+            raise ValueError("Choose torrents from the list.")
+        return list(dict.fromkeys(keys))
 
     def tracker_request(self, action, body):
         if self.jobs is None:

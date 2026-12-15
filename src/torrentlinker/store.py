@@ -71,6 +71,18 @@ CREATE TABLE IF NOT EXISTS c411_notice_batches (
     removed INTEGER NOT NULL, superseded INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS c411_notice_account ON c411_notice_batches(account, id);
+-- Trackers the owner removed from TorrentLinker (#50). Their rows are deleted on upgrade, so this
+-- small list is what remembers that a torrent announcing to `host` once belonged to one.
+CREATE TABLE IF NOT EXISTS gone_tracker (
+    host TEXT PRIMARY KEY, tag TEXT NOT NULL DEFAULT '', removed_at REAL NOT NULL
+);
+-- What the client listings showed of each announce host (#50): when it last answered, when it was
+-- last listed, and since when its silence counts (a first sight, a last answer, or the end of a
+-- long gap with nobody watching). TorrentLinker never contacts a tracker for it.
+CREATE TABLE IF NOT EXISTS tracker_host_answer (
+    host TEXT PRIMARY KEY, last_ok REAL, last_seen REAL NOT NULL, silent_since REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS torrents_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- What happened when the owner removed a notified torrent from a client (#323). `snapshot` is the
 -- row as it was listed, so a removed torrent stays listed under "done".
 CREATE TABLE IF NOT EXISTS c411_replacement_outcomes (
@@ -983,6 +995,12 @@ class Store:
             )
         self._db.execute("DROP TABLE IF EXISTS tr4ker_payout")
         self._db.execute("DELETE FROM crossseed WHERE indexer_id = 'tr4ker'")
+        # Its torrents stay in the client: the gone-trackers list (#50) finds them by this host.
+        self._db.execute(
+            "INSERT OR IGNORE INTO gone_tracker(host, tag, removed_at)"
+            " VALUES ('tr4ker.net', 'tr4ker', ?)",
+            (time.time(),),
+        )
         if "tracker" not in {r[1] for r in self._db.execute("PRAGMA table_info(download_queue)")}:
             self._db.execute(
                 "ALTER TABLE download_queue ADD COLUMN tracker TEXT NOT NULL DEFAULT 'c411'"
@@ -1414,6 +1432,74 @@ class Store:
                 "SELECT payload, read_at FROM c411_notifications WHERE account=?", (account,)
             ).fetchall()
         return [{**json.loads(payload), "read_at": read_at} for payload, read_at in rows]
+
+    def forget_tracker(self, host: str, tag: str = "") -> None:
+        """Remember that a tracker was removed from TorrentLinker, so its torrents can be found."""
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO gone_tracker(host, tag, removed_at) VALUES (?,?,?)",
+                (host.lower().rstrip("."), tag, time.time()),
+            )
+
+    def gone_trackers(self) -> dict[str, str]:
+        """The removed trackers' hosts, each with the tag its torrents carry."""
+        with self._lock:
+            return dict(self._db.execute("SELECT host, tag FROM gone_tracker").fetchall())
+
+    def note_tracker_hosts(self, seen: dict[str, bool], now: float, gap: float) -> None:
+        """Record the announce hosts a client listing showed, and which of them answered. Silence
+        counts from the first sight, from the last answer, or from the end of a gap longer than
+        `gap` seconds in which nothing was listed (the client may simply have been off)."""
+        if not seen:
+            return
+        with self._lock, self._db:
+            known = {
+                host: last_seen
+                for host, last_seen in self._db.execute(
+                    "SELECT host, last_seen FROM tracker_host_answer"
+                )
+            }
+            for host, answered in seen.items():
+                if host not in known:
+                    self._db.execute(
+                        "INSERT INTO tracker_host_answer(host,last_ok,last_seen,silent_since) "
+                        "VALUES (?,?,?,?)",
+                        (host, now if answered else None, now, now),
+                    )
+                elif answered:
+                    self._db.execute(
+                        "UPDATE tracker_host_answer SET last_ok=?, last_seen=?, silent_since=? "
+                        "WHERE host=?",
+                        (now, now, now, host),
+                    )
+                elif now - known[host] > gap:
+                    self._db.execute(
+                        "UPDATE tracker_host_answer SET last_seen=?, silent_since=? WHERE host=?",
+                        (now, now, host),
+                    )
+                else:
+                    self._db.execute(
+                        "UPDATE tracker_host_answer SET last_seen=? WHERE host=?", (now, host)
+                    )
+
+    def tracker_host_silence(self) -> dict[str, float]:
+        """Each announce host to the time since which it has not answered."""
+        with self._lock:
+            rows = self._db.execute("SELECT host, silent_since FROM tracker_host_answer").fetchall()
+        return {host: since for host, since in rows}
+
+    def torrents_setting(self, key: str, default: str = "") -> str:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT value FROM torrents_setting WHERE key=?", (key,)
+            ).fetchone()
+        return row[0] if row else default
+
+    def save_torrents_setting(self, key: str, value: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO torrents_setting(key, value) VALUES (?,?)", (key, value)
+            )
 
     def c411_all_notifications(self) -> list[dict]:
         """Every kept notification of every account (a deletion is c411's, not an account's)."""

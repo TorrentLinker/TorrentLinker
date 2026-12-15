@@ -39,6 +39,7 @@ KEYS = [
     "state",
     "paused",
     "tracker",
+    "tracker_status",
     "trackers",
     "total_seeds",
     "total_peers",
@@ -306,6 +307,10 @@ class DelugeApi:
             seeding_time=float(s.get("seeding_time") or 0),
             size=int(s.get("total_size") or 0),
             trackers=tuple(str(t["url"]) for t in trackers if t.get("url")),
+            # Deluge says "Announce OK" for the current tracker when it answered.
+            answered=(str(s["tracker"]),)
+            if s.get("tracker") and "ok" in str(s.get("tracker_status", "")).lower()
+            else (),
             seeding_time_known=client_counter(s.get("seeding_time")) is not None,
             uploaded=client_counter(s.get("total_uploaded")),
             downloaded=client_counter(s.get("all_time_download")),

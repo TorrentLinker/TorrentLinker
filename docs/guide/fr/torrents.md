@@ -42,6 +42,20 @@ Un torrent qui a une nouvelle version a un bouton **Remplacer**. Il demande d’
 
 Lorsqu’une lecture trouve de nouveaux retraits ou de nouvelles versions, la carte **Notifications** du propriétaire en indique le nombre. **Voir les propositions** ouvre la liste des remplacements. Pour transmettre ces nombres à un destinataire, cochez **Remplacements c411** dans les réglages de son webhook. La case est décochée sur les webhooks existants. Examinez chaque proposition dans TorrentLinker avant de retirer ou de remplacer la release.
 
+## Nettoyer les torrents d’un tracker disparu
+
+Quand un tracker disparaît (tr4ker a été le premier), ses torrents restent dans le client sans rien partager : ils portent encore les étiquettes `cross-seed` et `tr4ker`, s’annoncent à un hôte qui ne répond plus et, étant privés, ne trouvent aucun pair. Sur la page **Torrents**, l’onglet **Trackers disparus** les liste, avec leur nombre à côté de son nom. Il suit le client choisi en haut, « tous » compris. Il ne fait que lire : rien n’est envoyé à un client avant votre confirmation.
+
+Un torrent est listé quand chacun de ses trackers a été retiré de TorrentLinker, ou ne répond plus depuis **Sans réponse depuis N jours** (14 par défaut, de 1 à 365, retenu pour la prochaine fois). TorrentLinker le sait par les listes de torrents qu’il lit déjà dans vos clients et ne contacte jamais un tracker. Un hôte qu’il n’a jamais vu répondre compte à partir du jour où il l’a vu pour la première fois, et une longue pause sans lecture (le client était peut-être éteint) relance le compte. Un torrent en pause n’est jamais listé pour son seul silence, et un client qui ne dit pas ce que ses trackers répondent (µTorrent, rTorrent) n’y ajoute rien.
+
+Les torrents sont en deux groupes cochables, chacun expliqué derrière ⓘ. Les **Cross-seeds** ont des fichiers qu’un autre torrent ou un élément de la Bibliothèque utilise aussi : les retirer ne fait rien perdre, et l’original continue son partage. Les **Seuls à détenir leurs fichiers** n’ont aucun autre torrent sur leurs fichiers (par exemple un téléchargement ou un upload fait sur ce tracker) : le torrent peut partir et les fichiers restent où ils sont. Une ligne indique l’autre torrent (nom, tracker, client) ou l’élément de la Bibliothèque, sinon le dossier.
+
+Cochez ce qu’il faut retirer ; une barre fixée sous la liste donne le nombre et la taille totale. **Retirer du client** demande d’abord confirmation, dans une fenêtre courte : les nombres par groupe, les clients et la taille totale, « Aucun fichier n’est supprimé. », et les noms derrière **Voir la liste**. Seuls les torrents que la liste contient encore sont retirés, et jamais avec leurs fichiers, quel que soit le client.
+
+**Étiquettes obsolètes** liste les torrents qui restent (ils partagent sur un tracker actif, par exemple les mêmes fichiers sur c411) mais portent encore l’étiquette d’un tracker disparu, ou `cross-seed` en partageant des fichiers avec un torrent listé. **Retirer ces étiquettes** a sa propre confirmation et ne retire que ces étiquettes ; les torrents restent dans leur client, et les labels de Transmission fonctionnent de la même façon.
+
+Un agent peut les lister (`list_gone_tracker_torrents`, lecture seule) et seulement proposer les deux actions (`propose_gone_tracker_removal`, `propose_gone_tracker_untag`) ; rien n’a lieu avant votre accord dans TorrentLinker.
+
 ## Reprendre les dossiers du client
 
 Dans **Paramètres → Dossiers de téléchargement**, cliquez sur **Importer les dossiers du client torrent…**. L’application interroge le client choisi dans Connexions, avec les informations de connexion que vous venez de saisir.

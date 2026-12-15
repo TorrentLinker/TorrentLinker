@@ -273,6 +273,11 @@ class TransmissionApi:
             seeding_time=float(t.get("secondsSeeding") or 0),
             size=int(t.get("totalSize") or 0),
             trackers=tuple(str(tr["announce"]) for tr in trackers if tr.get("announce")),
+            answered=tuple(
+                str(s["announce"])
+                for s in t.get("trackerStats") or []
+                if s.get("lastAnnounceSucceeded") and s.get("announce")
+            ),
             download_rate=int(t.get("rateDownload") or 0),
             upload_rate=int(t.get("rateUpload") or 0),
             ratio=float(t.get("uploadRatio") or 0),

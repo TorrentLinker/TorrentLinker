@@ -173,6 +173,7 @@ function paint() {
     }<div class="status"><small>${data.length < snapshot.total ? t(`${count(data.length)} sur ${count(snapshot.total)} torrents affichés · la suite se charge au défilement`, `${count(data.length)} of ${count(snapshot.total)} torrents shown · more load as you scroll`) : t(`${count(snapshot.total)} torrents, tous affichés`, `All ${count(snapshot.total)} torrents shown`)}</small></div></section><section class="panel inspector" id="inspector"></section></div>`;
   unregistered_inject();
   replacements_inject();
+  gone_inject();
   bind();
   inspect();
 }

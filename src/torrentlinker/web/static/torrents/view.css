@@ -687,3 +687,14 @@ dialog[data-tracker-dialog] {
   .repl-actions button { width: 100%; }
   .repl-tab-panel { padding: 4px 10px 12px; }
 }
+/* « Trackers disparus » (#50). */
+.gone-pick { padding-top: 2px; }
+.gone-sub { display: flex; align-items: center; gap: 8px; }
+.gone-days { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.gone-days input { width: 64px; }
+.gone-actions { margin: 10px 0 4px; display: flex; gap: 8px; }
+.gone-dlg { max-height: 240px; overflow: auto; padding-left: 18px; }
+.gone-bar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px -12px 0; padding: 10px 12px; background: var(--panel, var(--bg)); border-top: 1px solid var(--line); box-shadow: 0 -6px 12px #0003; }
+.gone-sum { padding-left: 18px; display: grid; gap: 4px; }
+.gone-details .gone-dlg { margin-top: 6px; max-height: 180px; }
+.gone-tab-panel { overflow: visible; } /* the action bar stays pinned while the list scrolls */

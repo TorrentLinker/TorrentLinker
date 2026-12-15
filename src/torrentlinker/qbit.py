@@ -420,6 +420,8 @@ class QbitApi:
             state=str(t["state"]),
             tracker=str(t.get("tracker", "")),
             trackers=tuple(t.get("tracker_urls", ())),
+            # qBittorrent names the tracker that works, and leaves it empty when none does.
+            answered=(str(t["tracker"]),) if t.get("tracker") else (),
             seeding_time_known=client_counter(t.get("seeding_time")) is not None,
             uploaded=client_counter(t.get("uploaded")),
             downloaded=client_counter(t.get("downloaded")),

@@ -1,0 +1,140 @@
+"use strict";
+/* « Trackers disparus » (#50) in Torrents. The torrents whose every tracker was removed from
+   TorrentLinker or has not answered for N days, split by what removing them means. Removing never
+   deletes a file; the obsolete tags can go from the torrents that stay. Both ask first. */
+const gone = { on: false, data: null, loading: false, client: undefined, failed: undefined, picked: new Set() };
+const goneSize = (n) => `${(n / 1073741824).toFixed(1).replace(".", t(",", "."))} ${t("Go", "GB")}`;
+async function gone_load(days) {
+  const asked = environment.client;
+  gone.loading = true; render();
+  try {
+    gone.data = await request("gone-trackers", { client_id: asked, ...(days ? { days } : {}) });
+    gone.client = asked; gone.failed = undefined; gone.error = "";
+  } catch (error) {
+    gone.failed = asked; gone.error = error.message;
+  } finally { gone.loading = false; render(); }
+}
+function goneWhy(r) {
+  return r.why === "removed"
+    ? t(`${escape(r.tracker)} : retiré de TorrentLinker`, `${escape(r.tracker)}: removed from TorrentLinker`)
+    : t(`${escape(r.tracker)} : sans réponse depuis ${r.silent_days} jours`, `${escape(r.tracker)}: no answer for ${r.silent_days} days`);
+}
+function goneRow(r, group) {
+  const where = group === "crossseed"
+    ? (r.partner
+      ? t(`Mêmes fichiers partagés par <b>${escape(r.partner.name)}</b> (${escape(r.partner.tracker)}, ${escape(r.partner.client_name)})`, `Same files shared by <b>${escape(r.partner.name)}</b> (${escape(r.partner.tracker)}, ${escape(r.partner.client_name)})`)
+      : t(`Mêmes fichiers dans la Bibliothèque : ${escape(r.library)}`, `Same files in the Library: ${escape(r.library)}`))
+    : t(`Fichiers : ${escape(r.folder)}`, `Files: ${escape(r.folder)}`);
+  return `<li class="repl-row"><label class="gone-pick"><input type="checkbox" data-gone-pick="${escape(r.key)}" ${gone.picked.has(r.key) ? "checked" : ""}></label>
+    <div class="repl-main"><div class="repl-title"><b>${escape(r.name)}</b></div>
+      <div class="repl-meta">${escape(r.client_name)} · ${goneSize(r.size)} · ${goneWhy(r)}</div>
+      <div class="repl-meta">${where}</div></div></li>`;
+}
+function goneGroup(id, title, help, rows) {
+  if (!rows.length) return "";
+  const all = rows.every((r) => gone.picked.has(r.key));
+  return `<h3 class="repl-sub gone-sub"><label><input type="checkbox" data-gone-all="${id}" ${all ? "checked" : ""}> ${title}</label> <span class="unreg-count">${rows.length}</span>
+      <span class="info-slot">${TLInfo.html(help, title)}</span></h3>
+    <ul class="repl-list">${rows.map((r) => goneRow(r, id)).join("")}</ul>`;
+}
+function gonePanel() {
+  const d = gone.data, box = document.createElement("div");
+  box.className = "unreg-panel repl-panel"; box.id = "gone-panel";
+  if (!d) {
+    box.innerHTML = gone.error ? `<div class="empty">${escape(TLToast.translate(gone.error))}<p><button type="button" id="gone-retry">${t("Réessayer", "Retry")}</button></p></div>` : `<div class="empty">${t("Lecture des trackers…", "Reading the trackers…")}</div>`;
+    const retry = box.querySelector("#gone-retry");
+    if (retry) retry.onclick = () => guard(() => gone_load());
+    return box;
+  }
+  const rows = [...d.crossseed, ...d.sole];
+  for (const k of [...gone.picked]) if (!rows.some((r) => r.key === k)) gone.picked.delete(k);
+  const n = gone.picked.size;
+  box.innerHTML = `<div class="unreg-head"><b>${t("Trackers disparus", "Gone trackers")}</b><span class="unreg-count">${d.count}</span>
+      <span class="info-slot">${TLInfo.html(t("Torrents dont chaque tracker a été retiré de TorrentLinker, ou ne répond plus depuis le nombre de jours choisi. Un torrent privé sans tracker ne trouve plus de pairs : il ne partage plus rien. Les retirer d’ici ne supprime jamais de fichier.", "Torrents whose every tracker was removed from TorrentLinker, or has not answered for the chosen number of days. A private torrent with no tracker finds no peers: it no longer shares anything. Removing them from here never deletes a file."), t("Aide sur les trackers disparus", "Help on gone trackers"))}</span>
+      <span class="grow"></span>
+      <label class="gone-days">${t("Sans réponse depuis", "No answer for")} <input type="number" id="gone-days" min="1" max="365" value="${d.days}"> ${t("jours", "days")}</label></div>
+    ${rows.length ? `${goneGroup("crossseed", t("Cross-seeds", "Cross-seeds"), t("Leurs fichiers servent aussi à un autre torrent ou à la Bibliothèque : les retirer ne fait rien perdre, l’original continue son partage.", "Their files are also used by another torrent or the Library: removing them loses nothing, the original keeps seeding."), d.crossseed)}
+      ${goneGroup("sole", t("Seuls à détenir leurs fichiers", "Sole holders of their files"), t("Aucun autre torrent n’utilise ces fichiers (un téléchargement ou un upload fait sur ce tracker). Le torrent peut partir ; ses fichiers restent où ils sont, dans la Bibliothèque ou le dossier de téléchargement.", "No other torrent uses these files (a download or an upload made on that tracker). The torrent can go; its files stay where they are, in the Library or the download folder."), d.sole)}
+      <div class="gone-bar"><span>${n ? t(`${n} sélectionné(s) · ${goneSize(rows.filter((r) => gone.picked.has(r.key)).reduce((a, r) => a + r.size, 0))}`, `${n} selected · ${goneSize(rows.filter((r) => gone.picked.has(r.key)).reduce((a, r) => a + r.size, 0))}`) : t("Cochez les torrents à retirer.", "Tick the torrents to remove.")}</span>
+        <button type="button" class="primary" id="gone-remove" ${n ? "" : "disabled"}>${n ? t(`Retirer du client (${n})`, `Remove from the client (${n})`) : t("Retirer du client", "Remove from the client")}</button></div>`
+      : `<div class="empty">${t("Aucun torrent d’un tracker disparu.", "No torrent of a gone tracker.")}</div>`}
+    ${d.tagged.length ? `<h3 class="repl-sub gone-sub">${t("Étiquettes obsolètes", "Obsolete tags")} <span class="unreg-count">${d.tagged.length}</span>
+        <span class="info-slot">${TLInfo.html(t("Ces torrents restent : ils partagent sur un tracker actif, mais portent encore l’étiquette d’un tracker disparu ou « cross-seed ». Seules ces étiquettes sont retirées.", "These torrents stay: they seed on an active tracker, but still carry the tag of a gone tracker or « cross-seed ». Only those tags are removed."), t("Aide sur les étiquettes obsolètes", "Help on obsolete tags"))}</span></h3>
+      <ul class="repl-list">${d.tagged.map((r) => `<li class="repl-row"><div class="repl-main"><div class="repl-title"><b>${escape(r.name)}</b></div><div class="repl-meta">${escape(r.client_name)} · ${r.tags.map((x) => `<span class="repl-tag removed">${escape(x)}</span>`).join(" ")}</div></div></li>`).join("")}</ul>
+      <p class="gone-actions"><button type="button" id="gone-untag">${t(`Retirer ces étiquettes (${d.tagged.length})`, `Remove these tags (${d.tagged.length})`)}</button></p>` : ""}`;
+  box.querySelectorAll("[data-gone-pick]").forEach((c) => (c.onchange = () => { c.checked ? gone.picked.add(c.dataset.gonePick) : gone.picked.delete(c.dataset.gonePick); render(); }));
+  box.querySelectorAll("[data-gone-all]").forEach((c) => (c.onchange = () => { d[c.dataset.goneAll].forEach((r) => (c.checked ? gone.picked.add(r.key) : gone.picked.delete(r.key))); render(); }));
+  const days = box.querySelector("#gone-days");
+  if (days) days.onchange = () => guard(() => gone_load(Number(days.value)));
+  const remove = box.querySelector("#gone-remove");
+  if (remove) remove.onclick = () => goneConfirmRemove(rows.filter((r) => gone.picked.has(r.key)));
+  const untag = box.querySelector("#gone-untag");
+  if (untag) untag.onclick = () => goneConfirmUntag(d.tagged);
+  return box;
+}
+// Nothing is sent to the client before this dialog is confirmed. There is no "delete files" here.
+function goneConfirmRemove(rows) {
+  const dlg = $("dialog"), cs = rows.filter((r) => gone.data.crossseed.includes(r)), sole = rows.filter((r) => !cs.includes(r));
+  const clients = [...new Set(rows.map((r) => r.client_name))];
+  const size = goneSize(rows.reduce((a, r) => a + r.size, 0));
+  dlg.innerHTML = `<h2>${t(`Retirer ${rows.length} torrent(s) du client ?`, `Remove ${rows.length} torrent(s) from the client?`)}</h2>
+    <ul class="gone-sum">
+      ${cs.length ? `<li>${t(`<b>${cs.length}</b> cross-seed(s) : leurs originaux continuent leur partage`, `<b>${cs.length}</b> cross-seed(s): their originals keep seeding`)}</li>` : ""}
+      ${sole.length ? `<li>${t(`<b>${sole.length}</b> seul(s) à détenir leurs fichiers : les fichiers restent en place`, `<b>${sole.length}</b> sole holder(s): their files stay where they are`)}</li>` : ""}
+      <li>${escape(clients.join(", "))} · ${size}</li>
+    </ul>
+    <p>${t("Aucun fichier n’est supprimé.", "No file is deleted.")}</p>
+    <details class="gone-details"><summary>${t("Voir la liste", "See the list")}</summary><ul class="gone-dlg">${rows.map((r) => `<li>${escape(r.name)} <small class="muted">${escape(r.client_name)}</small></li>`).join("")}</ul></details>
+    <p><button id="gone-cancel">${t("Annuler", "Cancel")}</button> <button id="gone-ok" class="primary">${t("Retirer du client", "Remove from the client")}</button></p>`;
+  dlg.showModal();
+  $("gone-cancel").onclick = () => dlg.close();
+  $("gone-ok").onclick = (e) => guard(async () => {
+    try {
+      const res = await request("gone-remove", { keys: rows.map((r) => r.key), client_id: environment.client, confirmed: true });
+      gone.picked.clear();
+      notify(t(`${res.removed} torrent(s) retiré(s) du client. Aucun fichier supprimé.`, `${res.removed} torrent(s) removed from the client. No file deleted.`), "ok");
+      await gone_load();
+    } finally { dlg.close(); }
+  }, e.currentTarget);
+  $("gone-cancel").focus();
+}
+function goneConfirmUntag(rows) {
+  const dlg = $("dialog");
+  dlg.innerHTML = `<h2>${t("Retirer les étiquettes obsolètes ?", "Remove the obsolete tags?")}</h2>
+    <p>${t(`Les étiquettes d’un tracker disparu et « cross-seed » sont retirées de ${rows.length} torrent(s). Les torrents restent dans leur client et continuent leur partage.`, `The tags of a gone tracker and « cross-seed » are removed from ${rows.length} torrent(s). The torrents stay in their client and keep seeding.`)}</p>
+    <p><button id="gone-cancel">${t("Annuler", "Cancel")}</button> <button id="gone-ok" class="primary">${t("Retirer les étiquettes", "Remove the tags")}</button></p>`;
+  dlg.showModal();
+  $("gone-cancel").onclick = () => dlg.close();
+  $("gone-ok").onclick = (e) => guard(async () => {
+    try {
+      const res = await request("gone-untag", { keys: rows.map((r) => r.key), client_id: environment.client, confirmed: true });
+      notify(t(`Étiquettes retirées de ${res.untagged} torrent(s).`, `Tags removed from ${res.untagged} torrent(s).`), "ok");
+      await gone_load();
+    } finally { dlg.close(); }
+  }, e.currentTarget);
+  $("gone-cancel").focus();
+}
+// Called after replacements_inject: a third tab in the strip it builds.
+function gone_inject() {
+  if (!gone.loading && gone.client !== environment.client && gone.failed !== environment.client) {
+    gone.loading = true;
+    const asked = environment.client;
+    request("gone-trackers", { client_id: asked }).then((d) => { gone.data = d; gone.client = asked; gone.failed = undefined; gone.loading = false; render(); }, () => { gone.failed = asked; gone.loading = false; });
+  }
+  const tabs = document.querySelector(".repl-tabs");
+  if (!tabs) return;
+  const count = gone.data ? `<span class="unreg-count">${gone.data.count}</span>` : "";
+  tabs.insertAdjacentHTML("beforeend", `<button type="button" role="tab" id="tab-gone" class="${gone.on ? "selected" : ""}" aria-selected="${gone.on}">${t("Trackers disparus", "Gone trackers")} ${count}</button>`);
+  for (const id of ["tab-torrents", "tab-repl"]) {
+    const b = $(id), click = b.onclick;
+    b.onclick = (e) => { gone.on = false; return click(e); };
+    if (gone.on) { b.classList.remove("selected"); b.setAttribute("aria-selected", "false"); }
+  }
+  $("tab-gone").onclick = () => guard(async () => { gone.on = true; repl.on = false; await gone_load(); });
+  if (!gone.on) return;
+  const app = $("app");
+  [...app.children].forEach((n) => { if (n !== tabs) n.style.display = "none"; });
+  const wrap = document.createElement("section");
+  wrap.className = "panel repl-tab-panel gone-tab-panel"; wrap.append(gonePanel());
+  app.append(wrap);
+}

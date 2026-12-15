@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from contextvars import ContextVar
 from functools import wraps
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from mcp.server import MCPServer
@@ -375,6 +375,77 @@ def make_server(service: AgentService):
                 kind="manage", client_id=client_id, action="remove", hashes=[item["infohash"]]
             ),
         )
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True), structured_output=True)
+    @safe
+    def list_gone_tracker_torrents(client_id: str = "") -> dict[str, object]:
+        """List the torrents whose every tracker was removed from TorrentLinker (tr4ker) or has
+        not answered for the owner's number of days (the Trackers disparus tab), split into
+        crossseed (their files are also used by another torrent or the Library) and sole (no other
+        torrent uses their files), plus the staying torrents that carry an obsolete tag. Read-only:
+        no tracker is contacted and nothing is removed. Removing one never deletes a file."""
+        grant = require_profile()
+        if client_id:
+            service.target(ACTOR.get(), client_id)
+        state = service.torrents_workspace.gone_state(client_id or "all")
+        names = {p.name for p in service.setup.settings.client_profiles if p.id in grant.clients}
+
+        def mine(row: dict[str, Any]) -> bool:
+            return row["key"].partition(":")[0] in grant.clients
+
+        def open_row(row: dict[str, Any]) -> dict[str, Any]:
+            partner = row.get("partner")
+            return {
+                **row,
+                "partner": partner if partner and partner["client_name"] in names else None,
+            }
+
+        groups = {k: [open_row(r) for r in state[k] if mine(r)] for k in ("crossseed", "sole")}
+        return {
+            **groups,
+            "tagged": [r for r in state["tagged"] if mine(r)],
+            "days": state["days"],
+            "count": len(groups["crossseed"]) + len(groups["sole"]),
+        }
+
+    def propose_gone(
+        kind: Literal["gone-remove", "gone-untag"], request_id: str, client_id: str, keys: list[str]
+    ):
+        grant = require_profile()
+        if client_id not in grant.clients:
+            raise ValueError("These torrents are not on a Torrent Client this connection may use.")
+        state = service.torrents_workspace.gone_state(client_id)
+        rows = [*state["crossseed"], *state["sole"]] if kind == "gone-remove" else state["tagged"]
+        listed = {r["key"] for r in rows if r["key"].partition(":")[0] == client_id}
+        if not keys or len(set(keys)) > 1000 or not set(keys) <= listed:
+            raise ValueError("Choose torrents from list_gone_tracker_torrents for this client.")
+        return service.request(
+            ACTOR.get(),
+            request_id,
+            AgentRequest(kind=kind, client_id=client_id, gone_keys=list(dict.fromkeys(keys))),
+        )
+
+    @mcp.tool(structured_output=True)
+    @safe
+    def propose_gone_tracker_removal(
+        request_id: str, client_id: str, keys: list[str]
+    ) -> dict[str, object]:
+        """Propose removing, from their client, torrents of gone trackers (`keys` from the
+        crossseed and sole lists of list_gone_tracker_torrents, all on `client_id`). Only a
+        proposal: nothing is removed until the owner approves it in TorrentLinker, and no file is
+        ever deleted. Poll the returned job_id with job_status after approval."""
+        return propose_gone("gone-remove", request_id, client_id, keys)
+
+    @mcp.tool(structured_output=True)
+    @safe
+    def propose_gone_tracker_untag(
+        request_id: str, client_id: str, keys: list[str]
+    ) -> dict[str, object]:
+        """Propose removing the obsolete tags (cross-seed and the gone tracker's) from torrents that
+        stay (`keys` from the tagged list of list_gone_tracker_torrents, all on `client_id`). Only
+        a proposal: nothing changes until the owner approves it in TorrentLinker. Poll the
+        returned job_id with job_status after approval."""
+        return propose_gone("gone-untag", request_id, client_id, keys)
 
     @mcp.tool(structured_output=True)
     @safe

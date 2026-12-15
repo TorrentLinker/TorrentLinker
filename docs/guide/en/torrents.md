@@ -44,6 +44,20 @@ A torrent with a new version has a **Replace** button. It asks first, showing wh
 
 When a read finds newly removed or replaced releases, the Owner’s **Notifications** card shows the counts. **View proposals** opens the replacement list. To forward these counts to a receiver, select **c411 replacements** in that webhook’s settings. Existing webhooks start with the category unchecked. Review each proposal in TorrentLinker before removing or replacing a release.
 
+## Clean up the torrents of a tracker that is gone
+
+When a tracker disappears (tr4ker was the first), its torrents stay in the client with nothing to show for it: they still carry the tags `cross-seed` and `tr4ker`, announce to a host that no longer answers, and, being private, find no peers. On the **Torrents** page, the **Trackers disparus** tab lists them, with their number beside its name. It follows the client selected at the top, “all” included. It only reads: nothing is sent to a client before you confirm.
+
+A torrent is listed when every one of its trackers either was removed from TorrentLinker, or has not answered for **No answer for N days** (14 by default, from 1 to 365, kept for next time). TorrentLinker learns this from the torrent lists it already reads from your clients and never contacts a tracker. A host it never saw answering counts from the day it first saw it, and a long pause with no reading (the client may have been off) restarts the count. A paused torrent is never listed for silence alone, and a client that does not report its trackers' answers (µTorrent, rTorrent) adds nothing to it.
+
+The torrents come in two ticked groups, each explained behind ⓘ. **Cross-seeds** have files that another torrent or a Library item also uses: removing them loses nothing, and the original keeps seeding. **Sole holders of their files** have no other torrent using their files (for example a download or an upload made on that tracker): the torrent can go and the files stay where they are. A row shows the other torrent (name, tracker, client) or the Library item, or else the folder.
+
+Tick what to remove; a bar pinned under the list gives the count and the total size. **Remove from the client** first asks, in one short window: the counts per group, the clients and the total size, “No file is deleted.”, and the names behind **See the list**. Only the torrents the list still holds are removed, and never with their files, whatever the client.
+
+**Obsolete tags** lists the torrents that stay (they seed on a live tracker, for example the same files on c411) but still carry a gone tracker's tag, or `cross-seed` while sharing files with a listed torrent. **Remove these tags** has its own confirmation and takes only those tags off; the torrents stay in their client, and Transmission's labels work the same way.
+
+An agent can list them (`list_gone_tracker_torrents`, read-only) and only propose the two actions (`propose_gone_tracker_removal`, `propose_gone_tracker_untag`); nothing happens until you approve in TorrentLinker.
+
 ## Reuse the client's folders
 
 In **Settings → Download Folders**, choose **Import folders from Torrent Client…**. The app reads the client selected in Connections, including connection details you have just entered.

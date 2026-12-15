@@ -149,6 +149,9 @@ class Torrent:
     added_at: int | None = None
     completed_at: int | None = None
     last_activity_at: int | None = None
+    # The announce URLs that answered the client's last announce (#50). None: the client does not
+    # say, so silence from its trackers tells nothing.
+    answered: tuple[str, ...] | None = None
 
     @property
     def total_size(self) -> int:

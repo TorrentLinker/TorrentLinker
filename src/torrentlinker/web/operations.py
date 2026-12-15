@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import threading
 import time
@@ -15,6 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from torrentlinker import gone_trackers
 from torrentlinker.catalogue_selection import CatalogueCriteria, select_catalogue_rows
 from torrentlinker.details_workspace import DetailsWorkspace
 from torrentlinker.domain import Torrent
@@ -42,6 +44,8 @@ from torrentlinker.web.storage import DownloadClient
 from torrentlinker.web.uploads import UploadForm, Uploads
 from torrentlinker.zen import ZenTorrent, note, torrent_zen
 
+log = logging.getLogger(__name__)
+
 
 class DownloadFolderRequired(ValueError):
     def __init__(self, client_id: str, category: int | None):
@@ -63,6 +67,8 @@ class JobRequest(BaseModel):
         "feed-action",
         "trust-votes",
         "c411-replace",
+        "gone-remove",
+        "gone-untag",
         "refresh",
         "select-torrents",
         "select-catalogue",
@@ -1514,6 +1520,11 @@ class Operations:
             self.rows = rows
             self.observed = torrents
             self.connection_error = ""
+            try:
+                # Which tracker hosts answered, for the gone-trackers list (#50).
+                gone_trackers.record(self.setup.store, torrents)
+            except Exception:  # noqa: BLE001 - the list never fails for want of this note
+                log.warning("Could not note the tracker answers", exc_info=True)
             self.zen = {"count": view.count, "daily": view.day.total, "paid": view.day.paid}
             if request.kind == "select-torrents":
                 return select_rows(rows, request.selection)
