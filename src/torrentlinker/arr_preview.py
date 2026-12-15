@@ -246,7 +246,7 @@ def series_identities(setup, titles):
         return {t["id"]: ids[t["id"]] or translations.get(t.get("tvdbId")) for t in titles}
 
 
-def preview(setup, source, app):
+def preview(setup, source, app, scene_ids=None):
     status = source.status(app)
     if app == "readarr":  # its import reads root folders, authors and books itself (#270)
         return {
@@ -258,7 +258,7 @@ def preview(setup, source, app):
         }  # fmt: skip
     adult = app == "whisparr"  # a title is a scene or a film, by its StashDB or TPDB id (#286)
     if adult:
-        source = readable(source, status)  # a v2 is read as the movies of a Radarr
+        source = readable(source, status, scene_ids)  # a v2 is read as the movies of a Radarr
     series = app == "sonarr"
     music = app == "lidarr"
     kind = "series" if series else "artist" if music else "movie"

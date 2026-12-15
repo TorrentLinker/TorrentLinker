@@ -71,6 +71,8 @@ PROXY_ALLOWED = (
     "covers.openlibrary.org",
     "www.podnapisi.net",
     "api.gestdown.info",
+    # Whisparr's own metadata server (keyless): a real Whisparr fetches its scene ids there (#47).
+    "api.whisparr.com",
 )
 CATALOGUE_HOSTS = ("api.themoviedb.org", "image.tmdb.org")  # the catalogue's network aliases
 SUBTITLE_HOSTS = (

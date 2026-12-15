@@ -12,13 +12,22 @@ or `tpdb:<id>`, StashDB's first.
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 from collections import defaultdict
+from contextlib import closing
+from pathlib import Path
 from typing import Any
 
 from torrentlinker.adult_identity import stash_id, tpdb_id
 
+logger = logging.getLogger(__name__)
+
 STASH_FIELDS = ("stashId", "stashdbId", "stashDbId")
 TPDB_FIELDS = ("tpdbId", "tpdbSceneId", "theporndbId")
+# The metadata server a Whisparr v2 reads its studios and scenes from (keyless, read only).
+METADATA_SITE = "https://api.whisparr.com/v3/site/"
+DATABASE = "whisparr2.db"
 
 
 def line(version: str) -> str:
@@ -56,12 +65,84 @@ def split(value: str) -> dict[str, str]:
     return {source: ref} if source in ("stash", "tpdb") and ref else {}
 
 
+def database_scenes(config: str) -> dict[int, str]:
+    """Each scene's TPDB id in a Whisparr v2 database, keyed by Whisparr's own scene id (an
+    episode's `TvdbId`). `config` is the database or its config folder. Opened read-only."""
+    path = Path(config)
+    if path.is_file() and path.suffix.lower() == ".xml":
+        path = path.parent
+    if path.is_dir():
+        path = path / DATABASE
+    if not path.is_file():
+        raise ValueError("Whisparr's database was not found there.")
+    for suffix in ("mode=ro", "mode=ro&immutable=1"):  # the second: a database in WAL mode
+        try:
+            with closing(sqlite3.connect(f"{path.resolve().as_uri()}?{suffix}", uri=True)) as db:
+                rows = db.execute("SELECT TvdbId, ExternalId FROM Episodes").fetchall()
+        except sqlite3.Error:
+            continue
+        return {int(t): ref for t, e in rows if t and (ref := tpdb_id(e))}
+    raise ValueError("Whisparr's database could not be read.")
+
+
+class SceneIds:
+    """The TPDB id of each Whisparr v2 scene, which its API does not give (#47): an episode
+    carries only Whisparr's own metadata id, `tvdbId`. The id is read from Whisparr's database
+    when its config folder is given, else from the metadata server Whisparr itself reads, once
+    per studio. A scene neither knows stays without an id, so the import marks it Conflicted."""
+
+    def __init__(self, config: str = "") -> None:
+        self.config = config.strip()
+        self._database: dict[int, str] | None = None
+        self._sites: dict[int, dict[int, str]] = {}
+
+    def check(self) -> None:
+        """Refuse a config folder that holds no readable Whisparr database, before any read."""
+        if self.config and self._database is None:
+            self._database = database_scenes(self.config)
+
+    def scene(self, studio: Any, scene: Any) -> str:
+        if not isinstance(scene, int) or scene < 1:
+            return ""
+        self.check()
+        if self._database and (ref := self._database.get(scene)):
+            return ref
+        if not isinstance(studio, int) or studio < 1:
+            return ""
+        if studio not in self._sites:
+            self._sites[studio] = self._site(studio)
+        return self._sites[studio].get(scene, "")
+
+    @staticmethod
+    def _site(studio: int) -> dict[int, str]:
+        import httpx
+
+        from torrentlinker import net
+
+        try:
+            with net.client(timeout=20, follow_redirects=False) as http:
+                answer = http.get(f"{METADATA_SITE}{studio}")
+                answer.raise_for_status()
+                episodes = answer.json().get("Episodes") or []
+        except (httpx.HTTPError, ValueError, AttributeError) as error:
+            logger.warning("Whisparr's metadata server did not answer for a studio: %s", error)
+            return {}
+        return {
+            e["ForeignId"]: ref
+            for e in episodes
+            if isinstance(e, dict)
+            and isinstance(e.get("ForeignId"), int)
+            and (ref := tpdb_id(e.get("ExternalId")))
+        }
+
+
 class WhisparrView:
     """A Whisparr v2 read as if it were a Radarr: each episode is a `movie`, each episode file a
     `moviefile` of it, and the queue and history name the episode as their `movieId`."""
 
-    def __init__(self, source) -> None:
+    def __init__(self, source, scene_ids: SceneIds | None = None) -> None:
         self.source = source
+        self.scene_ids = scene_ids or SceneIds()
         self.base, self.api = source.base, source.api
         self._scenes: list[dict[str, Any]] | None = None
         self._files: dict[int, list[dict[str, Any]]] = defaultdict(list)
@@ -99,6 +180,10 @@ class WhisparrView:
                         scene[name] = episode[name]
                     else:
                         scene.pop(name, None)
+                if not identities(scene) and (
+                    ref := self.scene_ids.scene(series.get("tvdbId"), episode.get("tvdbId"))
+                ):
+                    scene["tpdbId"] = ref
                 scenes.append(scene)
                 if file is not None:
                     self._files[episode["id"]].append({**file, "movieId": episode["id"]})
@@ -125,6 +210,6 @@ class WhisparrView:
         return self.source.request(method, resource, **params)
 
 
-def readable(source, status: dict[str, str]):
+def readable(source, status: dict[str, str], scene_ids: SceneIds | None = None):
     """The Whisparr as the importer reads it: a v3 as it is, a v2 through `WhisparrView`."""
-    return WhisparrView(source) if status.get("line") == "sonarr" else source
+    return WhisparrView(source, scene_ids) if status.get("line") == "sonarr" else source
