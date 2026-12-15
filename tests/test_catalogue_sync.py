@@ -861,9 +861,12 @@ def test_a_capped_subcategory_is_read_oldest_first_then_year_by_year(tmp_path: P
         return httpx.Response(200, json={"data": rows, "meta": meta})
 
     store = Store(tmp_path / "s.db")
-    fill_capped(native_indexer(listing), store, this_year=2026)
+    seen: list = []
+    fill_capped(native_indexer(listing), store, this_year=2026, progress=seen.append)
 
     assert store.catalogue_size() == 2
+    parts = [p.part for p in seen if p.part]
+    assert parts[0] == "sortOrder=asc" and "year=2020" in parts  # the year is named
     subcat6 = [q for q in asked if q.get("subcat") == "6"]
     assert subcat6[0]["sortOrder"] == "asc"
     assert [q["year"] for q in subcat6[1:]] == [str(y) for y in range(1900, 2028)]
@@ -1022,3 +1025,24 @@ def test_a_refresh_at_parity_checks_no_torrent_one_by_one(tmp_path: Path) -> Non
     )
 
     assert checked == [] and store.catalogue_size() == 3
+
+
+def test_the_fetch_says_which_year_it_reads_and_how_many_torrents_it_checks(
+    tmp_path: Path,
+) -> None:
+    """The page count restarts with each year: the progress names the part being read, and the
+    check of unlisted torrents says how many it has in all."""
+    from torrentlinker.catalogue_sync import refresh_catalogue
+
+    store, c411, _ = _parity_world(tmp_path, site_count=2)
+    seen: list = []
+    refresh_catalogue(
+        native_indexer(c411),
+        store,
+        {7000: IndexerCategory("Livres", None)},
+        clock=lambda: 50.0,
+        progress=seen.append,
+    )
+    prune = [p for p in seen if p.source == "c411-prune"]
+    assert prune and all(p.total == 2 for p in prune)
+    assert [p.pages for p in prune] == [1, 2]

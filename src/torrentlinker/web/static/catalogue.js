@@ -17,8 +17,17 @@ function catalogueEnvironment(){
     return {...card,state};
   });
   const position=p?.position;
-  const phase=p?say(`Page ${p.pages||0} · ${p.added||0} added`,`Page ${p.pages||0} · ${p.added||0} ajoutés`):"";
-  catalogueFrame.contentWindow?.postMessage({type:"catalogue-environment",value:{mode:"web",active,language,theme:document.documentElement.dataset.theme||"dark",catalogue:{...catalogueUI.value,cards},running:Boolean(catalogueUI.job),checkingJobs:!catalogueUI.jobsKnown,stopping:catalogueUI.stopping,error:catalogueUI.error,phase,status:catalogueUI.stopping?say("Pausing after the current page…","Suspension après la page en cours…"):"",fraction:position?(position.done-1)/Math.max(1,position.total):null}},location.origin);
+  // The page count restarts with each year of a capped category: name the part being read.
+  const rootCard=(catalogueUI.value.cards||[]).find(c=>c.root===root);
+  const prefix=rootCard?.name?rootCard.name+" · ":"";
+  const yearOf=/^year=(\d+)$/.exec(p?.part||"");
+  const num=n=>Number(n||0).toLocaleString(language==="fr"?"fr-FR":"en-US");
+  const added=n=>say(`${n} added`,`${n} ${n>1?"ajoutés":"ajouté"}`);
+  let phase=p?say(`Page ${p.pages||0} · ${p.added||0} added`,`Page ${p.pages||0} · ${p.added||0} ajoutés`):"";
+  if(p?.source==="c411-prune")phase=say(`Checking torrents missing from c411: ${num(p.pages)} of ${num(p.total)} · ${num(-p.added)} removed`,`Vérification des torrents absents de c411 : ${num(p.pages)} sur ${num(p.total)} · ${num(-p.added)} retirés`);
+  else if(p&&yearOf)phase=`${prefix}${say("Year","Année")} ${yearOf[1]} · page ${p.pages||0} · ${added(p.added||0)}`;
+  else if(p?.part==="sortOrder=asc")phase=`${prefix}${say("Reading the oldest first","Lecture des plus anciens")} · page ${p.pages||0}`;
+  catalogueFrame.contentWindow?.postMessage({type:"catalogue-environment",value:{mode:"web",active,language,theme:document.documentElement.dataset.theme||"dark",catalogue:{...catalogueUI.value,cards},yearPart:yearOf?yearOf[1]:null,running:Boolean(catalogueUI.job),checkingJobs:!catalogueUI.jobsKnown,stopping:catalogueUI.stopping,error:catalogueUI.error,phase,status:catalogueUI.stopping?say("Pausing after the current page…","Suspension après la page en cours…"):"",fraction:position?(position.done-1)/Math.max(1,position.total):null}},location.origin);
 }
 async function refreshCatalogue(){
   const generation=++catalogueUI.generation;

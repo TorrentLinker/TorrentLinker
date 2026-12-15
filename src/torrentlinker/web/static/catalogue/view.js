@@ -6,7 +6,7 @@ let pending=false,retryAction=null,gainSequence=-1,gainTimer;
 const states={done:["Up to date","À jour"],never:["Not read yet","Pas encore lu"],waiting:["Waiting","En attente"],running:["Reading","Lecture"],year:["By year","Par année"],prune:["Checking","Vérification"],paused:["Paused","En pause"],cache:["Cache only","Cache uniquement"]};
 function note(card){
   if(!card.fetchable)return say("From searches and the first import; c411’s listing does not show it.","Issu des recherches et du premier import ; absent de la liste c411.");
-  if(card.state==="year")return say("Reading year by year","Lecture année par année");
+  if(card.state==="year")return catalogueEnvironment.yearPart?say(`Reading year by year: ${catalogueEnvironment.yearPart} (of 1900–${new Date().getFullYear()+1})`,`Lecture année par année : ${catalogueEnvironment.yearPart} (sur 1900–${new Date().getFullYear()+1})`):say("Reading year by year","Lecture année par année");
   if(card.state==="prune")return say("Checking torrents c411 no longer lists","Vérification des torrents absents de la liste c411");
   if(card.state==="running")return say("Reading every page","Lecture de toutes les pages");
   if(card.site===null||card.site===undefined)return say("Not compared with c411 yet","Pas encore comparé avec c411");

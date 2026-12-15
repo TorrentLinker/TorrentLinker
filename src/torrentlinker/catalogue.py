@@ -29,6 +29,8 @@ class CrawlProgress:
     added: int  # torrents new to the Catalogue in this run for this category
     offset: int  # next offset in the category
     source: str = "indexer"
+    part: str = ""  # c411's capped listing: "sortOrder=asc" or "year=2023"
+    total: int = 0  # the prune pass: how many torrents it has to check
 
 
 Progress = Callable[[CrawlProgress], None]

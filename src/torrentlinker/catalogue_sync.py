@@ -667,7 +667,7 @@ def _read_part(
         known = store.known_hashes([r.infohash for r in rows])
         _save_native_rows(store, rows, items)
         added = len({r.infohash for r in rows} - known)
-        progress(CrawlProgress(category, page, added, page * PAGE, "c411-capped"))
+        progress(CrawlProgress(category, page, added, page * PAGE, "c411-capped", urlencode(part)))
         end = meta["page"] != page or page >= meta["totalPages"] or len(rows) < PAGE
         state = replace(
             state,
@@ -786,6 +786,7 @@ def _prune_root(
     How many were removed; None when stopped first. Each answer is recorded at once."""
     removed = checked = 0
     category = ROOTS[root]
+    total = store.catalogue_unseen_count(since, root, root_categories(root))
     while True:
         batch = store.catalogue_unseen_since(since, root, root_categories(root))
         if not batch:
@@ -803,7 +804,7 @@ def _prune_root(
             else:
                 store.mark_catalogue_seen(infohash, clock())
             checked += 1
-            progress(CrawlProgress(category, checked, -removed, checked, "c411-prune"))
+            progress(CrawlProgress(category, checked, -removed, checked, "c411-prune", total=total))
 
 
 def refresh_due(store: Store, now: float | None = None) -> bool:

@@ -262,3 +262,66 @@ def test_category_fetch_pause_resume_all_language_and_failure(tmp_path, switch_c
         server.should_exit = True
         worker.join(10)
         listener.close()
+
+
+def test_the_fetch_names_the_year_it_reads_and_counts_the_check(tmp_path):
+    """The page count restarts with each year of a capped category: the line and the card name
+    the year, and the check of unlisted torrents says how many it has in all."""
+    import uvicorn
+    from playwright.sync_api import expect, sync_playwright
+
+    config, setup, _, _ = prepared(tmp_path)
+    app = create_app(
+        config, password="test-password-long", service_override=setup, monitor_verifications=False
+    )
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", log_config=None))
+    worker = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+    worker.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.02)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.goto(f"http://127.0.0.1:{listener.getsockname()[1]}/")
+            page.locator("#login-password").fill("test-password-long")
+            page.locator("#login-form button").click()
+            page.frame_locator("#shell-navigation-frame").locator("#language").select_option("fr")
+            shell_navigate(page, "zen")
+            page.locator("#zen-catalogue-tab").click()
+            panel = page.frame_locator("#catalogue-frame")
+            expect(panel.locator(".category").first).to_be_visible()
+
+            def show(progress):
+                page.evaluate(
+                    """p => { catalogueUI.job = {id: "x"}; catalogueUI.jobsKnown = true;
+                    catalogueUI.progress = {catalogue_root: 1, single_root: 1,
+                        position: {done: 1, total: 1}, added: 0, ...p};
+                    catalogueEnvironment(); }""",
+                    progress,
+                )
+
+            show({"source": "c411-capped", "part": "year=2023", "pages": 11})
+            expect(panel.locator("#catalogue-phase")).to_have_text(
+                "Films & Vidéos · Année 2023 · page 11 · 0 ajouté"
+            )
+            expect(panel.locator('[data-root="1"] .note')).to_contain_text(
+                "Lecture année par année : 2023"
+            )
+            show({"source": "c411-capped", "part": "sortOrder=asc", "pages": 4})
+            expect(panel.locator("#catalogue-phase")).to_have_text(
+                "Films & Vidéos · Lecture des plus anciens · page 4"
+            )
+            show({"source": "c411-prune", "pages": 1240, "added": -310, "total": 5683})
+            expect(panel.locator("#catalogue-phase")).to_have_text(
+                "Vérification des torrents absents de c411 : 1 240 sur 5 683 · 310 retirés"
+            )
+            browser.close()
+    finally:
+        server.should_exit = True
+        worker.join(5)

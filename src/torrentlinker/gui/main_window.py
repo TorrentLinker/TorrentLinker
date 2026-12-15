@@ -1712,8 +1712,8 @@ class MainWindow(QMainWindow):
                 self.tr("Importing Zen Lab metadata: {0} torrents (+{1})").format(p.offset, p.added)
                 if p.source == SNAPSHOT_NAME
                 else self.tr(
-                    "Checking torrents no longer listed: {0} checked, {1} deleted on c411"
-                ).format(p.pages, -p.added)
+                    "Checking torrents missing from c411: {0} of {1} · {2} removed"
+                ).format(p.pages, p.total, -p.added)
             )
             # Progress goes on the footer's left; its right keeps the Zen figures.
             self.zen_tab.catalogue.set_status(text)
@@ -1727,7 +1727,19 @@ class MainWindow(QMainWindow):
             parent = self.settings.indexer_categories.get(name.parent)
             if parent is not None:
                 label = f"{parent.name} / {label}"
-        text = self.tr("updating {0}, page {1} (+{2})").format(label, p.pages, p.added)
+        # The page count restarts with each year of a capped category: name the part read.
+        year = p.part.removeprefix("year=") if p.part.startswith("year=") else ""
+        self.zen_tab.catalogue.year_part = year
+        if year:
+            text = self.tr("updating {0}, year {1}, page {2} (+{3})").format(
+                label, year, p.pages, p.added
+            )
+        elif p.part == "sortOrder=asc":
+            text = self.tr("updating {0}, oldest first, page {1} (+{2})").format(
+                label, p.pages, p.added
+            )
+        else:
+            text = self.tr("updating {0}, page {1} (+{2})").format(label, p.pages, p.added)
         wait = self._indexer.next_request_in() if self._indexer else 0
         suffix = self.tr(" · next request in {0} s").format(f"{wait:.0f}") if wait > 0.5 else ""
         size = self.store.catalogue_size()

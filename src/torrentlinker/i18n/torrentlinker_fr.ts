@@ -3716,8 +3716,16 @@ Fait aussi partie du pack {1}. Il n’est en seed seul qu’avec son propre torr
         <translation>{0} de plus que c411 : récupérez-la pour retirer les supprimés</translation>
     </message>
     <message>
-        <source>Checking torrents no longer listed: {0} checked, {1} deleted on c411</source>
-        <translation>Vérification des torrents qui ne sont plus listés : {0} vérifiés, {1} supprimés sur c411</translation>
+        <source>Checking torrents missing from c411: {0} of {1} · {2} removed</source>
+        <translation>Vérification des torrents absents de c411 : {0} sur {1} · {2} retirés</translation>
+    </message>
+    <message>
+        <source>updating {0}, year {1}, page {2} (+{3})</source>
+        <translation>mise à jour de {0}, année {1}, page {2} (+{3})</translation>
+    </message>
+    <message>
+        <source>updating {0}, oldest first, page {1} (+{2})</source>
+        <translation>mise à jour de {0}, les plus anciens d’abord, page {1} (+{2})</translation>
     </message>
     <message>
         <source>Waiting for c411 until {0}</source>

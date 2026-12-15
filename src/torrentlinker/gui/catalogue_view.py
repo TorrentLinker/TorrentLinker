@@ -88,6 +88,7 @@ class CatalogueBox(BundledView):
                 "running": self.running,
                 "status": self.status_text,
                 "phase": self.phase_text,
+                "yearPart": getattr(self, "year_part", "") or None,
                 "fraction": self.fraction,
                 "gain": self.gain,
             }

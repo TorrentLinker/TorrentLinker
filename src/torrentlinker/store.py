@@ -1282,6 +1282,18 @@ class Store:
 
     # Catalogue --------------------------------------------------------------
 
+    def catalogue_unseen_count(self, since: float, root: int, categories: set[int]) -> int:
+        """How many torrents `catalogue_unseen_since` has left to give."""
+        marks = ",".join("?" * len(categories))
+        with self._lock:
+            return int(
+                self._db.execute(
+                    "SELECT COUNT(*) FROM catalogue WHERE tracker = ? AND seen_at < ? AND (root = ?"
+                    f" OR (root IS NULL AND category IN ({marks})))",
+                    (self.tracker, since, root, *sorted(categories)),
+                ).fetchone()[0]
+            )
+
     def catalogue_unseen_since(
         self, since: float, root: int, categories: set[int], limit: int = 500
     ) -> list[str]:
