@@ -125,6 +125,8 @@ Ouvrez **Fichiers → Nettoyage → Ajouter une règle**. Choisissez la biblioth
 
 Le serveur évalue les règles actives toutes les 30 minutes. **Évaluer maintenant** traite aussi les éléments arrivés à échéance. **À venir** indique le délai restant ou l’attente de la fin du partage. Cliquez sur **Garder** pour protéger un titre, ou sur **Ne plus garder** pour le soumettre à nouveau aux règles. Restaurer un titre depuis la **Corbeille** après le nettoyage le marque également comme gardé.
 
+Chaque torrent qui utilise les fichiers d’un titre attend sa **Fin du partage**, qu’il soit en partage, en pause ou arrêté. Il quitte ensuite son client, avec ses fichiers, avant qu’ils partent à la Corbeille. Rien ne va à la Corbeille tant qu’un torrent d’un client actif utilise encore les fichiers. Un titre reste aussi en place, avec la raison affichée, quand son torrent partage aussi d’autres titres (un pack de plusieurs saisons), quand un client ne répond pas, ou quand le dossier d’un torrent n’a pas de correspondance de chemins.
+
 ## Captures des nouveaux outils
 
 ![Éléments de preuve dans l’examen des candidats](../images/library-evidence.png)

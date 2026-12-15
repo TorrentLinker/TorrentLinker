@@ -125,6 +125,8 @@ Open **Files → Cleanup → Add a rule**. Choose the library, films or whole se
 
 The server evaluates enabled rules every 30 minutes. **Evaluate now** also processes eligible items. **Coming up** shows the grace period and anything still waiting for its seeding condition. Click **Keep** to exempt a title, or **Stop keeping** to allow it to match again. Restoring a title from **Trash** after cleanup also marks it as kept.
 
+Every torrent using a title's files waits for its **End of sharing**, whether it is seeding, paused or stopped. It then leaves its client, with its files, before they go to the Trash. Nothing is trashed while a torrent of any enabled client still uses the files. A title also stays where it is, with the reason shown, when its torrent also seeds other titles (a pack of several seasons), when a client does not answer, or when a torrent's folder has no Path Mapping.
+
 ## WebUI examples
 
 ![Library in the browser](../images/web/library-web.png)
