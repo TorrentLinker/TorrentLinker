@@ -1,10 +1,10 @@
 """A download follows each client's own "add stopped" preference, on real clients (#328).
-Opt-in, run locally before a release, never in CI: the release sandbox's qBittorrent 5.3.0,
-Transmission and Deluge (`scripts/release_sandbox.py`), reached by their addresses on the
+Opt-in, run locally before a release, never in CI: the release sandbox's qBittorrent 5.3.0 and
+4.6, Transmission and Deluge (`scripts/release_sandbox.py`), reached by their addresses on the
 internal network. Nothing here touches any other client.
 
     export TMPDIR=build/release-beta52/tmp
-    python scripts/release_sandbox.py up qbittorrent deluge transmission
+    python scripts/release_sandbox.py up qbittorrent qbittorrent46 deluge transmission
     export $(python scripts/release_sandbox.py env)
     TL_TEST_TREE=beta52 "$TL_RUN_SELECTED_DOCKER" \\
         add-stopped-live tests/test_add_stopped_live.py
@@ -39,6 +39,7 @@ HOSTS = {
 pytestmark = pytest.mark.skipif(
     not all(HOSTS.values()), reason="needs the release sandbox clients (TL_REL_*)"
 )
+QBIT_46 = os.environ.get("TL_REL_QBITTORRENT46", "")
 DELUGE_PASSWORD = "deluge"  # the image's default, as scripts/deluge_sandbox.py logs in
 
 
@@ -51,7 +52,17 @@ class Live:
 
 def qbittorrent() -> Live:
     api = QbitApi(HOSTS["qbittorrent"], "", "")
-    key = "add_stopped_enabled"  # qBittorrent 5.x; start_paused_enabled before 5.0
+    key = "add_stopped_enabled"  # qBittorrent 5.x
+    return Live(api, lambda stopped: api._client.app_set_preferences({key: stopped}))
+
+
+def qbittorrent46() -> Live:
+    """qBittorrent 4.6, where the preference is still `start_paused_enabled` (#43)."""
+    if not QBIT_46:
+        pytest.skip("needs the release sandbox's qBittorrent 4.6 (TL_REL_QBITTORRENT46)")
+    api = QbitApi(QBIT_46, "", "")
+    assert api._client.app_version().startswith("v4.6")
+    key = "start_paused_enabled"
     return Live(api, lambda stopped: api._client.app_set_preferences({key: stopped}))
 
 
@@ -67,7 +78,7 @@ def deluge() -> Live:
     return Live(api, lambda stopped: api._call("core.set_config", {"add_paused": stopped}))
 
 
-@pytest.fixture(params=[qbittorrent, transmission, deluge], ids=lambda f: f.__name__)
+@pytest.fixture(params=[qbittorrent, qbittorrent46, transmission, deluge], ids=lambda f: f.__name__)
 def client(request: pytest.FixtureRequest) -> Iterator[Live]:
     live: Live = request.param()
     before = {t.hash for t in live.api.torrents(with_files=False)}

@@ -52,6 +52,8 @@ PREFIX = "tlrel-"
 IMAGE = "torrentlinker:sandbox-beta52"
 TRANSMISSION = "lscr.io/linuxserver/transmission:4.1.3"
 QBITTORRENT = "qbittorrentofficial/qbittorrent-nox:5.3.0-2"  # add stopped, #328
+# Before 5.0 the preference is `start_paused_enabled` (#43): a second, older qBittorrent.
+QBITTORRENT_46 = "qbittorrentofficial/qbittorrent-nox:4.6.7-1"
 DELUGE = "lscr.io/linuxserver/deluge:2.2.0"
 SABNZBD = "lscr.io/linuxserver/sabnzbd:latest"
 TRACKER_IMAGE = "lednerb/opentracker-docker:latest"
@@ -101,6 +103,7 @@ ROLES = (
     "seeder",
     "transmission",
     "qbittorrent",
+    "qbittorrent46",
     "deluge",
     "radarr",
     "sonarr",
@@ -157,6 +160,7 @@ def folders(base: Path) -> dict[str, Path]:
         "tl": base / "tl" / "config",
         "transmission": base / "transmission" / "config",
         "qbittorrent": base / "qbittorrent",  # the profile of qBittorrent: /config
+        "qbittorrent46": base / "qbittorrent46",  # the profile of qBittorrent 4.6
         "deluge": base / "deluge" / "config",
         "radarr": base / "config" / "radarr",
         "sonarr": base / "config" / "sonarr",
@@ -217,10 +221,11 @@ def command(role: str, base: Path, *, instance: str | None = None) -> list[str]:
             f"{root / 'run'}:/run",
         ]
         return [*head, "--pull=never", *owner, *mounts, image]
-    if role == "qbittorrent":
-        mounts = ["-v", f"{d['qbittorrent']}:/config", "-v", f"{d['data']}:/downloads"]
-        legal = ["-e", "QBT_LEGAL_NOTICE=confirm"]
-        return [*head, *owner, *legal, *mounts, QBITTORRENT]
+    if role in ("qbittorrent", "qbittorrent46"):
+        mounts = ["-v", f"{d[role]}:/config", "-v", f"{d['data']}:/downloads"]
+        legal = ["-e", "QBT_LEGAL_NOTICE=confirm", "-e", "QBT_EULA=accept"]
+        image = QBITTORRENT if role == "qbittorrent" else QBITTORRENT_46
+        return [*head, *owner, *legal, *mounts, image]
     if role == "deluge":
         mounts = ["-v", f"{d['deluge']}:/config", "-v", f"{d['data']}:/downloads"]
         return [*head, *owner, *mounts, DELUGE]
@@ -591,13 +596,14 @@ def prepare(base: Path) -> None:
         settings = folders(base)[folder] / "settings.json"
         if not settings.exists():
             settings.write_text(json.dumps(TRANSMISSION_SETTINGS, indent=1), encoding="utf-8")
-    if not (folders(base)["qbittorrent"] / "qBittorrent").exists():  # its Web UI, no login inside
-        run(
-            sys.executable,
-            str(ROOT / "scripts" / "qbit_sandbox.py"),
-            str(folders(base)["qbittorrent"]),
-            "--docker",
-        )
+    for qbit in ("qbittorrent", "qbittorrent46"):
+        if not (folders(base)[qbit] / "qBittorrent").exists():  # its Web UI, no login inside
+            run(
+                sys.executable,
+                str(ROOT / "scripts" / "qbit_sandbox.py"),
+                str(folders(base)[qbit]),
+                "--docker",
+            )
     (folders(base)["data"] / "complete").mkdir(exist_ok=True)
     (folders(base)["seeder"] / "complete").mkdir(exist_ok=True)
 
@@ -615,6 +621,7 @@ PROBES = {
     "seeder": ("/transmission/web/", 9091),
     "transmission": ("/transmission/web/", 9091),
     "qbittorrent": ("/api/v2/app/version", 8080),
+    "qbittorrent46": ("/api/v2/app/version", 8080),
     "deluge": ("/", 8112),
     "radarr": ("/ping", 7878),
     "sonarr": ("/ping", 8989),
@@ -755,6 +762,7 @@ def env(base: Path) -> dict[str, str]:
         ("tl", "TL_REL_TL"),
         ("transmission", "TL_REL_TRANSMISSION"),
         ("qbittorrent", "TL_REL_QBITTORRENT"),
+        ("qbittorrent46", "TL_REL_QBITTORRENT46"),
         ("deluge", "TL_REL_DELUGE"),
         ("seeder", "TL_REL_SEEDER"),
         ("indexer", "TL_REL_INDEXER"),
