@@ -312,7 +312,74 @@ class CrossSeed:
         )
         return True
 
-    def _search(self, indexer: Any, identifier: str, source: Source, stop: threading.Event) -> int:
+    def find_replacements(
+        self, hashes: list[str], indexer_ids: list[str], stop: threading.Event
+    ) -> dict[str, Any]:
+        """Search each torrent of a gone tracker on the Indexers the owner picked (#53).
+
+        Only a torrent with the same files and sizes is kept, so nothing is downloaded, and it
+        waits in the Cross-seed review: each add is the owner's, through the Cross-seed path. A
+        rate limit or a refused key stops the batch; the Indexer then rests as for the
+        automatic searches. Works with automatic Cross-seed off."""
+        torrents: list[dict[str, Any]] = []
+        for infohash in hashes:
+            if stop.is_set():
+                return {"torrents": torrents, "stopped": "Stopped"}
+            for identifier in indexer_ids:
+                if resting := self.blocked(identifier):
+                    return {
+                        "torrents": torrents,
+                        "stopped": f"{self.indexer_name(identifier)}: {resting[1]}",
+                    }
+            key = f"torrent:{infohash.lower()}"
+            try:
+                source = self.source(key, stop)
+            except SourceGone as gone:
+                torrents.append({"hash": infohash, "found": 0, "reason": str(gone)})
+                continue
+            found, reasons = 0, []
+            for identifier in indexer_ids:
+                name = self.indexer_name(identifier)
+                try:
+                    indexer = self.root.indexer_for(identifier)
+                    with indexer.background(stop):
+                        found += self._search(indexer, identifier, source, stop, replacement=True)
+                except RateLimited as limited:
+                    self._blocked[identifier] = (time.time() + limited.retry_after, "Rate limited")
+                    torrents.append(
+                        {"hash": infohash, "found": found, "reason": f"{name}: Rate limited"}
+                    )
+                    return {"torrents": torrents, "stopped": f"{name}: Rate limited"}
+                except KeyRefused as refused:
+                    self._blocked[identifier] = (time.time() + BLOCK, str(refused))
+                    torrents.append(
+                        {"hash": infohash, "found": found, "reason": f"{name}: {refused}"}
+                    )
+                    return {"torrents": torrents, "stopped": f"{name}: {refused}"}
+                except InterruptedError:
+                    return {"torrents": torrents, "stopped": "Stopped"}
+                except (httpx.HTTPError, ValueError, OSError) as error:
+                    reasons.append(f"{name}: {indexer_error(error)}")
+            if not found and not reasons:
+                reasons.append("No torrent with the same files and sizes was found")
+            torrents.append(
+                {
+                    "hash": infohash,
+                    "found": found,
+                    "reason": "; ".join(reasons) if not found else "",
+                }
+            )
+        return {"torrents": torrents, "stopped": ""}
+
+    def _search(
+        self,
+        indexer: Any,
+        identifier: str,
+        source: Source,
+        stop: threading.Event,
+        *,
+        replacement: bool = False,
+    ) -> int:
         settings, store = self.root.settings, self.store
         client = self.library.client()
         rejections = dict(store.rejections(source.item.path))
@@ -343,9 +410,11 @@ class CrossSeed:
                 continue
             if result.meta.infohash.lower() in have:
                 continue
+            if replacement and (not result.match.is_full or result.unpack is not None):
+                continue  # a replacement seeds the same files; nothing is downloaded
             found += 1
-            self._propose(indexer, identifier, source, result)
-        if self._reviews:
+            self._propose(indexer, identifier, source, result, replacement=replacement)
+        if self._reviews and not replacement:
             count = self._reviews
             self.tell(
                 "cross-review",
@@ -371,7 +440,13 @@ class CrossSeed:
         return replace(rules, size_tolerance=max(rules.size_tolerance, window))
 
     def _propose(
-        self, indexer: Any, identifier: str, source: Source, checked: CheckedCandidate
+        self,
+        indexer: Any,
+        identifier: str,
+        source: Source,
+        checked: CheckedCandidate,
+        *,
+        replacement: bool = False,
     ) -> None:
         assert checked.meta is not None and checked.match is not None
         key = candidate_key(checked.candidate)
@@ -396,7 +471,10 @@ class CrossSeed:
             "category": source.category,
             "tracker": self.indexer_tracker(identifier),
         }
-        if (
+        if replacement:
+            row["replacement"] = True
+            reason = reason or "Replacement for a torrent whose tracker is gone"
+        elif (
             reason is None
             and self.rules.enabled
             and not self.rules.paused

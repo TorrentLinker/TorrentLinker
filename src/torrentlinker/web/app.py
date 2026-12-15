@@ -99,6 +99,14 @@ def versioned(html: str) -> str:
     return ASSET_LINK.sub(rf"\1\2?v={ASSETS_TOKEN}\3", html)
 
 
+class ReplacementSearch(BaseModel):
+    """Torrents of a gone tracker to search a replacement for, on the Indexers picked (#53)."""
+
+    client_id: str = ""
+    hashes: list[str] = Field(min_length=1, max_length=500)
+    indexer_ids: list[str] = Field(default_factory=list, max_length=50)
+
+
 class VersionedStatic(StaticFiles):
     """The bundled files; a page names its scripts and styles with the start's token."""
 
@@ -1947,6 +1955,36 @@ def create_app(
     @app.post("/api/cross-seed/resume")
     def cross_seed_resume() -> dict:
         return service.set_cross_seed(CrossSeedRules(paused=False))
+
+    @app.get("/api/cross-seed/replacements")
+    def replacement_indexers(client_id: str = "") -> dict:
+        """The Indexers a replacement can be searched on, and the owner's last pick (#53)."""
+        engine = cross_seed(client_id)
+        last = engine.store.torrents_setting("gone_replacement_indexers", "")
+        return {
+            "indexers": [{"id": i.id, "name": i.name} for i in engine.targets()],
+            "last": [i for i in last.split(",") if i],
+        }
+
+    @app.post("/api/cross-seed/replacements")
+    def search_replacements(body: ReplacementSearch) -> dict:
+        """Search a replacement for torrents whose tracker is gone (#53), in the background.
+        Matches wait in the Cross-seed review; nothing is added here."""
+        engine = cross_seed(body.client_id)
+        known = {i.id for i in engine.targets()}
+        if not body.indexer_ids or not set(body.indexer_ids) <= known:
+            raise HTTPException(400, "Choose Indexers from the list.")
+        if not all(re.fullmatch(r"[0-9a-fA-F]{40}", h) for h in body.hashes):
+            raise HTTPException(400, "Choose torrents from the list.")
+        engine.store.save_torrents_setting("gone_replacement_indexers", ",".join(body.indexer_ids))
+        hashes = list(dict.fromkeys(h.lower() for h in body.hashes))
+        identifier = jobs.submit(
+            "gone-replacement",
+            lambda stop, progress: engine.find_replacements(hashes, body.indexer_ids, stop),
+            client_id=body.client_id or service.settings.default_client_id,
+            parameters={"hashes": hashes, "indexers": body.indexer_ids},
+        )
+        return {"id": identifier}
 
     @app.post("/api/cross-seed/{identifier}/{action}")
     def cross_seed_act(identifier: str, action: str, client_id: str = "") -> dict:

@@ -16,7 +16,7 @@ import torf
 from fastapi.testclient import TestClient
 
 from tests.fake_qbit import FakeQbit
-from tests.test_web_jobs import login
+from tests.test_web_jobs import finished, login
 from tests.torznab_fixtures import CAPS_XML
 from torrentlinker.config import IndexerSettings
 from torrentlinker.crossseed import CrossSeed
@@ -655,3 +655,107 @@ def test_a_completed_download_keeps_priority_when_its_missing_files_return(tmp_p
         ("torrent:" + new, True),
         ("torrent:" + first, False),
     ]
+
+
+# Search a replacement for a torrent whose tracker is gone (#53) ---------------------------------
+
+
+def gone_hash(f: Fixture) -> str:
+    return next(h for h, t in f.qbit.by_hash.items() if "Other one" not in t.tags)
+
+
+def test_a_replacement_search_proposes_a_full_match_and_adds_nothing(tmp_path, monkeypatch):
+    f = Fixture(tmp_path, monkeypatch, EPISODES)
+    new = f.offer()
+    f.engine.rules.enabled = False  # the owner's own search works with automatic Cross-seed off
+    gone = gone_hash(f)
+
+    result = f.engine.find_replacements([gone], ["other"], f.stop)
+
+    assert result["stopped"] == ""
+    assert result["torrents"] == [{"hash": gone, "found": 1, "reason": ""}]
+    (row,) = f.rows("review")
+    assert row["infohash"] == new and row["full"] and row["replacement"]
+    assert new not in f.qbit.by_hash and f.fake.downloads == 1
+
+    review = next(r for r in f.engine.activity()["rows"] if r["state"] == "review")
+    f.engine.accept(review["id"])
+
+    added = f.qbit.by_hash[new]
+    assert added.save_path == f.qbit.by_hash[gone].save_path
+    assert f.qbit.by_hash[gone].state == "uploading" and not f.qbit.removed
+
+
+def test_a_replacement_search_keeps_only_the_same_files_and_sizes(tmp_path, monkeypatch):
+    f = Fixture(tmp_path, monkeypatch, EPISODES)
+    f.offer()
+    (f.folder / "e10.mkv").unlink()
+    gone = gone_hash(f)
+    f.qbit.by_hash[gone] = replace(
+        f.qbit.by_hash[gone],
+        files={n: s for n, s in f.qbit.by_hash[gone].files.items() if not n.endswith("e10.mkv")},
+    )
+    f.engine.rules.threshold = 0.85
+
+    result = f.engine.find_replacements([gone], ["other"], f.stop)
+
+    assert result["torrents"][0]["found"] == 0
+    assert "same files" in result["torrents"][0]["reason"]
+    assert f.rows("review") == [] and f.rows("verifying") == []
+
+
+def test_a_rate_limit_stops_the_batch_without_trying_again(tmp_path, monkeypatch):
+    f = Fixture(tmp_path, monkeypatch, EPISODES)
+    f.offer()
+    f.fake.refuse = 99
+    gone = gone_hash(f)
+
+    result = f.engine.find_replacements([gone, "f" * 40], ["other"], f.stop)
+
+    assert "Rate limited" in result["stopped"]
+    assert [t["hash"] for t in result["torrents"]] == [gone]
+    asked = len(f.fake.searches)
+    f.engine.find_replacements([gone], ["other"], f.stop)
+    assert len(f.fake.searches) == asked  # the Indexer rests
+
+
+def test_a_torrent_that_left_its_client_gets_its_reason(tmp_path, monkeypatch):
+    f = Fixture(tmp_path, monkeypatch, EPISODES)
+    f.offer()
+
+    result = f.engine.find_replacements(["e" * 40], ["other"], f.stop)
+
+    assert result["torrents"] == [
+        {"hash": "e" * 40, "found": 0, "reason": "The torrent left the Torrent Client"}
+    ]
+
+
+def test_the_replacement_route_searches_in_the_background_and_remembers_the_pick(
+    tmp_path, monkeypatch
+):
+    f = Fixture(tmp_path, monkeypatch, EPISODES)
+    new = f.offer()
+    gone = gone_hash(f)
+    f.setup.save()
+    with TestClient(
+        create_app(
+            tmp_path / "config",
+            password="test-password-long",
+            service_override=f.setup,
+            monitor_verifications=False,
+        )
+    ) as web:
+        login(web)
+        listed = web.get("/api/cross-seed/replacements").json()
+        assert {"id": "other", "name": "Other, one"} in listed["indexers"]
+        assert listed["last"] == []
+        bad = {"hashes": [gone], "indexer_ids": ["nope"]}
+        assert web.post("/api/cross-seed/replacements", json=bad).status_code == 400
+        sent = web.post(
+            "/api/cross-seed/replacements", json={"hashes": [gone], "indexer_ids": ["other"]}
+        )
+        job = finished(web, sent.json()["id"])
+        assert job["result"]["torrents"] == [{"hash": gone, "found": 1, "reason": ""}]
+        assert web.get("/api/cross-seed/replacements").json()["last"] == ["other"]
+        rows = web.get("/api/cross-seed?state=review").json()["rows"]
+        assert [r["state"] for r in rows] == ["review"] and new not in f.qbit.by_hash
