@@ -170,6 +170,40 @@ def imported_follow(c, app):
     return route, facts
 
 
+def organise_music(c, received: Path, infohash: str) -> dict:
+    """#14 story 41: Ranger files the downloaded album into a music library by its tags, with
+    the music Organisation template, and the torrent keeps seeding."""
+    music = load("release_music_catalogue")
+    board = "/api/files/organisation"
+    (c.case / "data/Music").mkdir(exist_ok=True)  # Lidarr's root folder
+    c.owner.post(
+        "/api/setup/folder",
+        {"local": "/data/Music", "client_path": "", "purpose": "library", "kind": "music"},
+    )
+    c.owner.post(board + "/role", {"path": "/data/Music", "role": "lib", "kind": "music"})
+    c.owner.post(board + "/link", {"path": "/data/complete", "to": "/data/Music"})
+    c.owner.post(board + "/scan")
+    until(lambda: not c.owner.get(board)["scanning"], "Ranger did not finish its folder scan")
+    sha = digest(received)
+    c.owner.post(board + "/ranger", {"paths": ["/data/complete"]})  # the album's provenance
+
+    def filed():
+        found = [
+            p for p in (c.case / "data/Music").rglob("*.flac") if p.is_file() and digest(p) == sha
+        ]
+        return found or None
+
+    [placed] = until(filed, "Ranger did not file the album into the music library", 60)
+    parts = placed.relative_to(c.case / "data/Music").parts
+    assert parts[0] == music.ARTIST and parts[1].startswith(music.ALBUM), parts
+    assert "Track 1" in parts[-1] and digest(placed) == sha, parts
+    until(lambda: infohash in complete_hashes(c.transmission), "The album stopped seeding", 60)
+    return {
+        "library_path": "/".join(parts),
+        "hardlinked": received.exists() and placed.samefile(received),
+    }
+
+
 @pytest.mark.parametrize("app", list(FAMILY))
 def test_native_import_takeover_and_follow_download(other_case_factory, app):  # noqa: F811
     with other_case_factory(app) as c:
@@ -243,4 +277,6 @@ def test_native_import_takeover_and_follow_download(other_case_factory, app):  #
         }
         assert required[app] <= routes, routes
         facts["catalogue_routes"] = sorted(routes)
+        if app == "lidarr":
+            facts["organised"] = organise_music(c, received, row["infohash"])
         (c.proof / "transfer.json").write_text(json.dumps(facts, indent=2))
