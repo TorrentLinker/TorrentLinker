@@ -137,13 +137,15 @@ def imported_follow(c, app):
         assert native_client_enabled(c) == [False]
         facts["native_client_disabled"] = True
         if app == "whisparr":
-            assert not owner.get("/api/follows/adult")["follows"]
-            facts["scene_id_gap"] = "Whisparr 2 supplies no usable external scene ID"
-            tpdb = owner.post("/api/follows/adult", {"tpdb": meta.TPDB_ID, "auto": False})
-            assert tpdb["title"] == meta.SCENE_TITLE
-            owner.call("DELETE", "/api/follows/adult/" + tpdb["id"]).raise_for_status()
-            made = owner.post("/api/follows/adult", {"stash": meta.STASH_ID, "auto": False})
-            assert made["title"] == meta.SCENE_TITLE
+            # Whisparr's API names the scene only by its own id; its metadata server gives
+            # TPDB's (#47). The number Whisparr also keeps must not become the follow's id.
+            [imported] = owner.get("/api/follows/adult")["follows"]
+            assert imported["tpdb"] == meta.TPDB_ID and not imported.get("stash")
+            assert imported["title"] == meta.SCENE_TITLE
+            facts["scene_id"] = "tpdb from Whisparr's metadata server"
+            stash = owner.post("/api/follows/adult", {"stash": meta.STASH_ID, "auto": False})
+            assert stash["title"] == meta.SCENE_TITLE  # StashDB is still read for a new follow
+            owner.call("DELETE", "/api/follows/adult/" + stash["id"]).raise_for_status()
     elif app in ("mylar", "kapowarr"):
         assert first["running"] and first["follows"]["made"]["series"]
 
@@ -273,7 +275,8 @@ def test_native_import_takeover_and_follow_download(other_case_factory, app):  #
             "readarr": set(),
             "mylar": {"comicvine.volume"},
             "kapowarr": {"comicvine.volume"},
-            "whisparr": {"stashdb.findScene", "tpdb.scene"},
+            # The imported follow takes its title from Whisparr: TPDB itself is not asked.
+            "whisparr": {"stashdb.findScene", "whisparr.site"},
         }
         assert required[app] <= routes, routes
         facts["catalogue_routes"] = sorted(routes)

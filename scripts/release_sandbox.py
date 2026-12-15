@@ -87,6 +87,7 @@ OTHER_APP_HOSTS = (
     "comicvine.gamespot.com",
     "api.theporndb.net",
     "stashdb.org",
+    "api.whisparr.com",
 )
 # Names that must resolve to a container of the sandbox: the proxy refuses them otherwise, so an
 # absent catalogue can never send TorrentLinker to the real service.

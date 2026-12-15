@@ -142,3 +142,16 @@ def test_counted_host_fault_does_not_consume_another_providers_request():
     blocked = api.answer("GET", path, {"host": cover})
     assert blocked.status == 429 and blocked.route in api.route_names
     assert api.answer("GET", path, {"host": cover}).status == 200
+
+
+def test_whisparrs_metadata_server_gives_the_l7_scene_its_tpdb_id(local):
+    from torrentlinker.arr_whisparr import SceneIds
+
+    _, observed = local
+    ids = SceneIds()
+    assert ids.scene(providers.STUDIO_TVDB, providers.SCENE_TVDB) == providers.TPDB_ID
+    assert ids.scene(providers.STUDIO_TVDB + 1, providers.SCENE_TVDB) == ""
+    assert observed == [
+        {"route": "whisparr.site", "status": 200},
+        {"route": "whisparr.site", "status": 404},
+    ]

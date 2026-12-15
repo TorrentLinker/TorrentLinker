@@ -143,7 +143,13 @@ def seed_metadata(case, src):
             arr.add_readarr_book(conn, 1, author, title, isbn, foreign, root)
         elif app == "whisparr":
             arr.add_whisparr_scene(
-                conn, 1, other.STUDIO, other.SCENE_TITLE, other.STASH_ID, f"{root}/{other.STUDIO}"
+                conn,
+                1,
+                other.STUDIO,
+                other.SCENE_TITLE,
+                other.SCENE_EXTERNAL,
+                f"{root}/{other.STUDIO}",
+                tvdb=other.SCENE_TVDB,
             )
         else:
             title = other.COMIC_TITLE

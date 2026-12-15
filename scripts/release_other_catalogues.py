@@ -1,7 +1,8 @@
 """L7 offline ComicVine volume and neutral TPDB/StashDB scene metadata.
 
 The IDs are local fixtures. Generated comic pages accompany the 1905 Little Nemo volume.
-The independent studio record provides no identity for Whisparr's missing native scene ID.
+Whisparr's metadata server answers for the studio the way the real one does: a scene's TPDB id
+is its `ForeignGuid`, next to a numeric `ExternalId` that is not (#47).
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from release_tmdb import Reply
 COMIC_HOST = "comicvine.gamespot.com"
 TPDB_HOST = "api.theporndb.net"
 STASH_HOST = "stashdb.org"
-HOSTS = (COMIC_HOST, TPDB_HOST, STASH_HOST)
+WHISPARR_HOST = "api.whisparr.com"
+HOSTS = (COMIC_HOST, TPDB_HOST, STASH_HOST, WHISPARR_HOST)
 COMIC_KEY, TPDB_KEY, STASH_KEY = ("l7-comic-fixture", "l7-tpdb-fixture", "l7-stash-fixture")
 COMIC_ID = "1905"
 COMIC_ISSUE_ID = "190501"
@@ -28,6 +30,9 @@ STASH_ID = "a6095832-f1b2-48f0-b749-1db2e064e5de"
 SCENE_TITLE = "Studio Lighting Study"
 STUDIO = "Harbour Studio"
 SCENE_DATE = "2024-02-02"
+STUDIO_TVDB = 880001  # the L7 Whisparr's studio: series 880000 + 1
+SCENE_TVDB = 7700101  # Whisparr's own id for the scene
+SCENE_EXTERNAL = "4401"  # the number Whisparr also keeps: never TPDB's id
 BODY_LIMIT = 8192
 VOLUME_FIELDS = {"id", "name", "publisher", "start_year", "issues"}
 GRAPHQL_TOKEN = re.compile(r"\w+|[^\w\s]")
@@ -73,6 +78,21 @@ def tpdb(target, headers) -> Reply:
     return response(200, {"data": scene}, route)
 
 
+def whisparr_site(target: str) -> Reply:
+    route = "whisparr.site"
+    if target != str(STUDIO_TVDB):
+        return error(404, "Site not found", route)
+    scene = {
+        "ForeignId": SCENE_TVDB,
+        "ForeignGuid": TPDB_ID,
+        "ExternalId": SCENE_EXTERNAL,
+        "Type": "Scene",
+        "Title": SCENE_TITLE,
+        "ReleaseDate": SCENE_DATE,
+    }
+    return response(200, {"ForeignId": STUDIO_TVDB, "Title": STUDIO, "Episodes": [scene]}, route)
+
+
 def stash(body: bytes, headers) -> Reply:
     route = "stashdb.findScene"
     if headers.get("apikey") != STASH_KEY:
@@ -115,6 +135,7 @@ class Catalogue(SandboxModes):
         host = headers.get("host", "").partition(":")[0].lower()
         comic_path = re.fullmatch(r"/api/volume/4050-(\d{1,9})/", path.path)
         scene_path = re.fullmatch(r"/scenes/([0-9a-fA-F-]{36}|\d{1,12})", path.path)
+        site_path = re.fullmatch(r"/v3/site/(\d{1,12})", path.path)
         if host == COMIC_HOST and comic_path and method == "GET":
             reply = comic(
                 comic_path[1],
@@ -125,6 +146,8 @@ class Catalogue(SandboxModes):
             reply = tpdb(scene_path[1], headers)
         elif host == STASH_HOST and path.path == "/graphql" and method == "POST":
             reply = stash(body, headers)
+        elif host == WHISPARR_HOST and site_path and method == "GET":
+            reply = whisparr_site(site_path[1])
         else:
             return error(404, "Unknown catalogue route or method", None)
         if reply.route is None:

@@ -1011,7 +1011,9 @@ def seed_readarr(base: Path) -> None:
     run("docker", "start", "tlbl-readarr")
 
 
-def add_whisparr_scene(conn, number, studio, scene, stash, remote) -> None:
+def add_whisparr_scene(conn, number, studio, scene, external, remote, tvdb=0) -> None:
+    """A studio (series 880000 + number) and one scene. A real Whisparr 2 stores the scene's
+    metadata id as `TvdbId` and a number as `ExternalId` (#47)."""
     series = series_row(conn, "whisparr", remote, studio, 880000 + number, 0)
     insert(
         conn,
@@ -1023,8 +1025,8 @@ def add_whisparr_scene(conn, number, studio, scene, stash, remote) -> None:
         Runtime=30,
         AirDate="2024-01-01",
         AirDateUtc=NOW,
-        ExternalId=stash,
-        TvdbId=0,
+        ExternalId=external,
+        TvdbId=tvdb,
         AbsoluteEpisodeNumber=0,
     )
 
