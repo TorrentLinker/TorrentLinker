@@ -50,6 +50,7 @@ class CatalogueBox(BundledView):
     def __init__(self) -> None:
         self.running = self.paused = False
         self.status_text = self.phase_text = ""
+        self.year_part = ""  # the release year a capped fetch reads, for the card note
         self.fraction: float | None = None
         self.cards: list[CategoryCard] = []
         self.gain: dict = {}
@@ -88,7 +89,7 @@ class CatalogueBox(BundledView):
                 "running": self.running,
                 "status": self.status_text,
                 "phase": self.phase_text,
-                "yearPart": getattr(self, "year_part", "") or None,
+                "yearPart": self.year_part or None,
                 "fraction": self.fraction,
                 "gain": self.gain,
             }
