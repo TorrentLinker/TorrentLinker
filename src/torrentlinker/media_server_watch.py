@@ -3,7 +3,10 @@
 The Owner gives each server's address and an API key (Jellyfin) or token (Plex). The key lives
 with the other credentials and is never shown in full. TorrentLinker only ever reads: every call
 is a GET to a fixed list of read endpoints, and anything else is refused before a connection is
-opened. A film played by every user of a server counts as watched by everyone; where the token
+opened. The one exception is plex.tv's profile switch (#30): Plex keeps each Plex Home
+profile's watched flags apart and its history may list none of them, so the owner's token asks
+plex.tv for each profile's own token, which is then only used to read. A film played by every
+user of a server counts as watched by everyone; where the token
 sees only its own account, that is said and that one account is used.
 
 An item is mapped to a Médias unit by its file path (through the Owner's path mapping when the
@@ -36,7 +39,7 @@ logger = logging.getLogger(__name__)
 Kind = Literal["jellyfin", "plex"]
 READ = {
     "jellyfin": ("Users", "Users/Me", "Items"),
-    "plex": ("accounts", "status/sessions/history/all", "library/metadata"),
+    "plex": ("accounts", "status/sessions/history/all", "library/metadata", "identity"),
 }
 PAGE = 500
 
@@ -193,12 +196,62 @@ class Jellyfin(ReadOnly):
         return found
 
 
+PLEX_TV = "https://plex.tv"
+PLEX_HEADERS = {
+    "X-Plex-Client-Identifier": "TorrentLinker-media",
+    "X-Plex-Product": "TorrentLinker",
+    "Accept": "application/json",
+}
+OWNER = "1"  # the server's own account id for the account that claimed it
+
+
 class Plex(ReadOnly):
     _sole_user: str | None = None
+    _profiles: dict[str, str] | None = None
+
+    def _plex_tv(self, method: str, path: str, token: str) -> httpx.Response | None:
+        """One call to plex.tv; None when it does not answer or refuses."""
+        try:
+            with net.client(timeout=30, follow_redirects=False) as http:
+                response = http.request(
+                    method, PLEX_TV + path, headers={**PLEX_HEADERS, "X-Plex-Token": token}
+                )
+        except httpx.HTTPError:
+            return None
+        return response if response.is_success else None
+
+    def profile_tokens(self) -> dict[str, str]:
+        """Each Plex Home profile's own token for this server, by account id, asked of plex.tv
+        with the owner's token (#30). Empty without Plex Home; a profile plex.tv will not
+        open (a PIN, a refusal) is left out and read from the history alone."""
+        if self._profiles is not None:
+            return self._profiles
+        self._profiles = {}
+        home = self._plex_tv("GET", "/api/v2/home/users", self._key)
+        try:
+            machine = self.request("GET", "identity")["MediaContainer"]["machineIdentifier"]
+            users = home.json().get("users", []) if home else []
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return self._profiles
+        for user in users:
+            if user.get("admin") or user.get("protected") or not user.get("id"):
+                continue
+            switched = self._plex_tv("POST", f"/api/home/users/{int(user['id'])}/switch", self._key)
+            found = re.search(r'authenticationToken="([^"]+)"', switched.text) if switched else None
+            resources = found and self._plex_tv("GET", "/api/v2/resources", found.group(1))
+            try:
+                rows = resources.json() if resources else []
+            except ValueError:
+                continue
+            for row in rows if isinstance(rows, list) else []:
+                if row.get("clientIdentifier") == machine and row.get("accessToken"):
+                    self._profiles[str(user["id"])] = str(row["accessToken"])
+        return self._profiles
 
     def users(self) -> tuple[list[dict[str, str]], str]:
         """Every account of the server, or the token's own when it may not list them."""
         self._sole_user = None
+        self._profiles = None
         try:
             rows = self.request("GET", "accounts")["MediaContainer"].get("Account", [])
         except ValueError as error:
@@ -231,8 +284,12 @@ class Plex(ReadOnly):
                 found[str(row["ratingKey"])] = row
         return found
 
-    def _watch_marks(self) -> dict[str, float]:
-        """Read the token’s current film and episode flags, including manual marks."""
+    def _watch_marks(self, token: str | None = None) -> dict[str, float]:
+        """Read the token’s current film and episode flags, including manual marks. Another
+        token than the server key is a Plex Home profile's own (`profile_tokens`)."""
+        if token is not None:
+            reader = Plex(self.kind, self.base, token)
+            return reader._watch_marks()
         sections = self.request("GET", "library/sections")["MediaContainer"].get("Directory", [])
         marks: dict[str, float] = {}
         for section in sections:
@@ -287,9 +344,15 @@ class Plex(ReadOnly):
             start += len(rows)
             if len(rows) < PAGE:
                 break
-        if user == self._sole_user:
-            # Plex exposes viewCount for the caller. It cannot establish another user's watch.
+        # Plex exposes viewCount for the caller only: the owner's token gives the owner's flags,
+        # a Plex Home profile's own token gives that profile's.
+        marks: dict[str, float] | None = None
+        if user == self._sole_user or user == OWNER:
             marks = self._watch_marks()
+        elif user and (token := self.profile_tokens().get(user)):
+            marks = self._watch_marks(token)
+        if marks is not None:
+            # The flags are the profile's own and current: a play unmarked since is unwatched.
             views = {k: max(when, views.get(k, 0.0)) for k, when in marks.items()}
         items = self._metadata(list(views))
         parents = {

@@ -165,6 +165,7 @@ def plex_routes(history: dict[str, list[dict]], accounts=True):
 
     routes: dict = {
         "/status/sessions/history/all": history_of,
+        "/library/sections": {"MediaContainer": {"Directory": []}},
     }
     routes["/accounts"] = (
         {"MediaContainer": {"Account": [{"id": 0, "name": ""}, {"id": 1, "name": "alex"},
@@ -190,6 +191,11 @@ def test_a_plex_played_state_is_read_the_same_way_per_account(serve):
         {"1": [{"ratingKey": "10", "type": "movie", "viewedAt": 1_700_000_000}],
          "2": [{"ratingKey": "10", "type": "movie", "viewedAt": 1_700_100_000}]}
     )  # fmt: skip
+    routes["/library/sections"] = {"MediaContainer": {"Directory": [{"key": "1", "type": "movie"}]}}
+    routes["/library/sections/1/all"] = {  # the owner's own flags agree with the history
+        "MediaContainer": {"Metadata": [{"ratingKey": "10", "type": "movie", "viewCount": 1,
+                                         "lastViewedAt": 1_700_000_000}]}
+    }  # fmt: skip
     stub = serve(Stub(with_metadata(routes, metadata)))
     from torrentlinker.media_server_watch import Plex
 
@@ -203,7 +209,9 @@ def test_a_plex_played_state_is_read_the_same_way_per_account(serve):
 
 
 @pytest.mark.parametrize("accounts, watched", [([1], True), ([1, 2], False)])
-def test_plex_manual_watched_flags_are_attributed_only_to_a_sole_account(serve, accounts, watched):
+def test_plex_manual_watched_flags_are_the_owners_own(serve, accounts, watched):
+    """The key's flags are the owner's (account 1, the one that may list accounts); another
+    account's come from its history, or its own token (#30)."""
     from torrentlinker.media_server_watch import Plex
 
     history = (
@@ -225,8 +233,8 @@ def test_plex_manual_watched_flags_are_attributed_only_to_a_sole_account(serve, 
     stub = serve(Stub(with_metadata(routes, metadata)))
     server = Plex("plex", "http://plex:32400", KEY)
     users, _ = server.users()
-    assert [len(server.played(u["id"])) for u in users] == ([1] if watched else [0, 0])
-    assert any(r.url.path == "/library/sections/1/all" for r in stub.seen) == watched
+    assert [len(server.played(u["id"])) for u in users] == ([1] if watched else [1, 0])
+    assert any(r.url.path == "/library/sections/1/all" for r in stub.seen)
     if watched:
         assert [r.url.path for r in stub.seen if r.url.path.startswith("/library/metadata/")] == [
             "/library/metadata/10"
@@ -299,3 +307,103 @@ def test_helpers():
     assert local_path("/other/b.mkv", [{"server": "/data", "local": "/lib"}]) == "/other/b.mkv"
     assert Path(local_path("/data", [{"server": "/data", "local": "/lib"}])) == Path("/lib")
     assert ServerConnection(url="http://x", api_key=None).path_mappings == []
+
+
+def plex_home(owner_marks, profile_marks, *, home=True, switch=True):
+    """A claimed Plex server and plex.tv: the owner's token, and a Plex Home profile whose
+    own token plex.tv gives the owner's account. Each token sees its own watched flags (#30)."""
+    calls: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        token = request.headers.get("X-Plex-Token", "")
+        calls.append((request.method, request.url.host + request.url.path))
+        path = request.url.path
+        if request.url.host == "plex.tv":
+            if path == "/api/v2/home/users" and token == KEY:
+                if not home:
+                    return httpx.Response(401, json={})
+                return httpx.Response(200, json={"users": [
+                    {"id": 5000, "title": "alex", "admin": True},
+                    {"id": 916, "title": "anna", "admin": False, "protected": False},
+                ]})  # fmt: skip
+            if path == "/api/home/users/916/switch" and request.method == "POST" and token == KEY:
+                if not switch:
+                    return httpx.Response(403, text="")
+                return httpx.Response(200, text='<user authenticationToken="anna-account"/>')
+            if path == "/api/v2/resources" and token == "anna-account":
+                return httpx.Response(200, json=[
+                    {"clientIdentifier": "other", "provides": "server", "accessToken": "x"},
+                    {"clientIdentifier": "MID", "provides": "server", "accessToken": "anna-srv"},
+                ])  # fmt: skip
+            return httpx.Response(404, json={})
+        assert request.method == "GET", f"write to the media server: {request.url}"
+        if path == "/identity":
+            return httpx.Response(200, json={"MediaContainer": {"machineIdentifier": "MID"}})
+        if path == "/accounts" and token == KEY:
+            return httpx.Response(200, json={"MediaContainer": {"Account": [
+                {"id": 1, "name": "alex"}, {"id": 916, "name": "anna"}]}})  # fmt: skip
+        if path == "/status/sessions/history/all":
+            return httpx.Response(200, json={"MediaContainer": {}})
+        if path == "/library/sections":
+            return httpx.Response(
+                200, json={"MediaContainer": {"Directory": [{"key": "1", "type": "movie"}]}}
+            )
+        if path == "/library/sections/1/all":
+            marks = {KEY: owner_marks, "anna-srv": profile_marks}.get(token)
+            if marks is None:
+                return httpx.Response(401, json={})
+            rows = [{"ratingKey": k, "type": "movie", "viewCount": 1, "lastViewedAt": 1_700_000_000}
+                    for k in marks]  # fmt: skip
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": rows}})
+        if path.startswith("/library/metadata/"):
+            keys = path.rsplit("/", 1)[1].split(",")
+            rows = [
+                {"ratingKey": k, "type": "movie", "Guid": [{"id": f"tmdb://{k}"}],
+                 "Media": [{"Part": [{"file": f"/data/Films/{k}.mkv"}]}]}
+                for k in keys
+            ]  # fmt: skip
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": rows}})
+        return httpx.Response(404, json={})
+
+    return handler, calls
+
+
+def plex_evidence(monkeypatch, handler):
+    from torrentlinker.media_server_watch import Plex
+
+    monkeypatch.setattr(
+        net, "client", lambda **kw: httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    servers = SimpleNamespace(
+        sources=lambda: [(Plex("plex", "http://plex:32400", KEY),
+                          [{"server": "/data", "local": "/library"}])]
+    )  # fmt: skip
+    from dataclasses import replace
+
+    units = [
+        film_unit("/library/Films/10.mkv", "10"),
+        replace(film_unit("/library/Films/11.mkv", "11"), key="film:2"),
+    ]
+    return MediaServersWatch(servers).evidence("default", units)  # type: ignore[arg-type]
+
+
+def test_each_plex_home_profile_counts_with_its_own_watched_flags(monkeypatch):
+    """Plex keeps a profile's watched flags per profile, and its history may list none of them."""
+    handler, calls = plex_home(["10", "11"], ["10"])
+    evidence = plex_evidence(monkeypatch, handler)
+    assert evidence["film:1"].everyone and not evidence["film:2"].everyone
+    assert evidence["film:2"].anyone
+    # Only plex.tv's profile switch is a POST: the media server itself is only read.
+    assert [c for c in calls if c[0] != "GET"] == [("POST", "plex.tv/api/home/users/916/switch")]
+
+
+def test_a_profile_plex_tv_will_not_open_is_read_from_the_history_only(monkeypatch):
+    handler, _ = plex_home(["10", "11"], ["10"], switch=False)
+    evidence = plex_evidence(monkeypatch, handler)
+    assert not any(e.everyone for e in evidence.values())
+
+
+def test_a_server_without_plex_home_keeps_the_history_reading(monkeypatch):
+    handler, _ = plex_home(["10", "11"], ["10"], home=False)
+    evidence = plex_evidence(monkeypatch, handler)
+    assert not any(e.everyone for e in evidence.values())
