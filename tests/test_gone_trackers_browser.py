@@ -208,3 +208,179 @@ def test_the_obsolete_tags_have_their_own_confirmation_and_the_torrents_stay(ser
         assert client.removed == [] and h(400) in client.by_hash
         assert errors == []
         browser.close()
+
+
+class Replacements:
+    """The Cross-seed endpoints of #53, answered here: the search itself is tested with the
+    engine. What is checked is what the panel sends and how it shows what comes back."""
+
+    def __init__(self, outcome):
+        self.outcome = outcome  # called with the hashes searched
+        self.searched, self.accepted, self.jobs = [], [], 0
+
+    def __call__(self, route):
+        import json
+
+        request = route.request
+        path = request.url.split("/api/", 1)[1]
+        if path.startswith("cross-seed/replacements") and request.method == "GET":
+            return route.fulfill(
+                json={
+                    "indexers": [{"id": "a", "name": "Nebula"}, {"id": "b", "name": "Orion"}],
+                    "last": ["b"],
+                }
+            )
+        if path == "cross-seed/replacements":
+            body = json.loads(request.post_data)
+            self.searched.append(body)
+            return route.fulfill(json={"id": "job-1"})
+        if path == "jobs/job-1":
+            self.jobs += 1
+            if self.jobs == 1:
+                return route.fulfill(json={"status": "running"})
+            return route.fulfill(
+                json={"status": "completed", "result": self.outcome(self.searched[-1]["hashes"])}
+            )
+        if path.startswith("cross-seed/") and path.split("?")[0].endswith("/accept"):
+            self.accepted.append(path)
+            return route.fulfill(json={"ok": True})
+        return route.fallback()
+
+
+def open_gone(page, base):
+    from playwright.sync_api import expect
+
+    signed_in(page, base)
+    shell_navigate(page, "torrents")
+    panel = page.frame_locator("#torrents-frame")
+    panel.locator("#tab-gone").click()
+    expect(panel.locator("#gone-find")).to_be_disabled()
+    return panel
+
+
+def test_find_a_replacement_asks_the_indexers_then_adds_only_after_confirming(served):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, service, *_ = served
+    fill(service)
+
+    def outcome(hashes):
+        found = {
+            "hash": hashes[0],
+            "found": 1,
+            "reason": "",
+            "proposals": [
+                {
+                    "id": "prop-1",
+                    "title": "Les.Choses.Simples.2023-NEW",
+                    "indexer": "Orion",
+                    "save_path": "/downloads/choses",
+                }
+            ],
+        }
+        return {"torrents": [found], "stopped": ""}
+
+    stub = Replacements(outcome)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        page.route("**/api/**", stub)
+        panel = open_gone(page, base)
+        row = panel.locator(".gone-tab-panel .repl-row", has_text="Les.Choses.Simples")
+        row.locator("[data-gone-find]").click()
+        dialog = panel.locator("#dialog")
+        expect(dialog).to_contain_text("Chercher un remplaçant")
+        expect(dialog).to_contain_text("mêmes fichiers et tailles")
+        expect(dialog.locator('[data-gone-idx="a"]')).not_to_be_checked()
+        expect(dialog.locator('[data-gone-idx="b"]')).to_be_checked()  # the last pick
+        dialog.locator('[data-gone-idx="b"]').uncheck()
+        expect(dialog.locator("#gone-ok")).to_be_disabled()  # no Indexer, no search
+        dialog.locator('[data-gone-idx="a"]').check()
+        dialog.locator('[data-gone-idx="b"]').check()
+        dialog.get_by_role("button", name="Chercher", exact=True).click()
+        expect(row).to_contain_text("1 remplaçant trouvé")
+        assert stub.searched == [
+            {
+                "client_id": stub.searched[0]["client_id"],
+                "hashes": [h(300)],
+                "indexer_ids": ["a", "b"],
+            }
+        ]
+        assert stub.accepted == []
+        row.get_by_role("button", name="Ajouter").click()
+        expect(dialog).to_contain_text("Les.Choses.Simples.2023-TK")
+        expect(dialog).to_contain_text("qBittorrent")
+        expect(dialog).to_contain_text("/downloads/choses")
+        expect(dialog).to_contain_text("Rien n’est téléchargé")
+        dialog.get_by_role("button", name="Annuler").click()
+        assert stub.accepted == []  # nothing before the confirmation
+        row.get_by_role("button", name="Ajouter").click()
+        dialog.locator("#gone-ok").click()
+        expect(row).to_contain_text("Vérification en cours")
+        assert len(stub.accepted) == 1
+        assert stub.accepted[0].startswith("cross-seed/prop-1/accept?client_id=")
+        assert errors == []
+        browser.close()
+
+
+def test_a_batch_shows_a_reason_in_french_and_the_stop_above_the_list(served):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, service, *_ = served
+    fill(service)
+    searched = []
+
+    def outcome(hashes):
+        searched.extend(hashes)
+        none = {
+            "hash": hashes[0],
+            "found": 0,
+            "reason": "No torrent with the same files and sizes was found",
+            "proposals": [],
+        }
+        left = {"hash": hashes[1], "found": 0, "reason": "Nebula: Rate limited", "proposals": []}
+        return {"torrents": [none, left], "stopped": "Nebula: Rate limited"}
+
+    stub = Replacements(outcome)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        page.route("**/api/**", stub)
+        panel = open_gone(page, base)
+        panel.locator('[data-gone-all="crossseed"]').check()
+        find = panel.locator("#gone-find")
+        expect(find).to_have_text("Chercher un remplaçant (2)")
+        find.click()
+        dialog = panel.locator("#dialog")
+        dialog.locator('[data-gone-idx="a"]').check()
+        dialog.get_by_role("button", name="Chercher", exact=True).click()
+        rows = panel.locator(".gone-tab-panel .repl-row")
+        first = rows.filter(has_text="Film.00.2024.1080p-LIB").first
+        expect(first).to_contain_text("Aucun torrent avec les mêmes fichiers et tailles")
+        expect(panel.locator(".gone-stopped")).to_contain_text("Recherche arrêtée")
+        expect(panel.locator(".gone-stopped")).to_contain_text(
+            "Nebula: Limite de requêtes atteinte"
+        )
+        assert sorted(stub.searched[0]["hashes"]) == [h(100), h(101)]
+        assert panel.locator("[data-gone-add]").count() == 0
+        assert errors == []
+        browser.close()
+
+
+def test_a_stopped_search_says_so(served):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, service, *_ = served
+    fill(service)
+    stub = Replacements(lambda hashes: {"torrents": [], "stopped": "Stopped"})
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        page.route("**/api/**", stub)
+        panel = open_gone(page, base)
+        panel.locator("[data-gone-find]").first.click()
+        panel.locator('[data-gone-idx="a"]').check()
+        panel.locator("#dialog").get_by_role("button", name="Chercher", exact=True).click()
+        expect(panel.locator(".gone-stopped")).to_contain_text("Recherche arrêtée : Annulée")
+        assert errors == []
+        browser.close()

@@ -673,13 +673,15 @@ def test_a_replacement_search_proposes_a_full_match_and_adds_nothing(tmp_path, m
     result = f.engine.find_replacements([gone], ["other"], f.stop)
 
     assert result["stopped"] == ""
-    assert result["torrents"] == [{"hash": gone, "found": 1, "reason": ""}]
+    (torrent,) = result["torrents"]
+    assert (torrent["found"], torrent["reason"]) == (1, "")
+    (proposal,) = torrent["proposals"]
+    assert proposal["indexer"] == "Other, one" and proposal["save_path"] == str(f.folder.parent)
     (row,) = f.rows("review")
     assert row["infohash"] == new and row["full"] and row["replacement"]
     assert new not in f.qbit.by_hash and f.fake.downloads == 1
 
-    review = next(r for r in f.engine.activity()["rows"] if r["state"] == "review")
-    f.engine.accept(review["id"])
+    f.engine.accept(proposal["id"])
 
     added = f.qbit.by_hash[new]
     assert added.save_path == f.qbit.by_hash[gone].save_path
@@ -755,7 +757,7 @@ def test_the_replacement_route_searches_in_the_background_and_remembers_the_pick
             "/api/cross-seed/replacements", json={"hashes": [gone], "indexer_ids": ["other"]}
         )
         job = finished(web, sent.json()["id"])
-        assert job["result"]["torrents"] == [{"hash": gone, "found": 1, "reason": ""}]
+        assert job["result"]["torrents"][0]["found"] == 1
         assert web.get("/api/cross-seed/replacements").json()["last"] == ["other"]
         rows = web.get("/api/cross-seed?state=review").json()["rows"]
         assert [r["state"] for r in rows] == ["review"] and new not in f.qbit.by_hash

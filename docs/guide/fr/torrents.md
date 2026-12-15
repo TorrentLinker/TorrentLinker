@@ -54,6 +54,8 @@ Cochez ce qu’il faut retirer ; une barre fixée sous la liste donne le nombre 
 
 **Étiquettes obsolètes** liste les torrents qui restent (ils partagent sur un tracker actif, par exemple les mêmes fichiers sur c411) mais portent encore l’étiquette d’un tracker disparu, ou `cross-seed` en partageant des fichiers avec un torrent listé. **Retirer ces étiquettes** a sa propre confirmation et ne retire que ces étiquettes ; les torrents restent dans leur client, et les labels de Transmission fonctionnent de la même façon.
 
+**Chercher un remplaçant** (sur une ligne, ou pour les lignes cochées dans la barre) cherche la même release sur un autre tracker, parmi les indexers que vous choisissez ; ceux de votre dernière recherche sont cochés. Seul un torrent avec exactement les mêmes fichiers et tailles est proposé, et rien n’est téléchargé. La ligne indique alors **1 remplaçant trouvé** avec **Ajouter**, ou la raison pour laquelle il n’y en a pas. **Ajouter** demande d’abord confirmation (le torrent, le client et le dossier), puis ajoute la proposition arrêtée et vérifie ses fichiers, comme tout Cross-seed. Si un indexer limite les requêtes ou refuse sa clé, la recherche s’arrête, le dit au-dessus de la liste, et les lignes déjà traitées gardent leur résultat. Cela marche aussi quand le Cross-seed automatique est coupé.
+
 Un agent peut les lister (`list_gone_tracker_torrents`, lecture seule) et seulement proposer les deux actions (`propose_gone_tracker_removal`, `propose_gone_tracker_untag`) ; rien n’a lieu avant votre accord dans TorrentLinker.
 
 ## Reprendre les dossiers du client

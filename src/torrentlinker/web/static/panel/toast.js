@@ -21,6 +21,10 @@ const TLToast = (() => {
   // The server always sends English. Every known user-facing sentence has its French here, so
   // a panel shows the user's language; an unknown sentence stays as the server wrote it.
   const french = {
+    "No torrent with the same files and sizes was found": "Aucun torrent avec les mêmes fichiers et tailles",
+    "Rate limited": "Limite de requêtes atteinte",
+    "The torrent left the Torrent Client": "Le torrent a quitté le client torrent",
+    "Stopped": "Annulée",
     "Stopped in the client": "À l’arrêt dans le client",
     "Started in the client": "Démarré dans le client",
     "The tracker did not respond (HTTP 522). Retry in one minute.": "Le tracker ne répond pas (HTTP 522). Réessayez dans une minute.",

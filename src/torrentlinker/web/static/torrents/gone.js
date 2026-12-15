@@ -2,7 +2,7 @@
 /* « Trackers disparus » (#50) in Torrents. The torrents whose every tracker was removed from
    TorrentLinker or has not answered for N days, split by what removing them means. Removing never
    deletes a file; the obsolete tags can go from the torrents that stay. Both ask first. */
-const gone = { on: false, data: null, loading: false, client: undefined, failed: undefined, picked: new Set() };
+const gone = { on: false, data: null, loading: false, client: undefined, failed: undefined, picked: new Set(), repl: {}, stopped: "" };
 const goneSize = (n) => `${(n / 1073741824).toFixed(1).replace(".", t(",", "."))} ${t("Go", "GB")}`;
 async function gone_load(days) {
   const asked = environment.client;
@@ -28,7 +28,70 @@ function goneRow(r, group) {
   return `<li class="repl-row"><label class="gone-pick"><input type="checkbox" data-gone-pick="${escape(r.key)}" ${gone.picked.has(r.key) ? "checked" : ""}></label>
     <div class="repl-main"><div class="repl-title"><b>${escape(r.name)}</b></div>
       <div class="repl-meta">${escape(r.client_name)} · ${goneSize(r.size)} · ${goneWhy(r)}</div>
-      <div class="repl-meta">${where}</div></div></li>`;
+      <div class="repl-meta">${where}</div>${goneReplLine(r)}</div>
+    <div class="gone-row-act"><button type="button" data-gone-find="${escape(r.key)}">${t("Chercher un remplaçant", "Find a replacement")}</button></div></li>`;
+}
+/* The replacement search (#53), per row, then per bar. */
+const goneReason = (s) => (s || "").split("; ").map((p) => TLToast.translate(p)).join(" ; ") || t("Aucun remplaçant trouvé", "No replacement found");
+function goneReplLine(r) {
+  const x = gone.repl[r.key];
+  if (!x) return "";
+  if (x.error) return `<div class="repl-meta gone-none">${escape(TLToast.translate(x.error))}</div>`;
+  if (x.checking) return `<div class="repl-meta gone-found">${t("Vérification en cours", "Checking")}</div>`;
+  if (x.found && x.proposals?.length) return `<div class="repl-meta gone-found"><b>${t(`${x.found} remplaçant trouvé`, `${x.found} replacement found`)}</b> <button type="button" data-gone-add="${escape(r.key)}">${t("Ajouter", "Add")}</button></div>`;
+  return `<div class="repl-meta gone-none">${escape(goneReason(x.reason))}</div>`;
+}
+function goneAdd(r) {
+  const dlg = $("dialog"), x = gone.repl[r.key], proposal = x.proposals[0];
+  dlg.innerHTML = `<h2>${t("Ajouter le remplaçant ?", "Add the replacement?")}</h2>
+    <ul class="gone-sum"><li>${t("Pour", "For")} <b>${escape(r.name)}</b></li><li>${t("Client", "Client")} : ${escape(r.client_name)}</li><li>${t("Dossier", "Save path")} : ${escape(proposal.save_path)}</li></ul>
+    <p>${t("Le torrent est ajouté arrêté, puis ses fichiers sont vérifiés. Rien n’est téléchargé.", "The torrent is added stopped, then its files are checked. Nothing is downloaded.")}</p>
+    <p><button id="gone-cancel">${t("Annuler", "Cancel")}</button> <button id="gone-ok" class="primary">${t("Ajouter", "Add")}</button></p>`;
+  dlg.showModal();
+  $("gone-cancel").onclick = () => dlg.close();
+  $("gone-ok").onclick = (e) => guard(async () => {
+    try {
+      await request("replace-add", { id: proposal.id, client_id: r.key.split(":")[0] });
+      gone.repl[r.key] = { checking: true };
+    } catch (error) { gone.repl[r.key] = { ...x, error: error.message }; }
+    finally { dlg.close(); render(); }
+  }, e.currentTarget);
+  $("gone-cancel").focus();
+}
+async function goneJob(id) {
+  for (;;) {
+    const job = await request("replace-job", { id });
+    if (job.status === "completed") return job.result;
+    if (!["queued", "running"].includes(job.status)) throw new Error(job.error || "Operation cancelled.");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+async function goneFind(rows) {
+  const opts = await request("replace-indexers", { client_id: rows[0].key.split(":")[0] });
+  const dlg = $("dialog");
+  dlg.innerHTML = `<h2>${t("Chercher un remplaçant", "Find a replacement")} <span class="unreg-count">${rows.length}</span></h2>
+    <p>${t("Seul un torrent avec les mêmes fichiers et tailles est proposé. Rien n’est téléchargé ; chaque ajout est confirmé.", "Only a torrent with the same files and sizes is proposed. Nothing is downloaded; each add is confirmed.")}</p>
+    <p class="muted">${t("Indexers à interroger", "Indexers to search")}</p>
+    <ul class="gone-sum gone-idx">${opts.indexers.map((i) => `<li><label><input type="checkbox" data-gone-idx="${escape(i.id)}" ${opts.last.includes(i.id) ? "checked" : ""}> ${escape(i.name)}</label></li>`).join("")}</ul>
+    <p><button id="gone-cancel">${t("Annuler", "Cancel")}</button> <button id="gone-ok" class="primary">${t("Chercher", "Search")}</button></p>`;
+  dlg.showModal();
+  const ok = $("gone-ok"), ids = () => [...dlg.querySelectorAll("[data-gone-idx]:checked")].map((c) => c.dataset.goneIdx);
+  const sync = () => (ok.disabled = !ids().length);
+  dlg.querySelectorAll("[data-gone-idx]").forEach((c) => (c.onchange = sync)); sync();
+  $("gone-cancel").onclick = () => dlg.close();
+  ok.onclick = (e) => guard(async () => {
+    try {
+      gone.stopped = "";
+      const byClient = {};
+      rows.forEach((r) => (byClient[r.key.split(":")[0]] ||= []).push(r));
+      for (const [client_id, list] of Object.entries(byClient)) {
+        const { id } = await request("replace-search", { client_id, hashes: list.map((r) => r.key.split(":")[1]), indexer_ids: ids() });
+        const result = await goneJob(id);
+        for (const x of result.torrents) gone.repl[client_id + ":" + x.hash] = { found: x.found, reason: x.reason, proposals: x.proposals || [] };
+        if (result.stopped) gone.stopped = result.stopped;
+      }
+    } finally { dlg.close(); render(); }
+  }, e.currentTarget);
 }
 function goneGroup(id, title, help, rows) {
   if (!rows.length) return "";
@@ -53,9 +116,11 @@ function gonePanel() {
       <span class="info-slot">${TLInfo.html(t("Torrents dont chaque tracker a été retiré de TorrentLinker, ou ne répond plus depuis le nombre de jours choisi. Un torrent privé sans tracker ne trouve plus de pairs : il ne partage plus rien. Les retirer d’ici ne supprime jamais de fichier.", "Torrents whose every tracker was removed from TorrentLinker, or has not answered for the chosen number of days. A private torrent with no tracker finds no peers: it no longer shares anything. Removing them from here never deletes a file."), t("Aide sur les trackers disparus", "Help on gone trackers"))}</span>
       <span class="grow"></span>
       <label class="gone-days">${t("Sans réponse depuis", "No answer for")} <input type="number" id="gone-days" min="1" max="365" value="${d.days}"> ${t("jours", "days")}</label></div>
+    ${gone.stopped ? `<p class="gone-stopped" role="status">${t("Recherche arrêtée", "Search stopped")} : ${escape(TLToast.translate(gone.stopped))}</p>` : ""}
     ${rows.length ? `${goneGroup("crossseed", t("Cross-seeds", "Cross-seeds"), t("Leurs fichiers servent aussi à un autre torrent ou à la Bibliothèque : les retirer ne fait rien perdre, l’original continue son partage.", "Their files are also used by another torrent or the Library: removing them loses nothing, the original keeps seeding."), d.crossseed)}
       ${goneGroup("sole", t("Seuls à détenir leurs fichiers", "Sole holders of their files"), t("Aucun autre torrent n’utilise ces fichiers (un téléchargement ou un upload fait sur ce tracker). Le torrent peut partir ; ses fichiers restent où ils sont, dans la Bibliothèque ou le dossier de téléchargement.", "No other torrent uses these files (a download or an upload made on that tracker). The torrent can go; its files stay where they are, in the Library or the download folder."), d.sole)}
       <div class="gone-bar"><span>${n ? t(`${n} sélectionné(s) · ${goneSize(rows.filter((r) => gone.picked.has(r.key)).reduce((a, r) => a + r.size, 0))}`, `${n} selected · ${goneSize(rows.filter((r) => gone.picked.has(r.key)).reduce((a, r) => a + r.size, 0))}`) : t("Cochez les torrents à retirer.", "Tick the torrents to remove.")}</span>
+        <button type="button" id="gone-find" ${n ? "" : "disabled"}>${n ? t(`Chercher un remplaçant (${n})`, `Find a replacement (${n})`) : t("Chercher un remplaçant", "Find a replacement")}</button>
         <button type="button" class="primary" id="gone-remove" ${n ? "" : "disabled"}>${n ? t(`Retirer du client (${n})`, `Remove from the client (${n})`) : t("Retirer du client", "Remove from the client")}</button></div>`
       : `<div class="empty">${t("Aucun torrent d’un tracker disparu.", "No torrent of a gone tracker.")}</div>`}
     ${d.tagged.length ? `<h3 class="repl-sub gone-sub">${t("Étiquettes obsolètes", "Obsolete tags")} <span class="unreg-count">${d.tagged.length}</span>
@@ -66,6 +131,10 @@ function gonePanel() {
   box.querySelectorAll("[data-gone-all]").forEach((c) => (c.onchange = () => { d[c.dataset.goneAll].forEach((r) => (c.checked ? gone.picked.add(r.key) : gone.picked.delete(r.key))); render(); }));
   const days = box.querySelector("#gone-days");
   if (days) days.onchange = () => guard(() => gone_load(Number(days.value)));
+  box.querySelectorAll("[data-gone-find]").forEach((b) => (b.onclick = () => guard(() => goneFind(rows.filter((r) => r.key === b.dataset.goneFind)), b)));
+  box.querySelectorAll("[data-gone-add]").forEach((b) => (b.onclick = () => goneAdd(rows.find((r) => r.key === b.dataset.goneAdd))));
+  const find = box.querySelector("#gone-find");
+  if (find) find.onclick = () => guard(() => goneFind(rows.filter((r) => gone.picked.has(r.key))), find);
   const remove = box.querySelector("#gone-remove");
   if (remove) remove.onclick = () => goneConfirmRemove(rows.filter((r) => gone.picked.has(r.key)));
   const untag = box.querySelector("#gone-untag");

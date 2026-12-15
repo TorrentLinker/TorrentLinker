@@ -367,6 +367,16 @@ class CrossSeed:
                     "hash": infohash,
                     "found": found,
                     "reason": "; ".join(reasons) if not found else "",
+                    "proposals": [
+                        {
+                            "id": row_id(key, row["indexer_id"], row["candidate_key"]),
+                            "title": row.get("title", ""),
+                            "indexer": self.indexer_name(row["indexer_id"]),
+                            "save_path": str(source.item.save_path),
+                        }
+                        for row in self.store.crossseed_rows("review")
+                        if row["source"] == key and row.get("replacement")
+                    ],
                 }
             )
         return {"torrents": torrents, "stopped": ""}

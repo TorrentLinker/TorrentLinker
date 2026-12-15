@@ -698,3 +698,11 @@ dialog[data-tracker-dialog] {
 .gone-sum { padding-left: 18px; display: grid; gap: 4px; }
 .gone-details .gone-dlg { margin-top: 6px; max-height: 180px; }
 .gone-tab-panel { overflow: visible; } /* the action bar stays pinned while the list scrolls */
+
+/* Search a replacement for a gone tracker (#53) */
+.gone-row-act { align-self: flex-start; }
+.gone-found b { color: var(--ok, #4caf50); }
+.gone-none { color: var(--muted); }
+.gone-stopped { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.gone-idx { list-style: none; padding-left: 0; }
+.gone-bar { flex-wrap: wrap; }

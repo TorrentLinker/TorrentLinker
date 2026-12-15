@@ -56,6 +56,8 @@ Tick what to remove; a bar pinned under the list gives the count and the total s
 
 **Obsolete tags** lists the torrents that stay (they seed on a live tracker, for example the same files on c411) but still carry a gone tracker's tag, or `cross-seed` while sharing files with a listed torrent. **Remove these tags** has its own confirmation and takes only those tags off; the torrents stay in their client, and Transmission's labels work the same way.
 
+**Find a replacement** (on a row, or for the ticked rows in the bar) searches the Indexers you pick, with the ones of your last search ticked, for the same release on another tracker. Only a torrent with exactly the same files and sizes is proposed, and nothing is downloaded. A row then says **N replacement found** with **Add**, or why none was found. **Add** asks first (the torrent, the client and the save folder), then adds the proposal stopped and checks its files, like any Cross-seed. If an Indexer is rate limited or refuses its key, the search stops, says so above the list, and the rows already answered keep their result. It works with automatic Cross-seed off.
+
 An agent can list them (`list_gone_tracker_torrents`, read-only) and only propose the two actions (`propose_gone_tracker_removal`, `propose_gone_tracker_untag`); nothing happens until you approve in TorrentLinker.
 
 ## Reuse the client's folders

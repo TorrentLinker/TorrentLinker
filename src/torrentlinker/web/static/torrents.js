@@ -54,6 +54,17 @@ window.addEventListener("message", async (e) => {
     } else if (m.path === "unregistered") {
       // Read live from the clients when the filter is chosen, kept 5 minutes by the server.
       value = await api(`torrents/unregistered?client_id=${encodeURIComponent(state.clientId)}${m.body.refresh ? "&refresh=true" : ""}`);
+    } else if (m.path === "replace-indexers") {
+      value = await api(`cross-seed/replacements?client_id=${encodeURIComponent(m.body.client_id || state.clientId)}`);
+    } else if (m.path === "replace-search") {
+      {
+        const { _client, ...search } = m.body;
+        value = await api("cross-seed/replacements", search);
+      }
+    } else if (m.path === "replace-job") {
+      value = await api(`jobs/${encodeURIComponent(m.body.id)}`);
+    } else if (m.path === "replace-add") {
+      value = await api(`cross-seed/${encodeURIComponent(m.body.id)}/accept?client_id=${encodeURIComponent(m.body.client_id)}`, {});
     } else if (m.path === "preferences") {
       if (m.body.columns)
         localStorage.setItem(
