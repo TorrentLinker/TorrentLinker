@@ -79,6 +79,10 @@ FILL_REASONS = frozenset(
 )
 
 
+# How long a refused session stays blocked before one more request is tried.
+BLOCK_WAIT = 300
+
+
 class SessionFetchError(Exception):
     """A descriptor the browser session could not deliver."""
 
@@ -99,8 +103,19 @@ class CompanionDownloads:
         self.jobs: dict[str, dict[str, Any]] = {}
         self.last_poll = 0.0
         self.retry_at = 0.0
-        self.blocked = False
+        self.blocked_until = 0.0
         self.concurrency = DEFAULT_CONCURRENCY
+
+    @property
+    def blocked(self) -> bool:
+        """c411 refused the session (401/403) less than BLOCK_WAIT ago. The block lifts by
+        itself, so signing in again in the c411 tab is enough: the next request tries once,
+        and another refusal blocks again."""
+        return self.clock() < self.blocked_until
+
+    @blocked.setter
+    def blocked(self, value: bool) -> None:
+        self.blocked_until = self.clock() + BLOCK_WAIT if value else 0.0
 
     def clear(self) -> None:
         self.jobs.clear()

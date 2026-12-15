@@ -23,9 +23,11 @@ async function replacements_load(refresh) {
   try {
     repl.data = await request(refresh ? "replacement-refresh" : "replacements", { client_id: asked });
     repl.client = asked; repl.failed = undefined;
+    return true;
   } catch (error) {
     repl.error = error.message; repl.failed = asked;
     if (refresh) notify(error.message);
+    return false;
   } finally { repl.loading = false; render(); }
 }
 function replInfoText(r) {
@@ -102,7 +104,7 @@ function replPanel() {
       <button type="button" class="link" id="repl-refresh" ${d.companion ? "" : "disabled"}>${t("Actualiser", "Refresh")}</button></div>
     ${open.length ? `<ul class="repl-list">${open.map((r) => replRow(r, d.now)).join("")}</ul>` : `<div class="empty">${replEmptyText(d)}</div>`}
     ${done.length ? `<h3 class="repl-sub">${t("Terminés", "Done")}</h3><ul class="repl-list">${done.map((r) => replRow(r, d.now)).join("")}</ul>` : ""}`;
-  box.querySelector("#repl-refresh").onclick = (e) => guard(async () => { await replacements_load(true); notify(t("Notifications c411 relues.", "c411 notifications read again."), "ok"); }, e.currentTarget);
+  box.querySelector("#repl-refresh").onclick = (e) => guard(async () => { if (await replacements_load(true)) notify(t("Notifications c411 relues.", "c411 notifications read again."), "ok"); }, e.currentTarget);
   box.querySelectorAll("[data-repl-remove]").forEach((b) => (b.onclick = () => replConfirmRemove(d.items.find((r) => r.key === b.dataset.replRemove))));
   box.querySelectorAll("[data-repl-replace]").forEach((b) => (b.onclick = () => replConfirmReplace(d.items.find((r) => r.key === b.dataset.replReplace), d.now)));
   replPoll();

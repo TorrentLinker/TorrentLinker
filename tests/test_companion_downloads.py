@@ -454,3 +454,19 @@ def test_companion_recovery_rejects_late_results_and_requires_a_fresh_request(
             == []
         )
     assert content.read_text() == "A harmless test file"
+
+
+def test_a_refused_session_is_tried_again_after_a_wait():
+    """Signing in again in the c411 tab is enough: a 401/403 blocks the session for
+    BLOCK_WAIT, then the next request is tried; another refusal blocks again."""
+    from torrentlinker.companion_downloads import BLOCK_WAIT, CompanionDownloads
+
+    now = [1000.0]
+    session = CompanionDownloads(clock=lambda: now[0])
+    session.last_poll = now[0]
+    session.blocked = True
+    with pytest.raises(ValueError, match="refused the session"):
+        session.submit_read("/api/categories")
+    now[0] += BLOCK_WAIT
+    session.last_poll = now[0]
+    assert session.submit_read("/api/categories")["status"] == "pending"
