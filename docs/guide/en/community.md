@@ -24,6 +24,8 @@ General and class channels share one chat budget. Chat messages require at
 least five words; repeated messages are refused. The queue does not create
 positive votes automatically or invent an opinion about downloaded content.
 
+**Send now** sends a scheduled entry as soon as the companion is ready, without
+waiting for its slot; c411's daily quota and interval between sends still apply.
 In manual mode you can pause the entire queue. In either mode you can pause an individual entry, move it first, cancel it,
 or edit it. Editing pauses the entry immediately; saving returns it to draft,
 so it must be queued again. Items already sending or published cannot be edited

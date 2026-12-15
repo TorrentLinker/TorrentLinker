@@ -657,6 +657,18 @@ class CommunityActions:
                 "UPDATE actions SET state=?,revision=revision+1,note='' WHERE id=?",
                 (states[action], identifier),
             )
+        elif action == "now":
+            # Sent at the companion's next claim: first in line, due now, and owned by the
+            # owner, so the automatic mode's hours no longer hold it. c411's daily quota and
+            # interval still apply in `claim`.
+            first = db.execute(
+                "SELECT min(position) FROM actions WHERE account=?", (account,)
+            ).fetchone()[0]
+            db.execute(
+                "UPDATE actions SET state='queued',source='manual',due=?,position=?,"
+                "revision=revision+1,note='' WHERE id=?",
+                (self.clock(), first - 1, identifier),
+            )
         elif action == "first":
             first = db.execute(
                 "SELECT min(position) FROM actions WHERE account=?", (account,)

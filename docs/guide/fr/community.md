@@ -27,6 +27,8 @@ des citations. Les canaux général et de classe partagent le même quota de cha
 Un message de chat doit contenir au moins cinq mots ; les répétitions sont refusées.
 Vous choisissez vous-même votre vote. Aucun avis positif n'est créé automatiquement.
 
+**Envoyer maintenant** envoie un élément programmé dès que le compagnon est prêt,
+sans attendre son créneau ; le quota du jour et l'intervalle de c411 restent appliqués.
 En mode manuel, vous pouvez suspendre la file entière. Dans les deux modes, vous pouvez suspendre un élément, le passer en premier,
 l'annuler ou le modifier. **Modifier** le suspend immédiatement. Une fois
 réenregistré, il redevient brouillon et doit être remis en file. Les éléments

@@ -474,6 +474,10 @@ def test_webui_to_real_extension_and_durable_receipt(tmp_path, monkeypatch):
             assert ui.locator(".calendar-cell").count() in (28, 35, 42)
             ui.locator(".calendar-event").filter(has_text="Future release").click()
             expect(ui.locator("#drawer")).to_contain_text("Merci pour le partage de Future release")
+            # A scheduled item can leave now; why stays behind the ⓘ.
+            expect(ui.get_by_role("button", name="Send now", exact=True)).to_be_visible()
+            ui.locator("#drawer button.info").click()
+            expect(ui.locator(".tip")).to_contain_text("c411’s limits still apply")
             # Turning on automatic mode also runs the queue it fills.
             expect(ui.locator(".paused-notice")).to_have_count(0)
             ui.get_by_role("button", name="Close", exact=True).click()

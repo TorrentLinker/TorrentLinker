@@ -436,3 +436,26 @@ def test_automatic_sending_recovers_without_a_manual_resume(tmp_path, reason):
     assert retry["id"] == command["id"] and retry["attempt"] != command["attempt"]
     q.receipt("42", {**retry, "outcome": "uncertain", "reason": "network"})
     assert q.claim("42") is None
+
+
+def test_send_now_skips_the_slot_but_not_the_site_limits(tmp_path):
+    """Before the automatic window opens, "now" makes the item the next one sent; `claim`
+    still applies c411's quota and interval."""
+    clock = [datetime(2026, 11, 17, 8, tzinfo=UTC).timestamp()]
+    q = CommunityActions(tmp_path, lambda: clock[0])
+    q.observe("42", observation())
+    q.save(
+        "42",
+        {"kind": "vote", "subject": H, "vote": "disapprove", "content": "Le fichier est incomplet"},
+    )
+    settings = deepcopy(DEFAULTS)
+    settings["enabled"] = True
+    settings["automation"]["enabled"] = True
+    settings["automation"]["kinds"]["vote"] = True
+    q.settings("42", settings)
+    item = q.state("42")["items"][0]
+    assert q.claim("42") is None  # 09:00 Paris is the slot
+    q.control("42", item["id"], "now", item["revision"])
+    sent = q.claim("42")
+    assert sent is not None and sent["id"] == item["id"]
+    assert q.state("42")["items"][0]["source"] == "manual"
