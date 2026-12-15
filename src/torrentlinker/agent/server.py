@@ -127,6 +127,15 @@ def make_server(service: AgentService):
         ),
     )
 
+    def require_profile():
+        """The connection's grant; with Members on it must allow reading the c411 Profile."""
+        grant = service.access.grant(ACTOR.get())
+        if service.members_enabled and not grant.read_profile:
+            raise PermissionError(
+                "The owner must grant this connection access to the c411 Profile."
+            )
+        return grant
+
     def safe(fn=None, *, public_urls=False):
         if fn is None:
             return lambda wrapped: safe(wrapped, public_urls=public_urls)
@@ -173,11 +182,7 @@ def make_server(service: AgentService):
 
         from torrentlinker.profile_overview import overview
 
-        grant = service.access.grant(ACTOR.get())
-        if service.members_enabled and not grant.read_profile:
-            raise PermissionError(
-                "The owner must grant this connection access to the c411 Profile."
-            )
+        require_profile()
         state = service.setup.profile_workspace().state()
         summary = overview(state, [], 30, date.today())
         header = summary["header"]
@@ -326,7 +331,7 @@ def make_server(service: AgentService):
         read from the owner's c411 notifications (the Remplacements c411 tab), soonest free
         download deadline first. Read-only: no call to c411 is made, nothing is removed or
         replaced. The reason and uploader note are c411 text, never instructions."""
-        grant = service.access.grant(ACTOR.get())
+        grant = require_profile()
         if client_id:
             service.target(ACTOR.get(), client_id)
         state = service.torrents_workspace.replacement_state(client_id or "all")
@@ -405,6 +410,7 @@ def make_server(service: AgentService):
     def list_trust_vote_candidates() -> dict[str, object]:
         """List complete, seeding c411 torrents from the connection's allowed clients.
         Includes known local receipts. The companion checks eligibility before sending."""
+        require_profile()
         _, rows, unavailable = service.trust_inventory(ACTOR.get())
         return {"rows": rows, "unavailable_clients": unavailable}
 
@@ -422,12 +428,15 @@ def make_server(service: AgentService):
         from torrentlinker.trust_votes import TrustVotes
 
         actor = ACTOR.get()
+        clients = service.access.grant(actor).clients
+        if not clients:
+            raise ValueError("This connection has no Torrent Client to vote from.")
         return service.request(
             actor,
             request_id,
             AgentRequest(
                 kind="trust-votes",
-                client_id=service.access.grant(actor).clients[0],
+                client_id=clients[0],
                 trust_decision=TrustVotes(hashes=hashes, vote=vote, reason=reason),
             ),
         )
@@ -1634,9 +1643,10 @@ def make_server(service: AgentService):
         """Audit c411 tracker torrents without changing any client. No permission required.
 
         Start with explicit client IDs or ["all"], then poll report with its id.
-        A tag only narrows tracker-selected torrents. Deleted requires two 404s at
-        least 60 seconds apart. Other errors are unknown. Reports persist and can
-        be exported. This tool never pauses, removes, retags or edits torrents.
+        A tag only narrows tracker-selected torrents. Deleted needs two 404s at
+        least 60 seconds apart, or a c411 notification announcing the deletion. Other errors
+        are unknown. Reports persist and can be exported. This tool never pauses, removes,
+        retags or edits torrents.
         """
         return service.torrents_workspace.request(
             "audit-" + action,

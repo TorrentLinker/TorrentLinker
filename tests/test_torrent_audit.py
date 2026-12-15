@@ -372,3 +372,19 @@ def test_cancelled_confirmation_keeps_the_first_404_suspect(tmp_path):
     assert report["rows"][0]["classification"] == "suspect"
     assert report["rows"][0]["reason"] == "single_404"
     http.close()
+
+
+def test_the_audit_dialog_names_both_ways_a_deletion_is_confirmed():
+    from pathlib import Path
+
+    import torrentlinker
+
+    source = (Path(torrentlinker.__file__).parent / "web/static/torrents/audit.js").read_text(
+        encoding="utf-8"
+    )
+    assert (
+        "confirmed deleted by two 404s at least 60 seconds apart, or by a c411 notification"
+        in source
+    )
+    assert "ou par une notification c411 qui annonce sa suppression" in source
+    assert "Deletion requires two 404s" not in source

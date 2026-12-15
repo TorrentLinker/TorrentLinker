@@ -74,6 +74,27 @@ def outstanding(
 def reserve(
     access: Access, identifier: str, actor: str, grant: Grant, target: Operations, body: JobRequest
 ) -> dict[str, int]:
+    if body.kind == "c411-replace":
+        # It fetches a .torrent with the owner's key; its size is not known beforehand.
+        day = datetime.now(UTC).date().isoformat()
+        from torrentlinker.agent.daily_budget import insert_reservation
+        from torrentlinker.usenet_budget import used_today
+
+        used_today(access, actor)  # makes sure the shared ledger exists
+        with access.lock, access.db:
+            insert_reservation(
+                access,
+                "INSERT INTO reservations(proposal_id,grant_id,day,bytes,torrents,disk) "
+                "SELECT :proposal,:actor,:day,:size,:count,:disk",
+                actor,
+                day,
+                grant,
+                0,
+                1,
+                proposal=identifier,
+                disk="",
+            )
+        return {}
     # The queue is a wishlist. Reserve budgets and disk space only when starting downloads.
     if body.kind != "send-queue":
         return {}

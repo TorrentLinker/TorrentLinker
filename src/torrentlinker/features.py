@@ -14,7 +14,8 @@ if TYPE_CHECKING:
 # starts off on a fresh install and after an upgrade until the Owner turns it on.
 ACTING = ("cross-seed", "files", "organisation", "ranger", "disks")
 # Acting features that already ran before the switches existed. A settings file written before
-# then keeps them on; only a fresh install, or an acting feature added later, starts off.
+# then keeps them on if some folder already has a role; a fresh install, an upgrade with no
+# folder role, or an acting feature added later, starts off.
 PREDATING_SWITCHES = ("files", "organisation", "ranger", "disks")
 # An acting feature runs only while the one it builds on does: the Organisation board and
 # Disques work on Fichiers, and Ranger (with Auto) files what the board points it at.

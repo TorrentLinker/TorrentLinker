@@ -8,8 +8,9 @@ from fastapi.testclient import TestClient
 from tests.file_features import FILES_ON
 from tests.test_members_signin import member, sign_in
 from tests.test_web_jobs import login
+from torrentlinker import features
 from torrentlinker.config import LibraryFolder, Settings
-from torrentlinker.features import ACTING, PAGES
+from torrentlinker.features import ACTING, PAGES, PREDATING_SWITCHES
 from torrentlinker.web.app import create_app
 
 
@@ -70,6 +71,10 @@ def test_an_upgraded_install_keeps_the_acting_features_it_already_ran(tmp_path, 
     saved.pop("feature_choices")
     saved["cross_seed"].pop("on_completion")  # beta.51 did not have this trigger
     (config / "settings.json").write_text(json.dumps(saved))
+    # Where folders have a role the features were in use, so they stay on.
+    (config / "files-settings.json").write_text(
+        json.dumps({"board": {"roles": {str(root): "lib"}}})
+    )
     with TestClient(application(config, root)) as browser:
         login(browser)
         status = browser.get("/api/settings/features").json()
@@ -89,6 +94,35 @@ def test_an_upgraded_install_keeps_the_acting_features_it_already_ran(tmp_path, 
         assert all(status[name]["enabled"] for name in ("files", "organisation", "disks"))
         assert status["cross-seed"]["enabled"] == old_cross_seed
         assert browser.get("/api/indexers").json()["cross_seed"]["on_completion"] is False
+
+
+def _predating(tmp_path, board):
+    path = tmp_path / "settings.json"
+    Settings().save(path)
+    saved = json.loads(path.read_text())
+    saved.pop("feature_choices")
+    path.write_text(json.dumps(saved))
+    if board is not None:
+        (tmp_path / "files-settings.json").write_text(json.dumps({"board": board}))
+    return path
+
+
+@pytest.mark.parametrize("board", [None, {}, {"roles": {}}, {"roles": {"/x": "none"}}])
+def test_an_upgraded_install_with_no_folder_role_starts_the_acting_features_off(tmp_path, board):
+    upgraded = Settings.load(_predating(tmp_path, board))
+    assert not any(features.chosen(upgraded, name) for name in PREDATING_SWITCHES)
+
+
+@pytest.mark.parametrize("role", ["lib", "prov"])
+def test_an_upgraded_install_with_a_folder_role_keeps_the_acting_features_on(tmp_path, role):
+    upgraded = Settings.load(_predating(tmp_path, {"roles": {"/x": role}}))
+    assert all(features.chosen(upgraded, name) for name in PREDATING_SWITCHES)
+
+
+def test_a_saved_choice_is_kept_whatever_the_folder_roles(tmp_path):
+    Settings(feature_choices={"files": False}).save(tmp_path / "settings.json")
+    (tmp_path / "files-settings.json").write_text(json.dumps({"board": {"roles": {"/x": "lib"}}}))
+    assert Settings.load(tmp_path / "settings.json").feature_choices == {"files": False}
 
 
 def test_a_fresh_install_and_a_later_acting_feature_start_off(tmp_path, monkeypatch):
@@ -115,8 +149,6 @@ def test_a_fresh_install_and_a_later_acting_feature_start_off(tmp_path, monkeypa
         pages = browser.get("/api/shell").json()["pages"]
         assert "files" not in pages and "zen" in pages
     # An acting feature added after the switches is absent from every saved choice: it is off.
-    from torrentlinker import features
-
     monkeypatch.setattr(features, "ACTING", (*features.ACTING, "later"))
     upgraded = Settings.load(config / "settings.json")
     assert features.chosen(upgraded, "later") is False

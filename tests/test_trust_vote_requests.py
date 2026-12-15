@@ -44,6 +44,7 @@ def test_mcp_lists_only_seeding_c411_and_binds_an_owner_review(tmp_path, monkeyp
                 "clients": ["default"],
                 "mode": "execute",
                 "permissions": ["queue"],
+                "read_profile": True,
             },
         ).json()
         token = grant["token"]
@@ -130,3 +131,34 @@ def test_owner_reviews_selected_discovered_torrents_and_members_cannot_queue(tmp
             "queued": 0,
             "skipped": 1,
         }
+
+
+def test_with_members_on_the_candidates_need_the_profile_grant_and_a_client(tmp_path, monkeypatch):
+    setup = prepared_setup(tmp_path, monkeypatch)
+    app = create_app(
+        tmp_path,
+        password="test-password-long",
+        service_override=setup,
+        members_enabled=True,
+        monitor_verifications=False,
+    )
+    with TestClient(app) as browser:
+        login(browser)
+        browser.put("/api/agents", json={"enabled": True})
+        body = {"name": "Helper", "clients": ["default"]}
+        token = browser.post("/api/agents", json=body).json()["token"]
+        refused = call(browser, token, "list_trust_vote_candidates")["structuredContent"]
+        assert "Profile" in refused["error"] and "rows" not in refused
+        token = browser.post("/api/agents", json={**body, "read_profile": True}).json()["token"]
+        access = app.state.agent_service.access
+        grant = access.grant
+        monkeypatch.setattr(
+            access, "grant", lambda actor: grant(actor).model_copy(update={"clients": []})
+        )
+        asked = call(
+            browser,
+            token,
+            "request_trust_votes",
+            {"request_id": "x", "hashes": ["a" * 40], "vote": "approve"},
+        )["structuredContent"]
+        assert "client" in asked["error"].lower()

@@ -460,7 +460,7 @@ class Settings:
             feature_choices=(
                 {k: v for k, v in data["feature_choices"].items() if type(v) is bool}
                 if isinstance(data.get("feature_choices"), dict)
-                else dict.fromkeys(PREDATING_SWITCHES, True)
+                else dict.fromkeys(PREDATING_SWITCHES, _folders_have_roles(path))
             ),
             proxy=ProxySettings(**data.get("proxy", {})),
             announce_hosts=list(data.get("announce_hosts", [])),
@@ -540,6 +540,16 @@ def _folder_to_json(f: LibraryFolder) -> dict[str, object]:
         "depth": f.depth,
         "kind": f.kind.value,
     }
+
+
+def _folders_have_roles(settings_path: Path) -> bool:
+    """Whether Organisation's board, saved beside the settings, gave any folder a role."""
+    try:
+        board = json.loads((settings_path.parent / "files-settings.json").read_text("utf-8"))
+        roles = board.get("board", {}).get("roles", {})
+        return any(role in ("lib", "prov") for role in roles.values())
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
 
 
 def _folder_from_json(d: dict) -> LibraryFolder:  # type: ignore[type-arg]
