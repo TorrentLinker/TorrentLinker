@@ -108,67 +108,6 @@ def activity_routes(
     def forward_known(values: list[float | None]) -> list[float]:
         return [v if v is not None else 0.0 for v in activity.forward_fill(values)]
 
-    def profile_cards(cur: list[str], prev: list[str], span: int) -> list[dict[str, Any]]:
-        workspace = setup.profile_workspace()
-        by_day = {d.day: d.values for d in workspace.history_days()}
-        every = prev + cur
-        before = [d for d in by_day if d < every[0]]
-        first = min(by_day) if by_day else None
-
-        def levels(name: str) -> list[float | None]:
-            seed = by_day[max(before)].get(name) if before else None
-            return activity.forward_fill([by_day.get(d, {}).get(name) for d in every], seed)
-
-        up, down, seeds = (
-            levels("uploaded_actual"),
-            levels("downloaded_actual"),
-            levels("active_seeds"),
-        )
-        ratio = [u / d if u is not None and d else None for u, d in zip(up, down, strict=True)]
-        buffer = [
-            u - d if u is not None and d is not None else None
-            for u, d in zip(up, down, strict=True)
-        ]
-        gains = activity.increments(up)
-        now, cards = every[-1], []
-        shared, earlier = sum(gains[span:]), sum(gains[:span])
-        cards.append(
-            activity.indicator(
-                "uploaded",
-                shared if up[-1] is not None else None,
-                "bytes",
-                delta=activity.percent_change(shared, earlier) if earlier else None,
-                delta_kind="percent",
-                spark=gains[span:] if known_two(up[span:]) else None,
-                since=None if known_two(up[span:]) else (first or now),
-            )
-        )
-        for key, series, kind, good in (
-            ("ratio", ratio, "ratio", 1),
-            ("buffer", buffer, "bytes", 1),
-            ("seeding", seeds, "number", 1),
-        ):
-            level = series[-1]
-            cards.append(
-                activity.indicator(
-                    key,
-                    level,
-                    kind,
-                    delta=activity.change(level, series[span - 1]),
-                    compare="period",
-                    good=good,
-                    **(
-                        {"spark": [v or 0.0 for v in series[span:]]}
-                        if known_two(series[span:])
-                        else {"since": first or now}
-                    ),
-                )
-            )
-        return cards
-
-    def known_two(values: list[float | None]) -> bool:
-        return activity.known_levels(values) >= 2
-
     def request_cards(cur: list[str], prev: list[str]) -> list[dict[str, Any]]:
         def moves(state: str, days: list[str]) -> list[tuple[float, float]]:
             start, end = window_ts(days)
@@ -303,47 +242,6 @@ def activity_routes(
         ]
         return cards
 
-    def site_cards(cur: list[str], prev: list[str]) -> list[dict[str, Any]]:
-        from torrentlinker.catalogue_sync import REFRESH_FEED, REFRESH_INTERVAL
-
-        cards = []
-        workspace = setup.profile_workspace()
-        try:
-            quotas = workspace.state().get("community_contribution") or {}
-            comments = quotas.get("comment") or {}
-            used = comments.get("site_used")
-            used = comments.get("local_used") if used is None else used
-            posted = workspace.community.posted_since(
-                workspace.community_account(), activity.day_start(prev[0])
-            )
-            both = prev + cur
-            cards.append(
-                activity.indicator(
-                    "community",
-                    used,
-                    "number",
-                    facts={
-                        "limit": comments.get("limit"),
-                        "votes": (quotas.get("vote") or {}).get("local_used"),
-                    },
-                    spark=per_day(both, [s for _, s in posted])[len(prev) :],
-                )
-            )
-        except (ValueError, KeyError, OSError):
-            cards.append(activity.indicator("community", None, "number"))
-        updated = setup.store.feed_state(REFRESH_FEED).updated_at
-        age = clock() - updated if updated else None
-        cards.append(
-            activity.indicator(
-                "catalogue",
-                age,
-                "age",
-                good=-1,
-                facts={"stale": bool(age is None or age > REFRESH_INTERVAL * 1.5)},
-            )
-        )
-        return cards
-
     def members_rows(cur: list[str], only: str | None) -> list[dict[str, Any]]:
         start, end = window_ts(cur)
         used = media.usage_by_account(cur)
@@ -428,11 +326,9 @@ def activity_routes(
                 return []
 
         cards = [
-            *guarded(lambda: profile_cards(cur, prev, days)),
             *guarded(lambda: media_cards(cur, prev, days)),
             *guarded(lambda: request_cards(cur, prev)),
             *guarded(lambda: space_cards(cur, days)),
-            *guarded(lambda: site_cards(cur, prev)),
         ]
         return {
             "days": days,

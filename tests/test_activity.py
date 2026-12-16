@@ -25,8 +25,6 @@ def test_windows_and_counters_make_trends_from_what_is_recorded(tmp_path):
     assert records.first_day("watched") == "2026-12-15"
 
     assert activity.forward_fill([None, 5, None, 9]) == [None, 5, 5, 9]
-    assert activity.increments([10, 14, 14, None, 30]) == [0, 4, 0, 0, 16]
-    assert activity.increments([10, 4]) == [0, 0]  # a counter reset gains nothing
     assert activity.days_until_full([100, 90], ["2026-12-10", "2026-12-12"], 90) == 18
     assert activity.days_until_full([100, 100], ["2026-12-10", "2026-12-12"], 100) is None
     assert activity.days_until_full([None, 90], ["2026-12-10", "2026-12-12"], 90) is None
@@ -88,7 +86,9 @@ def test_a_member_sees_only_their_own_line_and_nothing_else(tmp_path):
         member(app, "beta", Permission.MUSIC)
         full = browser.get("/api/activity", params={"days": 30}).json()
         assert {row["name"] for row in full["members"]} == {"", "Alpha", "Beta"}
-        assert {"uploaded", "ratio", "library", "disk", "catalogue"} <= {
+        assert {"library", "disk", "freed"} <= {card["key"] for card in full["indicators"]}
+        # What Profile, Community and the Catalogue already show is not repeated here.
+        assert not {"uploaded", "ratio", "buffer", "seeding", "community", "catalogue"} & {
             card["key"] for card in full["indicators"]
         }
         assert browser.get("/api/activity", params={"days": 5}).status_code == 400

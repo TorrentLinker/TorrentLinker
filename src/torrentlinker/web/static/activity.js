@@ -12,9 +12,9 @@ window.TLActivity = (() => {
   const signed = (n, text) => (n > 0 ? "+" : n < 0 ? "−" : "") + text(Math.abs(n));
   const size = (n) => {
     const units = say(["B", "KB", "MB", "GB", "TB", "PB"], ["o", "Ko", "Mo", "Go", "To", "Po"]);
-    let i = 0, v = Number(n);
+    let i = 0, v = Math.abs(Number(n));
     while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-    return [nf(v, i && v < 100 ? (v < 10 ? 2 : 1) : 0), units[i]];
+    return [(n < 0 ? "−" : "") + nf(v, i && v < 100 ? (v < 10 ? 2 : 1) : 0), units[i]];
   };
   const sizeText = (n) => size(n).join(" ");
   const rate = (n) => size(n).join(" ") + say("/s", "/s");
@@ -36,10 +36,6 @@ window.TLActivity = (() => {
 
   // What each card is called, and its ⓘ.
   const cards = {
-    uploaded: [["Shared upload", "Upload partagé"], ["Data other tracker members downloaded from you over the period.", "Données que les autres membres du tracker ont téléchargées chez vous sur la période."]],
-    ratio: [["Ratio", "Ratio"], ["Uploaded over downloaded on c411, as the tracker counts it.", "Envoyé sur reçu sur c411, tel que le tracker le compte."]],
-    buffer: [["c411 buffer", "Marge c411"], ["What you uploaded minus what you downloaded: how much you can still download before the ratio drops below 1.", "Ce que vous avez envoyé moins ce que vous avez reçu : de quoi télécharger encore avant que le ratio passe sous 1."]],
-    seeding: [["Seeding", "En partage"], ["Torrents the tracker sees you seeding right now.", "Torrents que le tracker vous voit partager en ce moment."]],
     library: [["Library additions", "Ajouts à la bibliothèque"], ["Videos that appeared in your library over the period, counted from when each was first seen.", "Vidéos apparues dans votre bibliothèque sur la période, comptées depuis leur première détection."]],
     watched: [["Watched", "Vus"], ["Titles watched to the end by anyone. Counted every hour since this page began recording.", "Titres regardés jusqu’au bout, par tous. Compté chaque heure depuis que cette page enregistre."]],
     peak: [["Peak streams", "Pic de lectures"], ["The most players watching at the same time in a day.", "Le plus grand nombre de lecteurs en lecture au même moment dans une journée."]],
@@ -49,8 +45,6 @@ window.TLActivity = (() => {
     failed: [["Failed downloads", "Téléchargements en échec"], ["Downloads that could not be sent to a client over the period.", "Téléchargements qui n’ont pas pu être envoyés à un client sur la période."]],
     disk: [["Free space", "Espace libre"], ["Free space where downloads go. The estimate follows the pace it has been shrinking since recording began.", "Espace libre là où vont les téléchargements. L’estimation suit le rythme auquel il a diminué depuis le début de l’enregistrement."]],
     freed: [["Space freed", "Espace libéré"], ["Size of what the cleanup rules sent to the trash over the period.", "Taille de ce que les règles de nettoyage ont mis à la corbeille sur la période."]],
-    community: [["Community", "Communauté"], ["Comments sent today out of today’s limit.", "Commentaires envoyés aujourd’hui sur la limite du jour."]],
-    catalogue: [["Catalogue", "Catalogue"], ["How long ago the whole Catalogue was last refreshed.", "Il y a combien de temps le Catalogue entier a été actualisé."]],
   };
 
   const spark = (pts) => {
@@ -69,8 +63,6 @@ window.TLActivity = (() => {
     if (c.value == null) return E("div", "—", "act-big");
     const b = E("div", null, "act-big");
     if (c.kind === "bytes") { const [n, u] = size(c.value); b.append(n + " ", E("small", u)); }
-    else if (c.key === "community") b.append(nf(c.value) + (c.facts.limit ? "/" + nf(c.facts.limit) : ""));
-    else if (c.kind === "age") { b.append(c.facts.stale ? say("Out of date", "Ancien") : say("Up to date", "À jour")); b.classList.add(c.facts.stale ? "act-warn" : "act-ok"); }
     else b.append((format[c.kind] || format.number)(c.value));
     return b;
   };
@@ -82,16 +74,11 @@ window.TLActivity = (() => {
       if (f.total) out.push(say("of ", "sur ") + sizeText(f.total));
       out.push(f.days_left != null ? say(`about ${nf(f.days_left)} days until full`, `environ ${nf(f.days_left)} jours avant saturation`) : say("not shrinking", "ne diminue pas"));
     }
-    if (c.key === "community") {
-      out.push(say("comments today", "commentaires aujourd’hui"));
-      if (f.votes != null) out.push(say(`${nf(f.votes)} votes`, `${nf(f.votes)} votes`));
-    }
-    if (c.key === "catalogue" && c.value != null) out.push(say("refreshed ", "actualisé il y a ") + duration(c.value) + say(" ago", ""));
     return out;
   };
   const deltaLine = (c) => {
     if (c.delta == null) return null;
-    const fmt = c.delta_kind === "bytes" ? sizeText : c.delta_kind === "ratio" ? (v) => nf(v, 2) : c.delta_kind === "percent" ? (v) => nf(v) + " %" : (v) => nf(v);
+    const fmt = c.delta_kind === "bytes" ? sizeText : c.delta_kind === "percent" ? (v) => nf(v) + " %" : (v) => nf(v);
     const dir = Math.sign(c.delta) * c.good;
     return E("div", `${signed(c.delta, fmt)} ${c.compare === "previous" ? say("vs previous period", "vs période précédente") : say("over the period", "sur la période")}`, "act-delta " + (dir > 0 ? "up" : dir < 0 ? "down" : "flat"));
   };
@@ -192,7 +179,7 @@ window.TLActivity = (() => {
   const failed = (r) => ["failed", "interrupted", "partial"].includes(r.status);
   function groups() {
     const map = new Map();
-    // The Catalogue's freshness is a figure above; only a Catalogue refresh that went wrong is a history line.
+    // The Catalogue page shows its refreshes; only one that went wrong is a history line here.
     rows.filter((r) => !pendingJob(r) && !(r.kind === "catalogue" && !failed(r))).forEach((r) => {
       const key = [r.kind, r.client_id, r.status, r.error || ""].join("|");
       const g = map.get(key) || { r, n: 0, today: 0, last: 0 };

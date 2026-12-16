@@ -82,19 +82,6 @@ def forward_fill(values: Iterable[float | None], seed: float | None = None) -> l
     return filled
 
 
-def increments(levels: Sequence[float | None]) -> list[float]:
-    """Per-day gain of a cumulative counter, never negative; an unknown day gains zero."""
-    result, last = [], None
-    for level in levels:
-        result.append(max(0.0, level - last) if level is not None and last is not None else 0.0)
-        last = level if level is not None else last
-    return result
-
-
-def known_levels(values: Sequence[float | None]) -> int:
-    return sum(1 for v in values if v is not None)
-
-
 def indicator(
     key: str,
     value: float | None,
@@ -131,10 +118,6 @@ def indicator(
 
 def change(current: float | None, previous: float | None) -> float | None:
     return current - previous if current is not None and previous is not None else None
-
-
-def percent_change(current: float, previous: float) -> float | None:
-    return (current - previous) / previous * 100 if previous else None
 
 
 def median(values: Sequence[float]) -> float | None:
