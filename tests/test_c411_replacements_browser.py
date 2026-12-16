@@ -114,6 +114,8 @@ def test_the_tab_lists_the_notified_torrents_by_deadline_and_changes_nothing(ser
         assert all(p.startswith("/api/notifications?") for p in session.reads)
         panel.get_by_role("button", name="Actualiser").click()
         until(lambda: len(session.reads) == 2)
+        expect(panel.get_by_text("Notifications c411 relues : rien de nouveau.")).to_be_visible()
+        expect(panel.get_by_role("button", name="Actualiser")).to_be_enabled()
         # Back to the torrents.
         panel.locator("#tab-torrents").click()
         expect(panel.locator(".repl-tab-panel")).to_have_count(0)

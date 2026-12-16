@@ -57,6 +57,7 @@ def test_the_web_api_reads_on_refresh_only_and_lists_the_items_in_order(tmp_path
         refreshed = post(browser, "replacement-refresh", client_id="default").json()
         assert [i["infohash"] for i in refreshed["items"]] == [h("a"), h("c")]
         assert refreshed["count"] == 2 and refreshed["unmatched"] == 1
+        assert refreshed["new"] == 3  # the toast says how many were new
         assert (
             post(browser, "replacements", client_id="default").json()["items"] == refreshed["items"]
         )

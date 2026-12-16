@@ -101,10 +101,10 @@ function replPanel() {
   box.innerHTML = `<div class="unreg-head"><b>${t("Remplacements c411", "c411 replacements")}</b><span class="unreg-count">${d.count}</span>
       <span class="info-slot">${TLInfo.html(t("Torrents que c411 a retirés, ou remplacés par une version validée, lus dans vos notifications c411 sans les marquer comme lues. Seuls ceux que vos clients partagent encore sont listés. Le téléchargement du remplaçant est souvent gratuit jusqu’à une date limite : le plus proche d’abord.", "Torrents c411 removed, or replaced by a validated version, read from your c411 notifications without marking them read. Only those your clients still share are listed. The replacement is often free to download until a deadline: the nearest first."), t("Aide sur les remplacements c411", "Help on c411 replacements"))}</span>
       ${d.read_at ? `<small class="muted">${t(`Lu il y a ${ago} min`, `Read ${ago} min ago`)}</small>` : ""}
-      <button type="button" class="link" id="repl-refresh" ${d.companion ? "" : "disabled"}>${t("Actualiser", "Refresh")}</button></div>
+      <button type="button" class="link" id="repl-refresh" ${d.companion && !repl.loading ? "" : "disabled"} ${repl.loading ? 'aria-busy="true"' : ""}>${repl.loading ? t("Lecture des notifications…", "Reading the notifications…") : t("Actualiser", "Refresh")}</button></div>
     ${open.length ? `<ul class="repl-list">${open.map((r) => replRow(r, d.now)).join("")}</ul>` : `<div class="empty">${replEmptyText(d)}</div>`}
     ${done.length ? `<h3 class="repl-sub">${t("Terminés", "Done")}</h3><ul class="repl-list">${done.map((r) => replRow(r, d.now)).join("")}</ul>` : ""}`;
-  box.querySelector("#repl-refresh").onclick = (e) => guard(async () => { if (await replacements_load(true)) notify(t("Notifications c411 relues.", "c411 notifications read again."), "ok"); }, e.currentTarget);
+  box.querySelector("#repl-refresh").onclick = (e) => guard(async () => { if (await replacements_load(true)) { const n = repl.data.new || 0; notify(n ? t(`Notifications c411 relues : ${n} nouvelle(s).`, `c411 notifications read: ${n} new.`) : t("Notifications c411 relues : rien de nouveau.", "c411 notifications read: nothing new."), "ok"); } }, e.currentTarget);
   box.querySelectorAll("[data-repl-remove]").forEach((b) => (b.onclick = () => replConfirmRemove(d.items.find((r) => r.key === b.dataset.replRemove))));
   box.querySelectorAll("[data-repl-replace]").forEach((b) => (b.onclick = () => replConfirmReplace(d.items.find((r) => r.key === b.dataset.replReplace), d.now)));
   replPoll();

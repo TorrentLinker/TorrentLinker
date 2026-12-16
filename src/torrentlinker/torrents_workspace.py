@@ -225,7 +225,8 @@ class TorrentWorkspace:
         """The torrents c411 removed or superseded (#322). Read-only: reading the notifications
         waits for the browser, so it holds neither the application nor this workspace's lock."""
         if action == "replacement-refresh":
-            self.replacements().read()
+            found = self.replacements().read()["new"]
+            return {**self.replacement_state(body.get("client_id") or "all"), "new": found}
         if action == "replacement-remove":
             return self.replacement_remove(body)
         if action == "replacement-replace":
