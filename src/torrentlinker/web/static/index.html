@@ -32,6 +32,8 @@
     <script src="static/reading-audio.js" defer></script>
     <script src="static/reading.js" defer></script>
     <link rel="stylesheet" href="static/live-players.css" />
+    <link rel="stylesheet" href="static/activity.css" />
+    <script src="static/activity.js" defer></script>
     <script src="static/live-players.js" defer></script>
     <script src="static/feeds.js" defer></script>
     <script src="static/torrents.js" defer></script>
@@ -164,7 +166,7 @@
             Work belongs to the server. You can close this browser and return
             later. Interrupted actions are never replayed automatically.
           </p>
-          <button id="jobs-refresh" type="button" data-en="Refresh" data-fr="Actualiser">Refresh</button><div id="job-list"></div>
+          <div id="activity-page"></div>
         </section>
         <div id="shell-band-host" hidden><iframe id="shell-band-frame" title="Zen overview" src="static/shell/view.html"></iframe></div>
         <dialog id="shell-help-dialog"><iframe id="shell-help-frame" title="Keyboard shortcuts" src="static/shell/view.html"></iframe></dialog>

@@ -180,6 +180,18 @@ class CommunityActions:
         with self._db() as db:
             return self._daily_contribution(db, account, self._account(db, account))
 
+    def posted_since(self, account: str, since: float) -> list[tuple[str, float]]:
+        """The kind and start time of every action sent since then, for Activité's trend."""
+        with self._db() as db:
+            return [
+                (r["kind"], r["started"])
+                for r in db.execute(
+                    "SELECT kind, started FROM actions WHERE account=? "
+                    "AND state IN ('sending','uncertain','posted') AND started>=?",
+                    (account, since),
+                )
+            ]
+
     def _daily_contribution(
         self, db: sqlite3.Connection, account: str, row: sqlite3.Row
     ) -> dict[str, Any]:

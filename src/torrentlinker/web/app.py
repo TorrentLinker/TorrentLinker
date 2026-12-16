@@ -435,6 +435,13 @@ def create_app(
             monitor.start()
         threading.Thread(target=history_loop, daemon=True, name="profile-history").start()
 
+        def activity_loop() -> None:
+            """Count what Activité cannot read back later (watched titles, free space) hourly."""
+            while not shutdown.wait(3600):
+                app.state.activity_sample()
+
+        threading.Thread(target=activity_loop, daemon=True, name="activity-daily").start()
+
         def artwork_loop() -> None:
             """Re-encode the posters still stored as PNG, once, after an update.
 
@@ -1211,6 +1218,24 @@ def create_app(
             for p in service.settings.client_profiles
             if p.enabled
         ],
+    )
+
+    from torrentlinker.web.activity import activity_routes
+
+    app.state.activity_sample = activity_routes(
+        app,
+        service,
+        agent_service.media,
+        accounts,
+        requests,
+        cleanup,
+        jobs,
+        lambda: [
+            (p.name, partial(client_torrents, p.id))
+            for p in service.settings.client_profiles
+            if p.enabled
+        ],
+        directory,
     )
 
     def idle() -> None:

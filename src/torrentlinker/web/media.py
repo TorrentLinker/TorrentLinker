@@ -112,6 +112,15 @@ def media_routes(app, agent, assistant):
     media = agent.media
     conversions = app.state.media_conversions = Conversions(devices=media.video_devices)
 
+    def transcoding(account: str, viewer: str, item: str) -> float | None:
+        """The bitrate of the conversion this player is fed from, None when it gets the file."""
+        for key, job in list(conversions.jobs.items()):
+            if key[0] == account and key[1] == viewer and key[3] == item:
+                return job.bitrate
+        return None
+
+    media.transcoding = transcoding  # type: ignore[method-assign]
+
     @app.get("/api/media/video-processing")
     def video_processing():
         return media.video_processing()

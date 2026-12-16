@@ -405,6 +405,8 @@ class Conversion:
         self.lock = threading.Lock()
         self.closed = False
         self.first = b""
+        self.sent = 0  # bytes handed to the player, for Activité's bandwidth
+        self.started = time.monotonic()
         # Allows pauses; still reaps an abandoned/blocked decoder without user action.
         self.timer = threading.Timer(min(86400, max(600, seconds * 2 + 300)), self.close)
         self.timer.daemon = True
@@ -415,6 +417,7 @@ class Conversion:
             return b""
         if self.first:
             data, self.first = self.first, b""
+            self.sent += len(data)
             return data
         try:
             assert self.process.stdout is not None
@@ -422,11 +425,17 @@ class Conversion:
             data = self.process.stdout.read1(65536)
             if not data and self.process.wait() and not self.closed:
                 raise ValueError("Video conversion failed. Try Original or an external player.")
+            self.sent += len(data)
             return data
         except (OSError, ValueError):
             if self.closed:
                 return b""
             raise
+
+    @property
+    def bitrate(self) -> float:
+        """Bits per second this conversion has sent so far."""
+        return self.sent * 8 / max(time.monotonic() - self.started, 1.0)
 
     def close(self) -> None:
         with self.lock:

@@ -674,7 +674,6 @@ async function refreshJobPage() {
   if (state.view === "zen") await Promise.all([loadZenSeeding(), loadCatalogue(), loadZenPlan()]);
 }
 $("work-status").onclick = () => guard(() => navigate("jobs"));
-$("jobs-refresh").onclick = (event) => guard(loadJobs, event.currentTarget);
 async function pollJobs() {
   if (pollingJobs) return;
   pollingJobs = true;
@@ -723,50 +722,26 @@ async function loadJobs() {
 }
 function renderJobs(rows) {
   displayedJobs = rows;
-  const clientName = id => state.setup?.clients?.find(p => p.id === id)?.name || id;
-  $("job-list").replaceChildren(
-    ...rows.map((r) => {
-      const card = element("div", undefined, "card job"),
-        text = element("div");
-      text.append(
-        element("strong", `${jobTitle(r)} · ${clientName(r.client_id)}`),
-        element("p", jobStatus(r)),
-        element("small", ["send-queue", "search-send-queue"].includes(r.kind) ? r.progress?.title || "" : jobSubject(r)),
-        element("small", TLToast.translate(r.error) || (r.progress?.stage === "client-files"
-          ? say(`Reading client files: ${r.progress.done}/${r.progress.total} · up to ${Number(r.progress.requests_per_second).toFixed(2)} requests/s`,
-              `Lecture des fichiers du client : ${r.progress.done}/${r.progress.total} · jusqu’à ${Number(r.progress.requests_per_second).toFixed(2)} requêtes/s`)
-          : jobFacts(r.progress, ["done", "total", "items", "phase", "stage", "cancellable", "requests_per_second", "fraction"]))),
-      );
-      card.append(text);
-      if (["queued", "running"].includes(r.status) && r.progress?.cancellable !== false)
-        card.append(
-          button(say("Stop", "Arrêter"), () => api(`jobs/${r.id}/cancel`, {})),
-        );
-      else
-        card.append(
-          button(say("Details", "Détails"), async () => {
-            const full = await api(`jobs/${r.id}`);
-            $("dialog-content").replaceChildren(
-              element("h2", jobTitle(r)),
-              element("p", jobStatus(r)),
-              ...(["send-queue", "search-send-queue"].includes(r.kind) && full.result?.rows?.length
-                ? full.result.rows.map(row => {
-                    const item = element("div", undefined, "card");
-                    const labels = {sent: ["Sent", "Envoyé"], failed: ["Failed", "Échec"],
-                      refused: ["Refused", "Refusé"], uncertain: ["Unconfirmed", "Non confirmé"],
-                      queued: ["Waiting", "En attente"], removed: ["Removed", "Retiré"]};
-                    item.append(element("strong", row.title), element("p", labels[row.outcome] ? say(...labels[row.outcome]) : row.outcome));
-                    if (row.reason) item.append(element("p", TLToast.translate(row.reason)));
-                    return item;
-                  })
-                : [element("pre", full.error || jobFacts(full.result) || say("Nothing more to report.", "Rien d’autre à signaler."))]),
-            );
-            $("dialog").showModal();
-          }),
-        );
-      return card;
-    }),
+  TLActivity.render(rows);
+}
+async function showJobDetails(r) {
+  const full = await api(`jobs/${r.id}`);
+  $("dialog-content").replaceChildren(
+    element("h2", jobTitle(r)),
+    element("p", jobStatus(r)),
+    ...(["send-queue", "search-send-queue"].includes(r.kind) && full.result?.rows?.length
+      ? full.result.rows.map(row => {
+          const item = element("div", undefined, "card");
+          const labels = {sent: ["Sent", "Envoyé"], failed: ["Failed", "Échec"],
+            refused: ["Refused", "Refusé"], uncertain: ["Unconfirmed", "Non confirmé"],
+            queued: ["Waiting", "En attente"], removed: ["Removed", "Retiré"]};
+          item.append(element("strong", row.title), element("p", labels[row.outcome] ? say(...labels[row.outcome]) : row.outcome));
+          if (row.reason) item.append(element("p", TLToast.translate(row.reason)));
+          return item;
+        })
+      : [element("pre", TLToast.translate(full.error) || jobFacts(full.result) || say("Nothing more to report.", "Rien d’autre à signaler."))]),
   );
+  $("dialog").showModal();
 }
 function options(select, values, label) {
   const old = select.value;

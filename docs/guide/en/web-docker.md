@@ -251,6 +251,16 @@ Open **Settings** to revisit setup. At the storage step, import client folders a
 
 **Documentation**, above **Settings**, opens these guides inside the Web UI. Choose a guide from the selector; the arrow returns to the previous guide. The sidebar language selector also changes the guides’ language. **GitHub** opens their online version.
 
+### Activity
+
+**Activity** is the Owner's dashboard. Each fact appears once.
+
+- **Right now** lists the players watching (title, who, direct or transcoded, current bitrate), your torrent clients (speeds, active and stalled torrents, or "Not responding") and the running tasks, which you can stop.
+- **Indicators** switch between 7 and 30 days. Cards compare with the previous period and draw a trend: shared upload, ratio, c411 buffer, seeding, library additions, titles watched, peak simultaneous streams, transcoded share, most watched titles, requests fulfilled with their median wait, failed downloads, free space with the days left until full, space freed by cleanup rules, Community and Catalogue freshness. Figures that have no history of their own (titles watched, free space, streaming) are recorded from the day you update; until two days exist the card says "Data collected since" that date.
+- **By member** gives each Member's watched hours, requests and streaming bandwidth. The server adds each playing session's bitrate times the time it played to the day's total, so the figure is what was really streamed. A Member only receives their own line; the Owner sees everyone.
+- **Health** lists what needs a look: indexer limits, the c411 session and the companion. Click ⓘ for the explanation. Torrent client problems are shown in Right now, not here.
+- **History** groups identical jobs ("×48 today"). Filter by **All**, **Failures only** or **Today**; **Details** opens the job's result. A Catalogue refresh only appears here when it failed; its freshness is a card.
+
 ### Feature switches
 
 The Owner can turn **Cross-seed**, **Files**, **Organisation**, **Ranger** and **Disks** on or off in **Settings → Features**, each on its own. Organisation and Disks work on Files, and Ranger (with Auto) works on Organisation, so turning one off also stops what builds on it. A feature that is off runs nothing in the background, moves or trashes nothing, and answers "not found" on its routes, and no agent tool acts for it. Turning an operation off lets the one in progress finish and refuses the next. Turning it back on restores its settings and history. On a new installation, Files, Organisation, Ranger and Disks start off until the Owner turns them on. An upgraded installation keeps them on, as they were before the switches existed, if a folder already has a role in Organisation. Without one they did nothing, so they start off as on a new installation. An acting feature added in a later version starts off. Cross-seed keeps an existing opt-in. Members and agents cannot change these switches.

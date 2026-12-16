@@ -178,13 +178,10 @@ def inspect_boot(owner, url, case, evidence, *, candidate):
     assert jobs and all(j["status"] == "completed" for j in jobs), jobs
 
     def jobs_ready(page):
-        with page.expect_response(
-            lambda response: response.url == url + "/api/jobs" and response.status == 200
-        ):
-            page.locator("#jobs-refresh").click()
-        cards = page.locator("#job-list .card.job p")
+        page.locator("#act-history .card.job").first.wait_for()
+        cards = page.locator("#act-history .card.job p")
         cards.first.wait_for()
-        assert all(text.startswith("Terminé") for text in cards.all_text_contents())
+        assert all("Terminé" in text for text in cards.all_text_contents())
 
     release_screen(url, ENV["TL_REL_PASSWORD"], evidence / "jobs.png", "jobs", jobs_ready)
     return {

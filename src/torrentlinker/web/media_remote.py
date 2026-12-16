@@ -46,55 +46,70 @@ class RemoteCommand(BaseModel):
         return self.model_dump(exclude_none=True)
 
 
+def describe_player(app, media, row, state):
+    """One live player as the cards and Activité show it; None when it plays nothing a
+    person could see (ended, finished, or a screen another player replaced)."""
+    current = state.get("current_id")
+    finished = state["duration"] > 0 and state["position"] >= state["duration"]
+    if not current or state.get("ended") or finished:
+        return None
+    accounts = app.state.accounts
+    screen = row["screen"]
+    account, viewer = row["account"], row["viewer"]
+    if screen and accounts.screen_player(screen, account, viewer) != row["id"]:
+        return None
+    watching = accounts.viewer_actor(account, viewer)
+    if watching is None:
+        return None
+    try:
+        item = media.visible(row["client"], current, watching)
+    except (KeyError, ValueError):
+        return None
+    return {
+        "id": row["id"],
+        "account": account,
+        "platform": row["platform"],
+        "screen": accounts.screen_name(screen) if screen else "",
+        "viewer": accounts.viewer(account, viewer)["name"]
+        if viewer
+        else accounts.display_name(account),
+        "title": json.loads(item["body"]).get("title", ""),
+        "position": state["position"],
+        "duration": state["duration"],
+        "paused": state["paused"],
+        "volume": state["volume"],
+        "bitrate": state.get("bitrate") or 0,
+        "transcoding": bool(state.get("transcoding")),
+        "has_next": state["index"] + 1 < len(state["queue"])
+        or state["repeat"] == "all"
+        or (len(state["queue"]) > 1 and state["shuffle"]),
+    }
+
+
+def live_players(app, media, account: str | None = None) -> list[dict]:
+    """The players reporting now: one account's, or everyone's when `account` is None."""
+    with media.lock:
+        rows = media.db.execute(
+            "SELECT * FROM media_sessions WHERE reported>=? "
+            + ("AND account=? " if account is not None else "")
+            + "ORDER BY reported DESC",
+            (time.time() - LIVE_SECONDS, *(() if account is None else (account,))),
+        ).fetchall()
+        return [
+            player
+            for row in rows
+            if (player := describe_player(app, media, row, json.loads(row["body"])))
+        ]
+
+
 def remote_player_routes(app, media):
     def describe(row, state):
-        current = state.get("current_id")
-        finished = state["duration"] > 0 and state["position"] >= state["duration"]
-        if not current or state.get("ended") or finished:
-            return None
-        accounts = app.state.accounts
-        screen = row["screen"]
-        account, viewer = row["account"], row["viewer"]
-        if screen and accounts.screen_player(screen, account, viewer) != row["id"]:
-            return None
-        watching = accounts.viewer_actor(account, viewer)
-        if watching is None:
-            return None
-        try:
-            item = media.visible(row["client"], current, watching)
-        except (KeyError, ValueError):
-            return None
-        return {
-            "id": row["id"],
-            "platform": row["platform"],
-            "screen": accounts.screen_name(screen) if screen else "",
-            "viewer": accounts.viewer(account, viewer)["name"]
-            if viewer
-            else accounts.display_name(account),
-            "title": json.loads(item["body"]).get("title", ""),
-            "position": state["position"],
-            "duration": state["duration"],
-            "paused": state["paused"],
-            "volume": state["volume"],
-            "has_next": state["index"] + 1 < len(state["queue"])
-            or state["repeat"] == "all"
-            or (len(state["queue"]) > 1 and state["shuffle"]),
-        }
+        return describe_player(app, media, row, state)
 
     @app.get("/api/media/players")
     @needs(Audience.ACCOUNT_HOLDER)
     def listing(request: Request):
-        with media.lock:
-            rows = media.db.execute(
-                "SELECT * FROM media_sessions WHERE account=? AND reported>=? "
-                "ORDER BY reported DESC",
-                (request.state.actor.account, time.time() - LIVE_SECONDS),
-            ).fetchall()
-            return {
-                "players": [
-                    player for row in rows if (player := describe(row, json.loads(row["body"])))
-                ]
-            }
+        return {"players": live_players(app, media, request.state.actor.account)}
 
     @app.post("/api/media/players/{identifier}/command")
     @needs(Audience.ACCOUNT_HOLDER)

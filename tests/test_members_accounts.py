@@ -146,6 +146,7 @@ def test_every_existing_route_without_a_declaration_is_the_owners(server):
         response = browser.request(method, path, headers={"X-TorrentLinker": "1"})
         assert response.status_code == 403, (method, route.path)
     assert set(reached) == {
+        "/api/activity",
         "/api/login",
         "/api/logout",
         "/api/shell",

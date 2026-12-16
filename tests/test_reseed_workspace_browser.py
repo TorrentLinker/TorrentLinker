@@ -451,7 +451,7 @@ def test_external_jobs_progress_queue_and_completion_survive_browser_reload(tmp_
             expect(frame.locator("#library-jobs")).to_contain_text("Done")
             page.locator("#work-status").click()
             expect(page.locator("#view-jobs")).to_be_visible()
-            expect(page.locator("#job-list")).to_contain_text(str(original))
+            expect(page.locator("#act-history")).to_contain_text(str(original))
             assert jobs.get(first)["status"] == "completed"
             assert not errors
             browser.close()

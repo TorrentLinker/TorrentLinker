@@ -31,6 +31,7 @@ from torrentlinker.domain import ContentKind
 from torrentlinker.fair_lock import FairRLock
 from torrentlinker.film_names import FILM_PART, VOLUME, split_film_title, volume_title
 from torrentlinker.library_series import SeriesAliases, library_name, name_key
+from torrentlinker.media_usage import MediaUsage
 from torrentlinker.sqlite_support import migration
 from torrentlinker.tracker_films import TrackerFilms
 from torrentlinker.tracker_series import TrackerSeries
@@ -364,7 +365,7 @@ class UnfinishedMedia(ValueError):
     """A registered file belongs to a download or verification still in progress."""
 
 
-class MediaLibrary(TrackerFilms, TrackerSeries):
+class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
     def __init__(self, agent, clock=time.monotonic):
         self.agent = agent
         self.clock = clock
@@ -421,6 +422,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries):
             ).rowcount:
                 self.db.execute("DELETE FROM media_options WHERE key GLOB 'tracker:*:*'")
         self.migrate_to_actors()
+        self.create_usage()
         self.create_ratings()
         self.create_films()
         self.create_series()
@@ -3821,6 +3823,8 @@ class MediaLibrary(TrackerFilms, TrackerSeries):
                     )
                 )
                 commands = self.append_command(state, commands, command)
+            if report is not None:
+                self.record_usage(row, state)
             allowed = False
             if state.get("track_request"):
                 try:

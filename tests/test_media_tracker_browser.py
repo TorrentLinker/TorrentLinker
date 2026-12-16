@@ -115,9 +115,9 @@ def test_a_media_scan_card_stays_off_torrents_and_activity_has_no_raw_json(
             assert page.locator("#page-jobs").is_hidden()
             shell_navigate(page, "jobs")
             # A film-index job may finish after the scan and take the first slot.
-            card = page.locator("#job-list .job").filter(has_text=title).first
+            card = page.locator("#act-history .job").filter(has_text=title).first
             expect(card).to_contain_text(title)
-            text = page.locator("#job-list").inner_text()
+            text = page.locator("#act-history").inner_text()
             assert "{" not in text and "media scan" not in text
             card.get_by_role("button", name=re.compile("Details|Détails")).click()
             dialog = page.locator("#dialog-content")
