@@ -23,7 +23,7 @@ requests an immediate update; errors appear alongside the last successful values
 
 The optional Chrome, Brave or Edge companion adds active seed count, validated
 uploads, total seed time and transfer statistics. Manage its installation and
-connection in **Settings → Companion**. That page also offers the optional
+connection in **Settings → Connections → Companion**. That page also offers the optional
 **Download .torrent files with my c411 session** setting, which is off by default.
 
 See [Browser companion](companion.md) for installation, remote WebUI setup,

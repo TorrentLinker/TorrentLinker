@@ -4,7 +4,7 @@
 
 The optional TorrentLinker companion connects a signed-in c411 browser tab to
 TorrentLinker. It supports Chrome, Brave and Edge. Firefox is not supported.
-Manage the connection in **Settings → Companion** on desktop and WebUI. View the
+Manage the connection in **Settings → Connections → Companion** on desktop and WebUI. View the
 account statistics in **Zen → Profile**.
 
 ## What it can do
@@ -40,7 +40,7 @@ files. The companion does not directly manage torrent clients or publish uploads
    select the extracted `torrentlinker-companion` folder containing `manifest.json`.
 3. Sign in to c411 in that browser with the same account as the API key configured
    in TorrentLinker. Keep a c411 tab open.
-4. Return to **Settings → Companion** and click **Connect companion**. TorrentLinker
+4. Return to **Settings → Connections → Companion** and click **Connect companion**. TorrentLinker
    opens a connection page and passes the connection details to the installed
    extension. There is no code to copy. On desktop, this opens your default browser;
    install the extension and sign in to c411 in that browser profile.
@@ -55,7 +55,7 @@ TorrentLinker and click **Connect companion** again.
 
 ### Remote WebUI and Docker
 
-Use HTTPS and download the extension from **Settings → Companion on that server**.
+Use HTTPS and download the extension from **Settings → Connections → Companion on that server**.
 That ZIP is configured for the server's address and reverse-proxy path. The ZIP
 from a release supports the local desktop receiver and a localhost WebUI; it is
 not configured for your remote server. Install the server's ZIP in the browser on
@@ -74,7 +74,7 @@ and cannot pass that sign-in. Route its five paths around it, as described in
 ## Enable session downloads
 
 After connecting, enable **Download .torrent files with my c411 session** in
-**Settings → Companion**. This setting is off by default and survives restarts
+**Settings → Connections → Companion**. This setting is off by default and survives restarts
 while the connection remains valid.
 
 For `.torrent` files not already cached, TorrentLinker now asks the browser to
@@ -161,4 +161,4 @@ is closed, c411 is signed out or the account differs, the last profile statistic
 stay visible with their sync time. After five minutes they are marked as waiting
 for a browser update. Profile sync resumes when the matching signed-in tab is
 available and the extension is not paused. A refused download session may still
-require reconnecting before another send.
+require reconnecting before another send. *From the next version after beta.52*, TorrentLinker tries the session again five minutes after a refusal, so signing in again in the c411 tab is enough.

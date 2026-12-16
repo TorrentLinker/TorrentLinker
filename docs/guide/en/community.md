@@ -1,7 +1,7 @@
 # Community
 
 Open **Zen → Community** on desktop or WebUI. Install the updated companion from
-Settings → Companion, pair it, and keep a signed-in c411 tab open. The app/server
+Settings → Connections → Companion, pair it, and keep a signed-in c411 tab open. The app/server
 must remain running. Uploads are outside this feature.
 
 Your active seeds and writable general/class channels load automatically when you
@@ -24,7 +24,7 @@ General and class channels share one chat budget. Chat messages require at
 least five words; repeated messages are refused. The queue does not create
 positive votes automatically or invent an opinion about downloaded content.
 
-**Send now** sends a scheduled entry as soon as the companion is ready, without
+*From the next version after beta.52.* **Send now** sends a scheduled entry as soon as the companion is ready, without
 waiting for its slot; c411's daily quota and interval between sends still apply.
 In manual mode you can pause the entire queue. In either mode you can pause an individual entry, move it first, cancel it,
 or edit it. Editing pauses the entry immediately; saving returns it to draft,

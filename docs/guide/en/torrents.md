@@ -117,6 +117,6 @@ Each torrent shows copied bytes, speed and remaining time. After an interruption
 
 ## When a download finishes
 
-In **Settings → Indexers → Cross-seed**, turn on **Enable Cross-seed**, then **Cross-seed when the download ends**. A completed torrent gets priority when checking other Indexers for a matching release. Each Indexer keeps its own rate limit. Check the match in the client before counting on it to seed.
+In **Settings → Connections → Indexers → Cross-seed**, turn on **Enable Cross-seed**, then **Cross-seed when the download ends**. A completed torrent gets priority when checking other Indexers for a matching release. Each Indexer keeps its own rate limit. Check the match in the client before counting on it to seed.
 
 In **Files → Organisation**, choose **Unpack when finished** to extract completed ZIP and 7z downloads beside the archive. Keep the original in place for seeding. A torrent added solely to check data you already have does not trigger extraction.

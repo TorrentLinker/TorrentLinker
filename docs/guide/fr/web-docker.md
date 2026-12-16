@@ -259,7 +259,7 @@ Une fois l’assistant terminé, **Torrents** affiche le client connecté. Filtr
 
 ### Activité
 
-**Activité** est le tableau de bord du propriétaire. Chaque information n’apparaît qu’une fois.
+*À partir de la version qui suit la bêta 52.* **Activité** est le tableau de bord du propriétaire. Chaque information n’apparaît qu’une fois. La bêta 52 et les précédentes n’affichent que la liste des tâches.
 
 - **En ce moment** liste les lectures en cours (titre, qui regarde, direct ou transcodage, débit actuel), vos clients torrent (vitesses, torrents actifs et bloqués, ou « Ne répond pas ») et les tâches en cours, que vous pouvez arrêter.
 - **Indicateurs** bascule entre 7 et 30 jours. Chaque carte se compare à la période précédente et dessine une tendance : upload partagé, ratio, marge c411, torrents en partage, ajouts à la bibliothèque, titres vus, pic de lectures simultanées, part de transcodage, titres les plus regardés, demandes satisfaites avec leur délai médian, téléchargements en échec, espace libre et jours restants avant saturation, espace libéré par les règles de nettoyage, Communauté et fraîcheur du Catalogue. Les chiffres sans historique propre (titres vus, espace libre, streaming) sont enregistrés à partir du jour de la mise à jour ; tant qu’il n’y a pas deux jours, la carte indique « Données collectées depuis le » cette date.

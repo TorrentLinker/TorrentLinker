@@ -5,7 +5,7 @@
 L'extension facultative TorrentLinker relie un onglet c411 connecté à
 TorrentLinker. Elle prend en charge Chrome, Brave et Edge. Firefox n'est pas pris
 en charge. Gérez la connexion dans **Paramètres → Extension** sur le bureau,
-ou **Réglages → Extension** dans l'interface web. Les statistiques du compte
+ou **Paramètres → Connexions → Compagnon** dans l'interface web. Les statistiques du compte
 restent dans **Zen → Profil**.
 
 ## Ses capacités
@@ -178,4 +178,4 @@ anciennes statistiques restent visibles avec leur date de synchronisation. Aprè
 cinq minutes, elles sont signalées comme en attente d'une mise à jour navigateur.
 La synchronisation du profil reprend lorsque l'onglet du bon compte est disponible
 et que l'extension n'est pas en pause. Une session de téléchargement refusée peut
-encore demander une reconnexion avant un nouvel envoi.
+encore demander une reconnexion avant un nouvel envoi. *À partir de la version qui suit la bêta 52*, TorrentLinker retente la session cinq minutes après un refus : se reconnecter dans l'onglet c411 suffit.

@@ -32,7 +32,7 @@ erreurs restent affichées à côté des dernières valeurs reçues.
 L'extension facultative pour Chrome, Brave ou Edge ajoute les seeds actifs, les
 uploads validés, la durée totale de seed et les statistiques de transfert. Gérez
 son installation et sa connexion dans **Paramètres → Extension** sur le bureau,
-ou **Réglages → Extension** dans l'interface web. Cette page propose aussi
+ou **Paramètres → Connexions → Compagnon** dans l'interface web. Cette page propose aussi
 **Télécharger les .torrent avec ma session c411**, désactivé par défaut.
 
 Consultez [Extension navigateur](companion.md) pour l'installation, la WebUI

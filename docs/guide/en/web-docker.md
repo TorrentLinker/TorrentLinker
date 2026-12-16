@@ -253,7 +253,7 @@ Open **Settings** to revisit setup. At the storage step, import client folders a
 
 ### Activity
 
-**Activity** is the Owner's dashboard. Each fact appears once.
+*From the next version after beta.52.* **Activity** is the Owner's dashboard. Each fact appears once. Beta.52 and earlier show the job list only.
 
 - **Right now** lists the players watching (title, who, direct or transcoded, current bitrate), your torrent clients (speeds, active and stalled torrents, or "Not responding") and the running tasks, which you can stop.
 - **Indicators** switch between 7 and 30 days. Cards compare with the previous period and draw a trend: shared upload, ratio, c411 buffer, seeding, library additions, titles watched, peak simultaneous streams, transcoded share, most watched titles, requests fulfilled with their median wait, failed downloads, free space with the days left until full, space freed by cleanup rules, Community and Catalogue freshness. Figures that have no history of their own (titles watched, free space, streaming) are recorded from the day you update; until two days exist the card says "Data collected since" that date.

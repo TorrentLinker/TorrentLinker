@@ -1,7 +1,7 @@
 # Communauté
 
 Ouvrez **Zen → Communauté**, sur ordinateur ou dans la WebUI. Installez le
-compagnon mis à jour depuis Réglages → Compagnon, associez-le et gardez un onglet
+compagnon mis à jour depuis Paramètres → Connexions → Compagnon, associez-le et gardez un onglet
 c411 connecté ouvert. L'application ou le serveur doit rester actif. Les uploads
 ne font pas partie de cette fonction.
 
@@ -27,7 +27,7 @@ des citations. Les canaux général et de classe partagent le même quota de cha
 Un message de chat doit contenir au moins cinq mots ; les répétitions sont refusées.
 Vous choisissez vous-même votre vote. Aucun avis positif n'est créé automatiquement.
 
-**Envoyer maintenant** envoie un élément programmé dès que le compagnon est prêt,
+*À partir de la version qui suit la bêta 52.* **Envoyer maintenant** envoie un élément programmé dès que le compagnon est prêt,
 sans attendre son créneau ; le quota du jour et l'intervalle de c411 restent appliqués.
 En mode manuel, vous pouvez suspendre la file entière. Dans les deux modes, vous pouvez suspendre un élément, le passer en premier,
 l'annuler ou le modifier. **Modifier** le suspend immédiatement. Une fois

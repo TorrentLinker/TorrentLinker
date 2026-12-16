@@ -48,14 +48,14 @@ Use the section’s **Save** button after editing. ReleaseScore has its own **Sa
 | I want to… | Open | Check before leaving |
 | --- | --- | --- |
 | Connect or test a Torrent Client or Indexer | Connections | The relevant connection test succeeds and changes are saved |
-| Add a second NAS or seedbox | Clients | Give it a distinct name, then select it before editing its folders |
+| Add a second NAS or seedbox | Connections → Clients | Give it a distinct name, then select it before editing its folders |
 | Find existing files | Library Folders | The folder is readable by the app or server |
 | Choose where new files go | Download Folders | The destination is writable and belongs to the intended client |
 | Translate a host path into a Docker/NAS path | Client Paths | Both paths refer to the same files |
 | Tune video preferences and equipment | ReleaseScore | Profiles, equipment and the score Media's tracker rows require |
 | Set seed hours, disk reserve and Zen assumptions | Zen | These are estimates used by Plans, not tracker account changes |
 | Set up a model for chat | Assistant | Test the selected provider before starting a conversation |
-| Pair the browser extension | Companion | The paired status appears after following the connection steps |
+| Pair the browser extension | Connections → Companion | The paired status appears after following the connection steps |
 
 ![Download Folder settings for the selected client](../images/en/settings-downloads.png)
 
@@ -127,7 +127,7 @@ To reach the internet through a proxy, enter it in **Settings → Connections �
 
 On a small screen, resize the window to fit. The workspace scrolls when its contents no longer fit, while navigation stays visible. Use its scrollbars to reach controls on the right or at the bottom.
 
-Use the main navigation to open **Search**, **Torrents**, **Library**, **Upload**, **RSS**, **Media**, **Zen**, **Assistant**, **Activity**, **Documentation** or **Settings**. On narrow screens, **Navigation** opens or collapses that menu.
+Use the main navigation to open **Zen**, **Library**, **Upload**, **Search**, **RSS**, **Torrents**, **Assistant**, **Media**, **Reading room**, **Activity**, **Documentation** or **Settings**. In **Settings → General → Theme**, choose System, Light or Dark. On narrow screens, **Navigation** opens or collapses that menu.
 
 In a torrent list, click a sortable column heading to change the order. Use the search and category filters to reduce a large list before selecting rows. Check the target client before queueing or sending work.
 

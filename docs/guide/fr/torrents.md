@@ -115,6 +115,6 @@ Chaque torrent affiche les octets copiés, le débit et le temps restant. Après
 
 ## À la fin du téléchargement
 
-Dans **Paramètres → Indexeurs → Cross-seed**, cochez **Activer le cross-seed**, puis **Cross-seed à la fin du téléchargement**. Le torrent terminé passe en priorité pour la recherche d’une correspondance sur les autres indexeurs. Chacun conserve sa propre limite de requêtes. Vérifiez le résultat du contrôle des fichiers dans le client.
+Dans **Paramètres → Connexions → Indexeurs → Cross-seed**, cochez **Activer le cross-seed**, puis **Cross-seed à la fin du téléchargement**. Le torrent terminé passe en priorité pour la recherche d’une correspondance sur les autres indexeurs. Chacun conserve sa propre limite de requêtes. Vérifiez le résultat du contrôle des fichiers dans le client.
 
 Dans **Fichiers → Organisation**, cochez **Décompresser à la fin** pour extraire les téléchargements ZIP et 7z à côté de l’archive. Gardez l’original à sa place pour le partage. Un torrent ajouté uniquement pour vérifier des données déjà présentes ne déclenche pas d’extraction.

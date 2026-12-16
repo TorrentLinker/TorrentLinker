@@ -38,7 +38,7 @@ Under **Connections → Reseed layout**, qBittorrent, Transmission and Deluge ca
 ## Add and select clients
 
 
-Open **Settings → Clients**, or use **Clients…** beside the desktop's target selector to add a connection, edit its settings or choose the default. Give each connection a short name, such as NAS or Seedbox. Several qBittorrent instances and mixed qBittorrent, Deluge, Transmission, rTorrent, µTorrent Classic and BitTorrent Classic connections are supported.
+Open **Settings → Connections → Clients** to add a connection, edit its settings or choose the default. Give each connection a short name, such as NAS or Seedbox. Several qBittorrent instances and mixed qBittorrent, Deluge, Transmission, rTorrent, µTorrent Classic and BitTorrent Classic connections are supported.
 
 ![Current named Torrent Client settings](../images/en/settings-clients.png)
 
