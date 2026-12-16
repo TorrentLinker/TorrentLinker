@@ -728,3 +728,10 @@ dialog[data-tracker-dialog] {
 }
 .repl-tab-panel:not(.gone-tab-panel) { overflow: visible; } /* .panel clips; the sticky bar needs the tab panel not to */
 .repl-quick { margin: 4px 0 8px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+
+/* Trackers of a gone torrent, the line on what removing does, the dead-tracker section */
+.gone-tks { line-height: 1.6; }
+.gone-tk.removed b, .gone-tk.silent b { color: var(--warn, #e0a030); }
+.gone-tk.ok b { color: var(--ok, #4caf50); }
+.gone-effect { margin-top: 4px; font-size: 13px; color: var(--text, #e6e6e6); }
+.gone-dlg-open { max-height: 300px; list-style: none; padding-left: 0; display: grid; gap: 8px; }

@@ -132,6 +132,16 @@ class MappedQbit:
             raise ValueError("Tracker updates are unsupported by this client.")
         apply(hash, before, after)
 
+    def tracker_removal_supported(self) -> bool:
+        """Whether this client can take one announce URL off a torrent."""
+        return hasattr(self._inner, "remove_announces") and self.tracker_updates_supported()
+
+    def remove_announces(self, hash: str, urls: list[str]) -> None:
+        remove = getattr(self._inner, "remove_announces", None)
+        if remove is None:
+            raise ValueError("Removing a tracker is unsupported by this client.")
+        remove(hash, urls)
+
     def reannounce(self, hash: str) -> None:
         announce = getattr(self._inner, "reannounce", None)
         if announce is None:

@@ -188,6 +188,19 @@ class DelugeApi:
             [{"url": entry.url, "tier": entry.tier} for entry in after],
         )
 
+    def remove_announces(self, hash: str, urls: list[str]) -> None:
+        """Take these announce URLs off one torrent, and nothing else."""
+        gone = set(urls)
+        self._call(
+            "core.set_torrent_trackers",
+            hash,
+            [
+                {"url": entry.url, "tier": entry.tier}
+                for entry in self.announce_entries(hash)
+                if entry.url not in gone
+            ],
+        )
+
     def reannounce(self, hash: str) -> None:
         self._call("core.force_reannounce", [hash])
 

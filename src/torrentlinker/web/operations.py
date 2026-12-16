@@ -69,6 +69,7 @@ class JobRequest(BaseModel):
         "c411-replace",
         "gone-remove",
         "gone-untag",
+        "gone-untracker",
         "refresh",
         "select-torrents",
         "select-catalogue",

@@ -382,7 +382,9 @@ def make_server(service: AgentService):
         """List the torrents whose every tracker was removed from TorrentLinker (tr4ker) or has
         not answered for the owner's number of days (the Trackers disparus tab), split into
         crossseed (their files are also used by another torrent or the Library) and sole (no other
-        torrent uses their files), plus the staying torrents that carry an obsolete tag. Read-only:
+        torrent uses their files), plus the staying torrents that carry an obsolete tag and,
+        as dead, the active torrents that keep a working tracker next to a removed or silent one
+        (can_untrack says whether their client can take that tracker off). Read-only:
         no tracker is contacted and nothing is removed. Removing one never deletes a file."""
         grant = require_profile()
         if client_id:
@@ -404,18 +406,26 @@ def make_server(service: AgentService):
         return {
             **groups,
             "tagged": [r for r in state["tagged"] if mine(r)],
+            "dead": [r for r in state["dead"] if mine(r)],
             "days": state["days"],
             "count": len(groups["crossseed"]) + len(groups["sole"]),
         }
 
     def propose_gone(
-        kind: Literal["gone-remove", "gone-untag"], request_id: str, client_id: str, keys: list[str]
+        kind: Literal["gone-remove", "gone-untag", "gone-untracker"],
+        request_id: str,
+        client_id: str,
+        keys: list[str],
     ):
         grant = require_profile()
         if client_id not in grant.clients:
             raise ValueError("These torrents are not on a Torrent Client this connection may use.")
         state = service.torrents_workspace.gone_state(client_id)
-        rows = [*state["crossseed"], *state["sole"]] if kind == "gone-remove" else state["tagged"]
+        rows = {
+            "gone-remove": [*state["crossseed"], *state["sole"]],
+            "gone-untag": state["tagged"],
+            "gone-untracker": [r for r in state["dead"] if r["can_untrack"]],
+        }[kind]
         listed = {r["key"] for r in rows if r["key"].partition(":")[0] == client_id}
         if not keys or len(set(keys)) > 1000 or not set(keys) <= listed:
             raise ValueError("Choose torrents from list_gone_tracker_torrents for this client.")
@@ -446,6 +456,19 @@ def make_server(service: AgentService):
         a proposal: nothing changes until the owner approves it in TorrentLinker. Poll the
         returned job_id with job_status after approval."""
         return propose_gone("gone-untag", request_id, client_id, keys)
+
+    @mcp.tool(structured_output=True)
+    @safe
+    def propose_gone_tracker_untracker(
+        request_id: str, client_id: str, keys: list[str]
+    ) -> dict[str, object]:
+        """Propose taking the dead trackers (removed from TorrentLinker, or silent) off active
+        torrents that keep a working tracker (`keys` from the dead list of
+        list_gone_tracker_torrents, only rows whose can_untrack is true, all on `client_id`). Only
+        a proposal: nothing changes until the owner approves it in TorrentLinker; only the dead
+        tracker addresses leave the torrents, no file is deleted, and a torrent's last working
+        tracker is never removed. Poll the returned job_id with job_status after approval."""
+        return propose_gone("gone-untracker", request_id, client_id, keys)
 
     @mcp.tool(structured_output=True)
     @safe

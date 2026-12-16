@@ -162,6 +162,12 @@ class TransmissionApi:
             trackerList="\n\n".join("\n".join(tiers[tier]) for tier in sorted(tiers)),
         )
 
+    def remove_announces(self, hash: str, urls: list[str]) -> None:
+        """Take these announce URLs off one torrent, and nothing else."""
+        gone = set(urls)
+        current = self.announce_entries(hash)
+        self.apply_announces(hash, current, [e for e in current if e.url not in gone])
+
     def reannounce(self, hash: str) -> None:
         self._call("torrent-reannounce", ids=[hash])
 

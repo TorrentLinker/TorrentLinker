@@ -244,6 +244,10 @@ class QbitApi:
                 torrent_hash=hash, urls="\n" * added.tier + added.url
             )
 
+    def remove_announces(self, hash: str, urls: list[str]) -> None:
+        """Take these announce URLs off one torrent, and nothing else."""
+        self._client.torrents_remove_trackers(torrent_hash=hash, urls=urls)
+
     def reannounce(self, hash: str) -> None:
         self._client.torrents_reannounce(torrent_hashes=hash)
 

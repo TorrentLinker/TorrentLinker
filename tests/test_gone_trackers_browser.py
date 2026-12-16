@@ -93,8 +93,22 @@ def test_the_tab_lists_both_groups_and_removes_only_what_is_ticked_after_confirm
         expect(groups.nth(2)).to_contain_text("Étiquettes obsolètes")
         expect(groups.nth(0).locator("button.info")).to_have_count(1)  # explained behind ⓘ
         rows = panel.locator(".gone-tab-panel .repl-row")
-        expect(rows.filter(has_text="Film.00.2024.1080p-LIB").first).to_contain_text("tr4ker.net")
-        expect(rows.filter(has_text="Film.00.2024.1080p-LIB").first).to_contain_text("c411.org")
+        film = rows.filter(has_text="Film.00.2024.1080p-LIB").first
+        expect(film).to_contain_text("tr4ker.net")
+        expect(film).to_contain_text("c411.org")
+        # Every tracker of the torrent with its state, and one plain line on what removing does.
+        expect(film.locator(".gone-tks")).to_contain_text("tr4ker.net : retiré de TorrentLinker")
+        expect(film.locator(".gone-effect")).to_contain_text(
+            "« Film.00.2024.1080p-LIB », un autre torrent, continue de partager les mêmes fichiers"
+            " sur c411.org. Aucun fichier supprimé."
+        )
+        sole = rows.filter(has_text="Les.Choses.Simples").first
+        expect(sole.locator(".gone-effect")).to_contain_text("ses fichiers restent dans")
+        expect(sole.locator(".gone-effect")).to_contain_text("/choses/Les.Choses.Simples.2023-TK")
+        expect(rows.filter(has_text="Un.Petit.Truc").first.locator(".gone-tks")).to_contain_text(
+            "tracker.example : sans réponse depuis 20 jours"
+        )
+        assert "Proposé" not in panel.locator(".gone-tab-panel").inner_text()
         expect(panel.locator("#gone-days")).to_have_value("14")
         remove = panel.locator("#gone-remove")
         expect(remove).to_be_disabled()
@@ -103,21 +117,20 @@ def test_the_tab_lists_both_groups_and_removes_only_what_is_ticked_after_confirm
         panel.locator('[data-gone-all="crossseed"]').check()
         expect(panel.locator(".gone-bar")).to_contain_text("2 sélectionné(s)")
         expect(panel.locator(".gone-bar")).to_contain_text("3,7 Go")
-        expect(remove).to_have_text("Retirer du client (2)")
+        expect(remove).to_have_text("Retirer les torrents (2)")
         remove.click()
         dialog = panel.locator("#dialog")
-        expect(dialog).to_contain_text("Retirer 2 torrent(s) du client ?")
+        expect(dialog).to_contain_text("Retirer 2 torrents de qBittorrent ?")
         expect(dialog).to_contain_text("2 cross-seed(s)")
         expect(dialog).to_contain_text("Aucun fichier n’est supprimé.")
         expect(dialog).to_contain_text("qBittorrent")
-        assert not dialog.locator(".gone-details").evaluate("e => e.open")  # the names are folded
-        dialog.locator("summary").click()
-        expect(dialog.locator(".gone-dlg li")).to_have_count(2)
+        expect(dialog.locator(".gone-dlg li")).to_have_count(2)  # each torrent with its trackers
+        expect(dialog.locator(".gone-dlg li").first).to_contain_text("tr4ker.net : retiré de")
         assert client.removed == []  # nothing before the confirmation
         dialog.get_by_role("button", name="Annuler").click()
         assert client.removed == []
         remove.click()
-        dialog.get_by_role("button", name="Retirer du client").click()
+        dialog.get_by_role("button", name="Retirer les torrents").click()
         expect(panel.locator(".gone-sub")).to_have_count(2)  # the cross-seeds are gone
         assert sorted(client.removed) == [(h(100), False), (h(101), False)]
         assert h(10) in client.by_hash and h(11) in client.by_hash  # the originals keep seeding
@@ -206,6 +219,82 @@ def test_the_obsolete_tags_have_their_own_confirmation_and_the_torrents_stay(ser
         expect(panel.locator("#gone-untag")).to_have_count(0)
         assert client.by_hash[h(400)].tags == {"keep"}
         assert client.removed == [] and h(400) in client.by_hash
+        assert errors == []
+        browser.close()
+
+
+def add_dead(service, editable_client=True):
+    """Two torrents that keep a working c411 tracker next to a dead one: tr4ker (removed from
+    TorrentLinker) on one, tracker.example (silent) on the other."""
+    from tests.test_gone_trackers import editable
+
+    client = fill(service)
+    for number, dead in ((500, TR4KER), (501, DEAD)):
+        base = held(number, f"Actif.{number}.2024-LIB", C411, size=GB)
+        client.by_hash[h(number)] = replace(base, trackers=(dead, C411), answered=(C411,))
+    return editable(client) if editable_client else client
+
+
+def test_the_dead_trackers_of_active_torrents_are_removed_only_when_ticked_and_confirmed(served):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, service, *_ = served
+    client = add_dead(service)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        signed_in(page, base)
+        shell_navigate(page, "torrents")
+        panel = page.frame_locator("#torrents-frame")
+        panel.locator("#tab-gone").click()
+        head = panel.locator(".gone-sub", has_text="Trackers morts sur des torrents actifs")
+        expect(head).to_contain_text("2")
+        rows = panel.locator(".gone-tab-panel .repl-row", has_text="Actif.")
+        expect(rows).to_have_count(2)
+        first = rows.filter(has_text="Actif.500").first
+        expect(first.locator(".gone-tks")).to_contain_text("c411.org : répond")
+        expect(first.locator(".gone-tks")).to_contain_text("tr4ker.net : retiré de TorrentLinker")
+        expect(first.locator(".gone-effect")).to_contain_text("seule l’adresse de tr4ker.net")
+        expect(first.locator(".gone-effect")).to_contain_text("continue de partager sur c411.org")
+        group = panel.locator("#gone-deadall")
+        expect(group).to_be_disabled()  # nothing ticked: it acts on nothing
+        first.locator("[data-gone-deadpick]").check()
+        expect(group).to_have_text("Retirer ces trackers (1)")
+        group.click()
+        dialog = panel.locator("#dialog")
+        expect(dialog).to_contain_text("Retirer 1 tracker de 1 torrent ?")
+        expect(dialog).to_contain_text("Actif.500.2024-LIB")
+        expect(dialog).to_contain_text("Aucun fichier supprimé")
+        assert client.untracked == []  # nothing before the confirmation
+        dialog.get_by_role("button", name="Annuler").click()
+        assert client.untracked == []
+        group.click()
+        dialog.get_by_role("button", name="Retirer ce tracker").click()
+        expect(rows).to_have_count(1)  # the ticked row only
+        assert client.untracked == [(h(500), [TR4KER])]
+        assert client.by_hash[h(500)].trackers == (C411,)
+        assert client.by_hash[h(501)].trackers == (DEAD, C411)  # not ticked: untouched
+        assert client.removed == []
+        assert errors == []
+        browser.close()
+
+
+def test_a_client_that_cannot_remove_a_tracker_says_so_and_has_no_button(served):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, service, *_ = served
+    add_dead(service, editable_client=False)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        signed_in(page, base)
+        shell_navigate(page, "torrents")
+        panel = page.frame_locator("#torrents-frame")
+        panel.locator("#tab-gone").click()
+        row = panel.locator(".gone-tab-panel .repl-row", has_text="Actif.500")
+        expect(row.locator(".gone-effect")).to_contain_text("Ce client ne permet pas de retirer")
+        expect(row.locator("[data-gone-deadone], [data-gone-deadpick]")).to_have_count(0)
+        expect(panel.locator("#gone-deadall")).to_be_disabled()
         assert errors == []
         browser.close()
 

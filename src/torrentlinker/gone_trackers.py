@@ -112,6 +112,45 @@ def verdict(
     return {"why": "silent", "tracker": shortest[1], "silent_days": int(shortest[0] // DAY)}
 
 
+def tracker_states(
+    torrent: Torrent, removed: dict[str, str], silence: dict[str, float], limit: int, now: float
+) -> list[dict[str, Any]]:
+    """Every tracker of a torrent with where it stands: "removed" from TorrentLinker, "silent"
+    (no answer for the chosen days) or "ok". A paused torrent announces nowhere, so there only
+    a removed tracker counts as dead, as in `verdict`."""
+    states: list[dict[str, Any]] = []
+    for host in hosts_of(torrent):
+        state, quiet = "ok", 0
+        if _removed(host, removed) is not None:
+            state = "removed"
+        elif (since := silence.get(host)) is not None and not paused(torrent):
+            if now - since >= limit * DAY:
+                state, quiet = "silent", int((now - since) // DAY)
+        states.append({"host": host, "state": state, "silent_days": quiet})
+    return states
+
+
+def _origin(url: str) -> str:
+    """scheme://host[:port] of an announce URL: the path and query often hold a passkey."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+        port = f":{parts.port}" if parts.port else ""
+        return f"{parts.scheme}://{parts.hostname}{port}" if parts.hostname else ""
+    except ValueError:
+        return ""
+
+
+def dead_urls(urls: Iterable[str], dead_hosts: set[str]) -> tuple[list[str], list[str]]:
+    """Split announce URLs into (dead, staying) by their host."""
+    dead: list[str] = []
+    staying: list[str] = []
+    for url in urls:
+        (dead if _safe_host(url) in dead_hosts else staying).append(url)
+    return dead, staying
+
+
 def view(
     clients: list[tuple[str, str, list[Torrent]]],
     shown: set[str],
@@ -119,11 +158,13 @@ def view(
     library: Callable[[str, list[str]], dict[str, list[dict[str, Any]]]],
     detail: Callable[[str, str], Torrent | None] = lambda client_id, infohash: None,
     now: float | None = None,
+    can_untrack: Callable[[str], bool] = lambda client_id: False,
 ) -> dict[str, Any]:
     """The gone-trackers list. `clients` holds (client id, name, torrents) for every enabled
     client, `shown` the ids of those the owner looks at, `library` gives, for a client and hashes,
     the Library items each covers, and `detail` reads one torrent again with its file list (the
-    listing is without, which is much faster): only the torrents that are listed need it."""
+    listing is without, which is much faster): only the torrents that are listed need it.
+    `can_untrack` says whether a client can take one tracker off a torrent."""
     from pathlib import Path
 
     from torrentlinker.file_annotations import seeds_of, torrents_using
@@ -175,6 +216,7 @@ def view(
             "tracker": tracker_group(why["tracker"]),
             "why": why["why"],
             "silent_days": why["silent_days"],
+            "trackers": tracker_states(torrent, removed, silence, limit, now),
             "partner": None,
             "library": "",
             "folder": str(tops[0] if tops else Path(torrent.save_path)),
@@ -212,11 +254,44 @@ def view(
                 }
             )
     tagged.sort(key=lambda r: (r["name"].casefold(), r["key"]))
+    dead: list[dict[str, Any]] = []
+    for cid, name, torrent in everything:
+        infohash = torrent.hash.lower()
+        if cid not in shown or (cid, infohash) in found:
+            continue
+        states = tracker_states(torrent, removed, silence, limit, now)
+        quiet = [x for x in states if x["state"] != "ok"]
+        if not quiet or len(quiet) == len(states):
+            continue
+        quiet_hosts = {x["host"] for x in quiet}
+        urls = [u for u in (*torrent.trackers, torrent.tracker) if _safe_host(u) in quiet_hosts]
+        dead.append(
+            {
+                "key": f"{cid}:{infohash}",
+                "name": torrent.name,
+                "client_name": name,
+                "size": torrent.total_size,
+                "trackers": states,
+                "alive": [x for x in states if x["state"] == "ok"],
+                "dead": [
+                    {
+                        **x,
+                        "urls": sorted(
+                            {o for u in urls if _safe_host(u) == x["host"] and (o := _origin(u))}
+                        ),
+                    }
+                    for x in quiet
+                ],
+                "can_untrack": can_untrack(cid),
+            }
+        )
+    dead.sort(key=lambda r: (r["name"].casefold(), r["key"]))
     return {
         "days": limit,
         "now": now,
         "crossseed": groups["crossseed"],
         "sole": groups["sole"],
         "tagged": tagged,
+        "dead": dead,
         "count": len(found),
     }

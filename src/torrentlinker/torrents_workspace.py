@@ -179,7 +179,7 @@ class TorrentWorkspace:
         # while a desktop worker holds the application coordinator.
         if action == "tracker-job":
             return self.tracker_request(action, body)
-        if action in {"gone-trackers", "gone-remove", "gone-untag"}:
+        if action in {"gone-trackers", "gone-remove", "gone-untag", "gone-untracker"}:
             return self.gone_request(action, body)
         if action in {
             "replacements",
@@ -518,6 +518,8 @@ class TorrentWorkspace:
                 return self.gone_remove(client_id, body.get("keys"))
             if action == "gone-untag":
                 return self.gone_untag(client_id, body.get("keys"))
+            if action == "gone-untracker":
+                return self.gone_untracker(client_id, body.get("keys"))
             return self.gone_state(client_id)
 
     def gone_state(self, client_id="all"):
@@ -572,9 +574,17 @@ class TorrentWorkspace:
             except Exception:  # noqa: BLE001 - without its files a torrent shows its content path
                 return None
 
+        def can_untrack(identifier):
+            try:
+                return bool(mapped[identifier].tracker_removal_supported())
+            except Exception:  # noqa: BLE001 - a client that cannot say cannot do it
+                return False
+
         shown = {p.id for p in profiles} if client_id == "all" else {client_id}
         return {
-            **gone_trackers.view(clients, shown, self.setup.store, library, detail),
+            **gone_trackers.view(
+                clients, shown, self.setup.store, library, detail, can_untrack=can_untrack
+            ),
             "client_errors": errors,
         }
 
@@ -628,6 +638,47 @@ class TorrentWorkspace:
             "untagged": untagged,
             "failed": failed,
             "skipped": len(keys) - untagged - failed,
+            **self.gone_state(client_id),
+        }
+
+    def gone_untracker(self, client_id, keys):
+        """Take only the dead tracker URLs off torrents that keep a working tracker. Each torrent
+        is read again first: if its trackers are not the ones the list showed, or the removal would
+        leave no working tracker, it is skipped. Nothing else about the torrent changes."""
+        from torrentlinker import gone_trackers
+        from torrentlinker.paths import MappedQbit, PathMapper
+
+        keys = self.gone_keys(keys)
+        rows = {r["key"]: r for r in self.gone_state(client_id)["dead"]}
+        removed = torrents = failed = 0
+        for key in keys:
+            row = rows.get(key)
+            if row is None or not row["can_untrack"]:
+                continue
+            identifier, _, infohash = key.partition(":")
+            try:
+                setup = self.target(identifier).setup
+                client = MappedQbit(setup.client(), PathMapper(setup.settings.path_mappings))
+                current = [e.url for e in client.announce_entries(infohash)]
+                hosts = {h for u in current if (h := gone_trackers._safe_host(u))}
+                if hosts != {x["host"] for x in row["trackers"]}:
+                    continue  # its trackers changed since the list
+                dead, staying = gone_trackers.dead_urls(current, {x["host"] for x in row["dead"]})
+                alive = {x["host"] for x in row["alive"]}
+                if not dead or not any(gone_trackers._safe_host(u) in alive for u in staying):
+                    continue  # never the last working tracker
+                client.remove_announces(infohash, dead)
+                removed += len(dead)
+                torrents += 1
+            except Exception:  # noqa: BLE001 - one torrent that refuses does not stop the others
+                failed += 1
+            self.updated.pop(identifier, None)
+        return {
+            "removed": removed,
+            "torrents": torrents,
+            "failed": failed,
+            "skipped": len(keys) - torrents - failed,
+            "files_deleted": 0,
             **self.gone_state(client_id),
         }
 

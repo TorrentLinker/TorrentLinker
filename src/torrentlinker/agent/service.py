@@ -50,6 +50,7 @@ PERMISSIONS = {
     "c411-replace": "downloads",
     "gone-remove": "controls",
     "gone-untag": "controls",
+    "gone-untracker": "controls",
     "manage": "controls",
     "tracker-update": "controls",
     "reseed": "reseed",
@@ -100,7 +101,9 @@ class AgentRequest(JobRequest):
     exclude_only_on_client_id: str = Field(default="", max_length=64)
     keep: list[str] = Field(default_factory=list, max_length=200)
     replacement_key: str = Field(default="", max_length=120)  # c411-replace: the list's item key
-    gone_keys: list[str] = Field(default_factory=list, max_length=1000)  # gone-remove, gone-untag
+    gone_keys: list[str] = Field(
+        default_factory=list, max_length=1000
+    )  # gone-remove, gone-untag, gone-untracker
     model_config = ConfigDict(extra="forbid")
 
     def requires_owner_approval(self) -> bool:
@@ -117,6 +120,7 @@ class AgentRequest(JobRequest):
                 "c411-replace",
                 "gone-remove",
                 "gone-untag",
+                "gone-untracker",
             }
             or (
                 self.kind == "feed-action"
@@ -378,6 +382,18 @@ class AgentService:
             )
             return {
                 "removed": done["removed"],
+                "failed": done["failed"],
+                "skipped": done["skipped"],
+                "files_deleted": 0,
+            }
+        if body.kind == "gone-untracker":
+            done = workspace.gone_request(
+                "gone-untracker",
+                {"keys": body.gone_keys, "client_id": body.client_id, "confirmed": True},
+            )
+            return {
+                "trackers_removed": done["removed"],
+                "torrents": done["torrents"],
                 "failed": done["failed"],
                 "skipped": done["skipped"],
                 "files_deleted": 0,
@@ -918,7 +934,7 @@ class AgentService:
                         return self.apply_trust_votes(actor, body, approved)
                     if body.kind == "c411-replace":
                         return self.apply_c411_replacement(actor, body, approved)
-                    if body.kind in {"gone-remove", "gone-untag"}:
+                    if body.kind in {"gone-remove", "gone-untag", "gone-untracker"}:
                         return self.apply_gone(actor, body, approved)
                     if body.kind == "feed-action":
                         return self.feed_action(actor, body, approved=approved)
@@ -1424,28 +1440,39 @@ class AgentService:
                 "warning": "The new torrent is downloaded; the old one is removed only once it "
                 "is complete.",
             }
-        if body.kind in {"gone-remove", "gone-untag"}:
+        if body.kind in {"gone-remove", "gone-untag", "gone-untracker"}:
             state = self.torrents_workspace.gone_state(body.client_id)
-            rows = (
-                [*state["crossseed"], *state["sole"]]
-                if body.kind == "gone-remove"
-                else state["tagged"]
-            )
+            rows = {
+                "gone-remove": [*state["crossseed"], *state["sole"]],
+                "gone-untag": state["tagged"],
+                "gone-untracker": [r for r in state["dead"] if r["can_untrack"]],
+            }[body.kind]
             wanted = {r["key"]: r for r in rows if r["key"] in body.gone_keys}
             if len(wanted) != len(set(body.gone_keys)):
                 raise ValueError("A torrent is no longer in the list. Ask for a new proposal.")
+            warning = {
+                "gone-remove": "No file is deleted. The torrents leave the client; their files "
+                "stay.",
+                "gone-untag": "Only the tags of a gone tracker and cross-seed are removed; the "
+                "torrents stay.",
+                "gone-untracker": "Only the dead tracker addresses are removed; the torrents "
+                "stay and keep seeding on their working trackers. No file is deleted.",
+            }[body.kind]
             return {
                 "operation": body.model_dump(),
                 "client": target.setup.settings.profile().name,
                 "torrents": [
-                    {"name": r["name"], **({"tags": r["tags"]} if "tags" in r else {})}
+                    {
+                        "name": r["name"],
+                        **({"tags": r["tags"]} if "tags" in r else {}),
+                        **(
+                            {"dead_trackers": [x["host"] for x in r["dead"]]} if "dead" in r else {}
+                        ),
+                    }
                     for r in wanted.values()
                 ],
                 "count": len(wanted),
-                "warning": "No file is deleted. The torrents leave the client; their files stay."
-                if body.kind == "gone-remove"
-                else "Only the tags of a gone tracker and cross-seed are removed; the torrents "
-                "stay.",
+                "warning": warning,
             }
         if body.kind == "manage" and body.client_ids:
             groups = []

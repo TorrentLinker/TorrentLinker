@@ -341,6 +341,143 @@ def test_the_obsolete_tags_come_off_without_removing_the_torrent(opened):
     assert fake.by_hash[h("b")].tags == {"cross-seed", "tr4ker"}
 
 
+# The trackers of every row, and the dead trackers of torrents that stay ---
+
+
+def editable(fake):
+    """Make the fake client able to read and take off announce URLs, as qBittorrent can."""
+    from torrentlinker.tracker_updates import Announce
+
+    fake.untracked = []
+
+    def entries(infohash):
+        return [Announce(u, 0) for u in fake.by_hash[infohash].trackers]
+
+    def remove(infohash, urls):
+        fake.untracked.append((infohash, list(urls)))
+        kept = tuple(u for u in fake.by_hash[infohash].trackers if u not in urls)
+        fake._set(infohash, trackers=kept, tracker=kept[0] if kept else "")
+
+    fake.announce_entries = entries
+    fake.remove_announces = remove
+    fake.apply_announces = lambda *args: None
+    fake.reannounce = lambda infohash: None
+    return fake
+
+
+def test_every_row_lists_all_its_trackers_with_their_state(opened):
+    fake, browser, _ = opened
+    state = listed(browser)
+    cross = state["crossseed"][0]
+    assert cross["trackers"] == [{"host": "tr4ker.net", "state": "removed", "silent_days": 0}]
+    silent = next(r for r in state["sole"] if r["name"] == "Silent.2024.XT")
+    assert silent["trackers"] == [{"host": "tracker.example", "state": "silent", "silent_days": 23}]
+    assert silent["tracker"] == "tracker.example" and silent["why"] == "silent"  # kept as before
+
+
+def test_a_torrent_with_a_working_tracker_and_a_dead_one_is_listed_as_dead(opened):
+    fake, browser, _ = opened
+    dead = listed(browser)["dead"]
+    assert names(dead) == ["Alive.2024.XT"]
+    row = dead[0]
+    assert row["key"] == key("e") and row["can_untrack"] is False  # this client cannot
+    assert [x["host"] for x in row["alive"]] == ["c411.org"]
+    assert [(x["host"], x["state"], x["silent_days"]) for x in row["dead"]] == [
+        ("tracker.example", "silent", 23)
+    ]
+    assert row["dead"][0]["urls"] == ["https://tracker.example"]
+    assert [x["state"] for x in row["trackers"]] == ["ok", "silent"]
+
+
+def test_a_paused_torrent_only_counts_a_removed_tracker_as_dead(opened):
+    fake, browser, _ = opened
+    fake._set(h("e"), state="pausedUP")
+    assert listed(browser)["dead"] == []  # silent tells nothing while paused
+    fake._set(h("e"), trackers=(TR4KER, C411))
+    assert names(listed(browser)["dead"]) == ["Alive.2024.XT"]
+
+
+def test_only_the_dead_tracker_urls_come_off_and_only_after_confirming(opened):
+    fake, browser, _ = opened
+    editable(fake)
+    row = listed(browser)["dead"][0]
+    assert row["can_untrack"] is True
+    assert not post(browser, "gone-untracker", client_id="default", keys=[key("e")]).is_success
+    assert fake.untracked == []
+    done = post(
+        browser, "gone-untracker", client_id="default", keys=[key("e"), key("a")], confirmed=True
+    ).json()
+    assert done["removed"] == 1 and done["torrents"] == 1 and done["skipped"] == 1
+    assert fake.untracked == [(h("e"), [DEAD])]
+    assert fake.by_hash[h("e")].trackers == (C411,)
+    assert done["dead"] == [] and fake.removed == [] and len(fake.by_hash) == 6
+
+
+def test_a_torrent_whose_trackers_changed_since_the_list_is_left_alone(opened):
+    fake, browser, _ = opened
+    editable(fake)
+    from torrentlinker.tracker_updates import Announce
+
+    fake.announce_entries = lambda infohash: [
+        Announce(DEAD, 0),
+        Announce(C411, 0),
+        Announce("https://new.example/announce", 1),
+    ]
+    done = post(
+        browser, "gone-untracker", client_id="default", keys=[key("e")], confirmed=True
+    ).json()
+    assert done["removed"] == 0 and done["skipped"] == 1 and fake.untracked == []
+
+
+def test_the_last_working_tracker_is_never_removed(opened):
+    fake, browser, _ = opened
+    editable(fake)
+    from torrentlinker.tracker_updates import Announce
+
+    # The working tracker's URL is gone from the client: only dead ones would remain.
+    fake.announce_entries = lambda infohash: [Announce(DEAD, 0), Announce(DEAD + "?b", 1)]
+    fake._set(h("e"), trackers=(DEAD, DEAD + "?b", C411))
+    done = post(
+        browser, "gone-untracker", client_id="default", keys=[key("e")], confirmed=True
+    ).json()
+    assert done["removed"] == 0 and fake.untracked == []
+
+
+def test_a_client_that_cannot_remove_a_tracker_is_never_asked_to(opened):
+    fake, browser, _ = opened
+    done = post(
+        browser, "gone-untracker", client_id="default", keys=[key("e")], confirmed=True
+    ).json()
+    assert done["removed"] == 0 and done["skipped"] == 1
+    assert fake.by_hash[h("e")].trackers == (DEAD, C411)
+
+
+def test_the_adapters_take_off_only_the_given_urls():
+    from torrentlinker.deluge import DelugeApi
+    from torrentlinker.qbit import QbitApi
+    from torrentlinker.tracker_updates import Announce
+    from torrentlinker.transmission import TransmissionApi
+
+    asked = []
+    qbit = object.__new__(QbitApi)
+    qbit._client = SimpleNamespace(torrents_remove_trackers=lambda **kw: asked.append(kw))
+    qbit.remove_announces("x" * 40, [DEAD])
+    assert asked == [{"torrent_hash": "x" * 40, "urls": [DEAD]}]
+    both = [Announce(DEAD, 0), Announce(C411, 1)]
+    deluge = object.__new__(DelugeApi)
+    sent = []
+    deluge.announce_entries = lambda infohash: both
+    deluge._call = lambda *args: sent.append(args)
+    deluge.remove_announces("x" * 40, [DEAD])
+    assert sent == [("core.set_torrent_trackers", "x" * 40, [{"url": C411, "tier": 1}])]
+    transmission = object.__new__(TransmissionApi)
+    kept = []
+    transmission.announce_entries = lambda infohash: both
+    transmission.apply_announces = lambda infohash, before, after: kept.append(after)
+    transmission.remove_announces("x" * 40, [DEAD])
+    assert kept == [[Announce(C411, 1)]]
+
+
 # The agent ---
 
 
@@ -445,6 +582,46 @@ def test_an_agent_only_proposes_removing_the_tags_too(agent):
     approved = browser.post(f"/api/agents/proposals/{proposal['id']}/approve")
     assert finished(browser, approved.json()["job_id"])["status"] == "completed"
     assert fake.by_hash[h("f")].tags == {"keep"} and fake.removed == []
+
+
+def test_an_agent_lists_the_dead_trackers_and_only_proposes_taking_them_off(agent):
+    fake, browser, token = agent
+    seen = tool(browser, token, "list_gone_tracker_torrents")
+    assert names(seen["dead"]) == ["Alive.2024.XT"] and seen["dead"][0]["can_untrack"] is False
+    refused = tool(
+        browser,
+        token,
+        "propose_gone_tracker_untracker",
+        request_id="u0",
+        client_id="default",
+        keys=[key("e")],
+    )
+    assert "error" in refused  # this client cannot remove a tracker
+    editable(fake)
+    proposal = tool(
+        browser,
+        token,
+        "propose_gone_tracker_untracker",
+        request_id="u1",
+        client_id="default",
+        keys=[key("e")],
+    )
+    assert proposal["requires_owner_approval"] is True
+    assert fake.untracked == []  # nothing before approval
+    assert "error" in tool(
+        browser,
+        token,
+        "propose_gone_tracker_untracker",
+        request_id="u2",
+        client_id="default",
+        keys=[key("b")],
+    )
+    review = browser.get(f"/api/agents/proposals/{proposal['id']}/review").json()
+    assert "tracker.example" in str(review) and "No file is deleted" in str(review)
+    approved = browser.post(f"/api/agents/proposals/{proposal['id']}/approve")
+    assert approved.is_success, approved.text
+    assert finished(browser, approved.json()["job_id"])["status"] == "completed"
+    assert fake.untracked == [(h("e"), [DEAD])] and fake.removed == []
 
 
 def test_an_agent_cannot_act_on_a_client_outside_its_grant(opened):
