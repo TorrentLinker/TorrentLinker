@@ -59,7 +59,7 @@ Le bouton **Documentation**, au-dessus des Paramètres, ouvre les guides illustr
 
 ## Interface web et Docker
 
-Une interface web avec assistant de configuration est publiée en image Docker pour les NAS et seedboxes : `ghcr.io/torrentlinker/torrentlinker`. Partez de l’[exemple Compose](deploy/compose.example.yaml) et consultez le [guide Docker](docs/guide/fr/web-docker.md) pour l’accès aux dossiers.
+Une interface web est publiée en image Docker pour les NAS et seedboxes : `ghcr.io/torrentlinker/torrentlinker`. Partez de l’[exemple Compose](deploy/compose.example.yaml) et consultez le [guide Docker](docs/guide/fr/web-docker.md) pour l’accès aux dossiers.
 
 ## Licence
 

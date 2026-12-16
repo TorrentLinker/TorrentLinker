@@ -35,6 +35,8 @@ réenregistré, il redevient brouillon et doit être remis en file. Les élémen
 déjà en cours d'envoi ou publiés ne sont pas modifiables ici. Une suspension
 ne peut pas rappeler une requête déjà envoyée au site.
 
+![La file Communauté avec un élément programmé ouvert et Envoyer maintenant](../images/community-waitlist.png)
+
 La file affiche délais, compteurs du site, usage local et résultats. L'heure
 indiquée est la première heure possible : le compagnon vérifie environ toutes
 les 30 secondes. Le site peut imposer un délai supplémentaire ou refuser le

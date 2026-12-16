@@ -123,6 +123,4 @@ You can save incomplete Local Drafts. Preview and validation identify each missi
 
 The Assistant cannot display incomplete drafts with `present_upload_drafts`. It must correct the saved form and present the new revision, or ask you for the missing facts. The queue preview remains available so you can inspect unfinished work. All sends recheck completeness before hashing or contacting c411, on both desktop and WebUI. Complete fields do not guarantee factual accuracy or tracker acceptance: category refusals, duplicate checks and human review still matter. Preserve original release NFOs; standard video MediaInfo text is recognized without rewriting it.
 
-![Review a saved Local Draft before sending](../images/en/upload-review.png)
-
 ![Upload editor in the browser](../images/web/web-upload-details-en-dark.png)

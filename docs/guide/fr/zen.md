@@ -8,7 +8,7 @@ Les catégories sont repliées au premier affichage. L’application mémorise l
 
 Captures de l’interface française en thème sombre, avec des données d’exemple.
 
-![Torrents en partage et notes par catégorie](../images/zen.png)
+![Zen → Profil](../images/zen.png)
 
 ## Profil et extension navigateur
 
@@ -90,6 +90,10 @@ Le Plan et les résultats sont enregistrés au fil de l’envoi. Après un arrê
 Un Plan vide indique la cause constatée et l’action utile : plafond total atteint, filtres trop stricts, dossier manquant, torrents déjà présents, absence de sources, profil Zen ou budget insuffisant. Le nombre de torrents exclus accompagne les causes liées au Catalogue. Le plafond total de **Paramètres → Zen** est distinct de la limite de torrents du Plan.
 
 ### Actualisation du Catalogue et estimations provisoires
+
+![Zen → Catalogue, une carte par catégorie](../images/catalogue.png)
+
+![Une récupération du Catalogue en cours, avec l’année lue et la progression](../images/catalogue-fetch.png)
 
 L’application contient une copie du Catalogue de c411, réalisée avec Zen Lab, et l’importe à sa première actualisation du Catalogue, sans aucune requête réseau. Une version qui ne la contient pas, lancée depuis les sources par exemple, importe à la place le catalogue public de métadonnées Zen Lab, anonymement, au premier Plan. Votre clé API et toutes les demandes de `.torrent` sont envoyées directement à c411.
 

@@ -31,6 +31,8 @@ or edit it. Editing pauses the entry immediately; saving returns it to draft,
 so it must be queued again. Items already sending or published cannot be edited
 here. Pausing cannot recall a request already sent to c411.
 
+![The Community queue with a scheduled entry open and Send now](../images/en/community-waitlist.png)
+
 The waitlist shows timers, site counters, local usage and outcomes. Timers are
 an earliest send time, not an exact appointment: the browser polls about every
 30 seconds. The site may impose slower timing or refuse a message. Each action

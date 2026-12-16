@@ -95,14 +95,16 @@ The image uses `/config/home`, `/config/cache` and `/config/tmp` for `HOME`, `XD
 
 Tini is included in the image to forward shutdown signals and reap orphaned children, including with `docker run` without `--init`. Existing Compose `init: true` remains compatible.
 
-## Guided setup
+## First setup
 
-![Connection wizard in English](../images/web/setup-en.png)
+On a new installation, the Web UI opens **Settings → Connections**.
 
-1. Choose qBittorrent, Deluge, Transmission, rTorrent or µTorrent. Test its address and credentials, then save. Deluge uses its Web UI password.
-2. Review folders reported by the client. API-only seedbox users can continue without mounted files.
-3. Add your c411 key, or do this later. Search needs `torznab:read`; the Zen profile needs `profile:read`.
-4. Review available features and open Torrents. Each connection remains editable in Settings.
+![Connections settings in the browser](../images/en/settings-connections.png)
+
+1. In **Clients**, choose qBittorrent, Deluge, Transmission, rTorrent or µTorrent. Test its address and credentials, then save. Deluge uses its Web UI password.
+2. In **Client Paths**, review the folders the client reports. API-only seedbox users can continue without mounted files.
+3. In **c411**, add your key, or do this later. Search needs `torznab:read`; the Zen profile needs `profile:read`.
+4. Open **Torrents**. Each connection remains editable in Settings.
 
 Testing does not replace saved settings. Blank password fields retain the saved value. Credentials supplied through secret files must be edited in those files. Advanced settings include a proxy for Internet services, optionally also used for the Torrent Client.
 
@@ -241,19 +243,21 @@ Run API tests with `pytest tests/test_web_setup.py tests/test_web_jobs.py`. For 
 
 The selected workspace and tab are kept in the URL fragment, such as `#/library/folders` or `#/zen/plan`. Reloading, signing back in and browser Back/Forward restore that location. You can bookmark it, including when TorrentLinker runs under a URL prefix. Form contents and selected files are not saved in the URL.
 
-After setup, **Torrents** shows the connected client. Filter by tracker, category or state, then select the torrents to manage. Commands ask for confirmation when needed. **Activity** tracks progress and lets you cancel a running job.
+Once connected, **Torrents** shows the connected client. Filter by tracker, category or state, then select the torrents to manage. Commands ask for confirmation when needed. **Activity** tracks progress and lets you cancel a running job.
 
 ![Torrent management in the browser](../images/web/torrents-en.png)
 
-Open **Settings** to revisit setup. At the storage step, import client folders and map them to folders the server can access. Without a mount, skip this step to manage torrents remotely; features requiring file access remain unavailable.
+Open **Settings → Client Paths** to revisit storage: import client folders and map them to folders the server can access. Without a mount, skip this step to manage torrents remotely; features requiring file access remain unavailable.
 
-![Storage setup in the browser](../images/web/storage-en.png)
+![Client Paths in the browser](../images/en/settings-paths.png)
 
 **Documentation**, above **Settings**, opens these guides inside the Web UI. Choose a guide from the selector; the arrow returns to the previous guide. The sidebar language selector also changes the guides’ language. **GitHub** opens their online version.
 
 ### Activity
 
 *From the next version after beta.52.* **Activity** is the Owner's dashboard. Each fact appears once. Beta.52 and earlier show the job list only.
+
+![Activity dashboard](../images/en/activity.png)
 
 - **Right now** lists the players watching (title, who, direct or transcoded, current bitrate), your torrent clients (speeds, active and stalled torrents, or "Not responding") and the running tasks, which you can stop.
 - **Indicators** switch between 7 and 30 days. Cards compare with the previous period and draw a trend: library additions, titles watched, peak simultaneous streams, transcoded share, most watched titles, requests fulfilled with their median wait, failed downloads, free space with the days left until full, space freed by cleanup rules. Upload, ratio, c411 buffer and seeding stay on Profile, Community figures on Community and the Catalogue's freshness on Catalogue. Figures that have no history of their own (titles watched, free space, streaming) are recorded from the day you update; until two days exist the card says "Data collected since" that date.

@@ -76,8 +76,6 @@ Open **Evidence** in the Local Item inspector, then **Inspect metadata**. Torren
 
 Upload preparation offers **Use a verified original name…** after an import verifies the Local Item. This changes the proposed release name only. Check the Files preview before saving a draft; nested filenames are not automatically restored. Current tracker rules and the uploader's review still apply.
 
-![Metadata evidence in Candidate review](../images/en/library-evidence.png)
-
 ## More torrents from existing files
 
 **Find compatible torrents** also works for already seeded items. Series searches include series, season and episode scopes supported by the Indexer. A smaller episode can match files in a larger pack. Searches are bounded to 30 requests and 100 Candidates; a limit notice means the results are incomplete. Search counts and catalogue coverage are not guarantees of exhaustive results.

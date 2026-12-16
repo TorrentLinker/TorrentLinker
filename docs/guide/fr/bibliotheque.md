@@ -8,7 +8,7 @@ Ouvrez **Bibliothèque → Remise en seed** sur bureau ou Web. La même liste et
 
 Choisissez un **dossier de liens**, hors bibliothèque, dans les paramètres du client cible. Il doit être accessible au client ; les correspondances de chemins s’appliquent. Windows nécessite le mode développeur ou la permission de créer des liens symboliques. Les originaux conservent leurs noms et emplacements. Gardez les liens pendant le seed. Ce parcours ne télécharge pas automatiquement les fichiers manquants.
 
-![Remise en seed guidée avec des données d’exemple](../images/web/reseed-workspace.png)
+![Remise en seed guidée avec des données d’exemple](../images/web/reseed-workspace-fr.png)
 
 
 ## Explorateur de dossiers et examen des candidats
@@ -128,7 +128,5 @@ Le serveur évalue les règles actives toutes les 30 minutes. **Évaluer mainten
 Chaque torrent qui utilise les fichiers d’un titre attend sa **Fin du partage**, qu’il soit en partage, en pause ou arrêté. Il quitte ensuite son client, avec ses fichiers, avant qu’ils partent à la Corbeille. Rien ne va à la Corbeille tant qu’un torrent d’un client actif utilise encore les fichiers. Un titre reste aussi en place, avec la raison affichée, quand son torrent partage aussi d’autres titres (un pack de plusieurs saisons), quand un client ne répond pas, ou quand le dossier d’un torrent n’a pas de correspondance de chemins.
 
 ## Captures des nouveaux outils
-
-![Éléments de preuve dans l’examen des candidats](../images/library-evidence.png)
 
 ![Confirmation de l’extraction dans le WebUI](../images/web/web-archive-confirmation-fr.png)

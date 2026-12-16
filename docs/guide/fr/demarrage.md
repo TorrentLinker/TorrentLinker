@@ -18,8 +18,6 @@ Si le texte disparaît, quittez TorrentLinker. Dans le menu des applications, fa
 env QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu "/path/to/TorrentLinker-x86_64.AppImage"
 ```
 
-![Accueil sans clé API](../images/bienvenue.png)
-
 ### AppImage : erreur GLX au démarrage
 
 Sur certains systèmes Mesa récents, les anciennes AppImages embarquent une `libstdc++.so.6` trop ancienne pour les pilotes du système. Le lancement échoue avec `Could not initialize GLX`. Sur Ubuntu x86_64, ce contournement utilise les bibliothèques du système pour ce lancement :
@@ -32,7 +30,7 @@ Ne désactivez pas GLX avec `QT_XCB_GL_INTEGRATION=none` : Qt peut alors échoue
 
 ## Configuration initiale
 
-Au premier lancement, ou si aucune clé API d’indexeur n’est enregistrée, un message de bienvenue ouvre les Paramètres de connexion. Les chargements automatiques attendent la configuration. Après enregistrement de la clé, l’application charge vos données sans redémarrage. Si vous annulez ou enregistrez sans clé, elle reste en attente avec un lien vers les Paramètres.
+Au premier lancement, ou si aucune clé API d’indexeur n’est enregistrée, un message vous renvoie vers **Paramètres → Connexions**. Les chargements automatiques attendent la configuration. Après enregistrement de la clé, l’application charge vos données sans redémarrage. Si vous annulez ou enregistrez sans clé, elle reste en attente avec un lien vers les Paramètres.
 
 1. Activez l’interface Web de votre client torrent :
    - **qBittorrent** : **Outils → Options → Interface Web**.

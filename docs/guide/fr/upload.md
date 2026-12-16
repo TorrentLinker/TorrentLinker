@@ -108,6 +108,4 @@ Un brouillon incomplet peut être enregistré localement. La vérification indiq
 
 `present_upload_drafts` refuse les fiches incomplètes. L’Assistant doit corriger le formulaire enregistré puis présenter sa nouvelle révision, ou vous demander les informations manquantes. L’aperçu de la file reste accessible pour relire un travail en cours. Chaque envoi revérifie les champs avant de créer le torrent ou de contacter c411, sur ordinateur comme sur le web. Des champs complets ne garantissent ni leur exactitude ni l’acceptation par le site : les refus de catégorie, les doublons et la relecture restent à traiter. Conservez les NFO originaux ; les rapports vidéo MediaInfo sont reconnus sans réécriture.
 
-![Relire un brouillon local enregistré avant l’envoi](../images/upload-review.png)
-
 ![Éditeur Upload dans le navigateur](../images/web/web-upload-details-fr-dark.png)

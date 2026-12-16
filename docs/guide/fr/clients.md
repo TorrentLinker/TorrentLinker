@@ -24,8 +24,6 @@ Si un client refuse votre connexion, TorrentLinker cesse de s’y reconnecter au
 
 Ouvrez **Destinations du Plan…**. Sélectionnez un seul client pour lui réserver le Plan, ou plusieurs pour une répartition automatique. Indiquez le budget de chaque client en Gio. La valeur zéro utilise l'espace disponible après votre marge de sécurité.
 
-![Choix des destinations du Plan](../images/plan-clients.png)
-
 Vérifiez les colonnes Client et Dossier de téléchargement avant l'envoi. Un Plan réparti affecte chaque torrent à un seul client et partage le budget d'espace libre lorsque plusieurs clients utilisent le même disque monté. Le calcul utilise l'heuristique Zen existante et ne garantit pas une répartition mathématiquement optimale.
 
 Une destination indisponible produit un échec visible. TorrentLinker ne la remplace pas par un autre client. Terminez ou retirez les éléments de file, Plans et vérifications en attente avant de remplacer ou retirer leur connexion.
@@ -38,7 +36,7 @@ Utilisez le sélecteur en haut de la page. Les paramètres proposent **Ajouter u
 
 Le serveur doit accéder aux fichiers pour l'analyse, le reseed et la préparation d'uploads. Les téléchargements web nécessitent toujours un dossier monté et vérifié. Une seedbox accessible uniquement par son API permet la gestion des torrents.
 
-![Destinations du Plan dans l'interface web](../images/web-clients.png)
+![Destinations du Plan dans l'interface web](../images/plan.png)
 
 ## Fichiers d'une seedbox en SFTP, FTPS ou FTP
 

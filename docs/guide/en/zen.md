@@ -6,6 +6,8 @@ Use **Seeding** to inspect torrents already in your clients. Use **Plan** to pro
 
 ## Profile and browser companion
 
+![Zen → Profile](../images/en/zen.png)
+
 **Profile** is the first Zen tab on desktop and WebUI. The header shows your
 Class, level, team and membership date, with badges for download access, freeleech
 and how fresh the API and companion data are. Below come your ratio, buffer,
@@ -94,6 +96,10 @@ The Plan and each torrent's result are saved as sending goes. After you stop sen
 An empty Plan states the observed blocker and what to change: total torrent cap, filters, missing folders, existing torrents, no seeders, Zen profile or insufficient budget. Catalogue exclusions include counts. The total cap in **Settings → Zen** is separate from the Plan's torrent limit.
 
 ### Catalog updates and provisional estimates
+
+![Zen → Catalogue, one card per category](../images/en/catalogue.png)
+
+![A Catalogue fetch in progress, with the year being read and the progress](../images/en/catalogue-fetch.png)
 
 The app ships with a copy of the c411 Catalogue, made with Zen Lab, and imports it at its first Catalogue refresh, without any network request. A build without it, such as one run from source, imports Zen Lab's public metadata snapshot anonymously at the first Plan instead. Your c411 API key and all `.torrent` requests go directly to c411.
 

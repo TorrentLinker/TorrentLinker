@@ -95,14 +95,16 @@ L'image utilise `/config/home`, `/config/cache` et `/config/tmp` pour `HOME`, `X
 
 Tini est inclus dans l'image pour transmettre les signaux d'arrêt et récupérer les processus orphelins, y compris avec `docker run` sans `--init`. Le réglage Compose existant `init: true` reste compatible.
 
-## Assistant de configuration
+## Première configuration
 
-![Assistant de connexion en français](../images/web/setup-fr.png)
+Sur une nouvelle installation, l’interface web ouvre **Paramètres → Connexions**.
 
-1. Choisissez qBittorrent, Deluge, Transmission, rTorrent ou µTorrent. Indiquez son adresse, testez la connexion, puis enregistrez-la. Deluge utilise le mot de passe de son interface Web.
-2. Les dossiers fournis par le client sont proposés. Vous pouvez continuer sans accès aux fichiers pour gérer une seedbox à distance.
-3. Ajoutez votre clé c411 ou choisissez de la configurer plus tard. La recherche nécessite `torznab:read` ; le profil Zen nécessite `profile:read`.
-4. L'écran final indique les fonctions configurées. Les paramètres restent accessibles à tout moment.
+![Paramètres de connexion dans le navigateur](../images/connexions.png)
+
+1. Dans **Clients**, choisissez qBittorrent, Deluge, Transmission, rTorrent ou µTorrent. Indiquez son adresse, testez la connexion, puis enregistrez-la. Deluge utilise le mot de passe de son interface Web.
+2. Dans **Chemins du client**, vérifiez les dossiers fournis par le client. Vous pouvez continuer sans accès aux fichiers pour gérer une seedbox à distance.
+3. Dans **c411**, ajoutez votre clé ou choisissez de le faire plus tard. La recherche nécessite `torznab:read` ; le profil Zen nécessite `profile:read`.
+4. Ouvrez **Torrents**. Les paramètres restent accessibles à tout moment.
 
 Le bouton de test ne remplace pas votre configuration enregistrée. Les mots de passe laissés vides conservent la valeur enregistrée. Les clés configurées par fichier secret se modifient dans ce fichier, pas dans l'interface. Le proxy est dans les paramètres avancés ; il peut s'appliquer aux services Internet seuls ou également au client torrent.
 
@@ -247,19 +249,21 @@ Créer un plan actualise les entrées récentes du catalogue. Les estimations Ze
 
 La rubrique et l’onglet sélectionnés sont conservés dans le fragment de l’URL, par exemple `#/library/folders` ou `#/zen/plan`. Un rechargement, une reconnexion et les boutons Précédent/Suivant du navigateur restaurent cet emplacement. Vous pouvez l’ajouter aux favoris, même si TorrentLinker utilise un préfixe d’URL. Le contenu des formulaires et les fichiers sélectionnés ne sont pas enregistrés dans l’URL.
 
-Une fois l’assistant terminé, **Torrents** affiche le client connecté. Filtrez la liste par tracker, catégorie ou état, puis sélectionnez les torrents à gérer. Les commandes demandent confirmation lorsque nécessaire. **Activité** suit leur progression et permet d’annuler une tâche encore en cours.
+Une fois connecté, **Torrents** affiche le client connecté. Filtrez la liste par tracker, catégorie ou état, puis sélectionnez les torrents à gérer. Les commandes demandent confirmation lorsque nécessaire. **Activité** suit leur progression et permet d’annuler une tâche encore en cours.
 
 ![Gestion des torrents dans le navigateur](../images/web/torrents-fr.png)
 
-**Paramètres** permet de reprendre la configuration. À l’étape des dossiers, importez les chemins du client et associez-les aux dossiers accessibles au serveur. Si vous n’avez aucun montage, passez cette étape pour gérer les torrents à distance ; les fonctions nécessitant les fichiers restent indisponibles.
+**Paramètres → Chemins du client** permet de reprendre le stockage : importez les chemins du client et associez-les aux dossiers accessibles au serveur. Si vous n’avez aucun montage, passez cette étape pour gérer les torrents à distance ; les fonctions nécessitant les fichiers restent indisponibles.
 
-![Configuration du stockage dans le navigateur](../images/web/storage-fr.png)
+![Chemins du client dans le navigateur](../images/chemins.png)
 
 **Documentation**, au-dessus des **Paramètres**, ouvre ces mêmes guides sans quitter l’interface. Choisissez un guide dans le sélecteur ; la flèche revient au guide précédent. Le sélecteur de langue de la barre latérale change aussi la langue des guides. Le lien **GitHub** ouvre leur version en ligne.
 
 ### Activité
 
 *À partir de la version qui suit la bêta 52.* **Activité** est le tableau de bord du propriétaire. Chaque information n’apparaît qu’une fois. La bêta 52 et les précédentes n’affichent que la liste des tâches.
+
+![Tableau de bord Activité](../images/activity.png)
 
 - **En ce moment** liste les lectures en cours (titre, qui regarde, direct ou transcodage, débit actuel), vos clients torrent (vitesses, torrents actifs et bloqués, ou « Ne répond pas ») et les tâches en cours, que vous pouvez arrêter.
 - **Indicateurs** bascule entre 7 et 30 jours. Chaque carte se compare à la période précédente et dessine une tendance : ajouts à la bibliothèque, titres vus, pic de lectures simultanées, part de transcodage, titres les plus regardés, demandes satisfaites avec leur délai médian, téléchargements en échec, espace libre et jours restants avant saturation, espace libéré par les règles de nettoyage. Upload, ratio, marge c411 et torrents en partage restent dans Profil, les chiffres de la Communauté dans Communauté et la fraîcheur du Catalogue dans Catalogue. Les chiffres sans historique propre (titres vus, espace libre, streaming) sont enregistrés à partir du jour de la mise à jour ; tant qu’il n’y a pas deux jours, la carte indique « Données collectées depuis le » cette date.

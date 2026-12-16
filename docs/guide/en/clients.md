@@ -74,8 +74,6 @@ Use the target selector at the top of the page. Settings has **Add client**, **M
 
 **All clients** shows a combined overview. Select a specific client before changing torrents or starting a queue. In the planner, expand **Plan destinations**, select clients and budgets, then review the result. Each row has a destination selector before it is queued. Switching that selector uses the new destination's configured Download Folder.
 
-![Plan destinations in the web interface](../images/en/web-clients.png)
-
 The server needs access to the files for scanning, Reseeds and Upload preparation. Web downloads still require a verified mounted Download Folder. API-only seedboxes can use torrent management.
 
 ## Seedbox files over SFTP, FTPS or FTP
