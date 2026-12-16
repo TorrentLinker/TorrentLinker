@@ -338,3 +338,105 @@ def test_a_failed_replacement_is_shown_on_its_row_and_the_old_torrent_stays(serv
         assert client.removed == [] and h("2") in client.by_hash
         assert errors == []
         browser.close()
+
+
+GROUP_NAMES = {
+    1: "Furiosa.A.Mad.Max.Saga.2024.1080p.VOSTFR.BluRay.x264-LIB",
+    2: "Dune.Part.Two.2024.2160p.VFF.WEB-DL.x265-LIB",
+    3: "Oppenheimer.2023.2160p.MULTI.Remux.x265-LIB",
+    4: "Poor.Things.2023.1080p.MULTI.BluRay.x264-LIB",
+}
+
+
+def group_client(service):
+    client = service.setup.client()
+    for number, name in GROUP_NAMES.items():
+        client.by_hash[h(str(number))] = Torrent(
+            h(str(number)), name, Path("/downloads"), files={name + ".mkv": 1}, size=10**9
+        )
+    service.torrents_workspace.session = Session([notifications(time.time())])
+    return client
+
+
+def test_group_remove_lists_the_titles_and_removes_the_selected_rows(served):
+    from playwright.sync_api import expect, sync_playwright
+
+    app, base, service, *_ = served
+    client = group_client(service)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        signed_in(page, base)
+        shell_navigate(page, "torrents")
+        panel = page.frame_locator("#torrents-frame")
+        panel.locator("#tab-repl").click()
+        expect(panel.locator(".repl-pick")).to_have_count(4)
+        expect(panel.locator("#repl-bar")).to_be_hidden()
+        panel.locator("#repl-pick-gone").click()
+        bar = panel.locator("#repl-bar")
+        expect(bar).to_contain_text("2 sélectionnés")
+        expect(bar.get_by_role("button", name="Retirer du client (2)")).to_be_enabled()
+        expect(bar.get_by_role("button", name="Remplacer (0)")).to_be_disabled()
+        bar.get_by_role("button", name="Retirer du client (2)").click()
+        dialog = panel.locator("#dialog")
+        expect(dialog).to_contain_text("Retirer 2 torrents du client ?")
+        expect(dialog).to_contain_text("Oppenheimer")
+        expect(dialog).to_contain_text("Poor Things")
+        expect(dialog).to_contain_text("ne sont pas supprimés")
+        assert client.removed == []  # asking sends nothing
+        dialog.get_by_role("button", name="Retirer (2)").click()
+        until(lambda: sorted(client.removed) == sorted([(h("3"), False), (h("4"), False)]))
+        expect(panel.locator(".repl-row.done")).to_have_count(2)
+        expect(panel.locator("#repl-bar")).to_be_hidden()
+        assert h("1") in client.by_hash and h("2") in client.by_hash
+        assert errors == []
+        browser.close()
+
+
+def test_group_replace_runs_each_selected_row_and_the_selection_can_be_cleared(served, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+
+    from torrentlinker import c411_replace
+
+    app, base, service, *_ = served
+    client = group_client(service)
+    sent: list[str] = []
+
+    def fake_send(setup, infohash, name, folder):
+        sent.append(infohash)
+        client.by_hash[infohash] = Torrent(
+            infohash, name, Path("/downloads"), files={name + ".mkv": 1}, progress=0.1,
+            state="downloading", size=10**9,
+        )  # fmt: skip
+        return c411_replace.SENT, ""
+
+    monkeypatch.setattr(c411_replace, "send", fake_send)
+    service.setup.settings.feature_choices.update(FILES_ON)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page, errors = window(browser)
+        signed_in(page, base)
+        shell_navigate(page, "torrents")
+        panel = page.frame_locator("#torrents-frame")
+        panel.locator("#tab-repl").click()
+        panel.locator("#repl-all").check()
+        bar = panel.locator("#repl-bar")
+        expect(bar).to_contain_text("4 sélectionnés")
+        expect(bar.get_by_role("button", name="Remplacer (2)")).to_be_enabled()
+        expect(bar.get_by_role("button", name="Retirer du client (2)")).to_be_enabled()
+        bar.get_by_role("button", name="Annuler la sélection").click()
+        expect(bar).to_be_hidden()
+        panel.locator("#repl-pick-replace").click()
+        expect(bar).to_contain_text("2 sélectionnés")
+        bar.get_by_role("button", name="Remplacer (2)").click()
+        dialog = panel.locator("#dialog")
+        expect(dialog).to_contain_text("Remplacer 2 torrents ?")
+        expect(dialog).to_contain_text("Encore gratuits (2)")
+        assert sent == []  # asking sends nothing
+        dialog.get_by_role("button", name="Remplacer (2)").click()
+        until(lambda: len(sent) == 2)
+        expect(panel.locator(".repl-tag.work")).to_have_count(2)
+        expect(bar).to_be_hidden()
+        assert client.removed == []  # the old torrents stay until the new ones finish
+        assert errors == []
+        browser.close()

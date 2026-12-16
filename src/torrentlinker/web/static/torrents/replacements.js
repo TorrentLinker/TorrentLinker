@@ -5,7 +5,7 @@
    one with a new version can be replaced (« Remplacer »: the new torrent downloads, then the files
    are swapped and the old torrent is removed). Both ask first, and both then sit under
    « Terminés ». */
-const repl = { on: false, data: null, loading: false, client: undefined, failed: undefined, error: "", timer: 0 };
+const repl = { on: false, data: null, loading: false, client: undefined, failed: undefined, error: "", timer: 0, sel: new Set() };
 const replMonthsFr = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const replMonthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const replDate = (seconds) => {
@@ -69,8 +69,9 @@ function replRow(r, now) {
     : r.removable ? `<button type="button" data-repl-remove="${escape(r.key)}">${t("Retirer du client", "Remove from the client")}</button>` : "";
   const progress = working ? `<div class="progress"><i style="width:${Math.round((r.progress || 0) * 100)}%"></i></div><small class="muted">${t("L’ancien torrent sera retiré quand celui-ci sera terminé.", "The old torrent is removed when this one completes.")}</small>` : "";
   const ending = r.ending ? `<small class="muted">${t("L’ancien torrent finit son partage avant d’être retiré (Fin du partage).", "The old torrent finishes its share before it is removed (Fin du partage).")}</small>` : "";
-  return `<li class="repl-row ${done ? "done" : ""}" data-repl="${escape(r.key)}">
-    <div class="repl-main">
+  const pick = done || working || !(r.replaceable || r.removable) ? "" : `<input type="checkbox" class="repl-pick" data-repl-pick="${escape(r.key)}" ${repl.sel.has(r.key) ? "checked" : ""} aria-label="${escape(t(`Sélectionner ${r.title}`, `Select ${r.title}`))}" />`;
+  return `<li class="repl-row ${done ? "done" : ""} ${pick ? "pickable" : ""}" data-repl="${escape(r.key)}">
+    ${pick}<div class="repl-main">
       <div class="repl-title"><b>${escape(r.title)}</b>${r.year ? ` <span class="muted">${r.year}</span>` : ""}${escape(season)}</div>
       <div class="repl-meta">${meta}${r.library ? ` · <span class="repl-lib">${t("Aussi dans votre Bibliothèque", "Also in your Library")}</span>` : ""}</div>
       <div class="repl-state"><span class="repl-tag ${done ? "ok" : working ? "work" : r.kind}">${tag}</span><span class="info-slot">${TLInfo.html(replInfoText(r), t("Pourquoi c411 a retiré ce torrent", "Why c411 removed this torrent"))}</span>${done ? "" : replDeadline(r, now)}</div>
@@ -100,10 +101,14 @@ function replPanel() {
   const ago = d.read_at ? Math.max(1, Math.round((d.now - d.read_at) / 60)) : 0;
   box.innerHTML = `<div class="unreg-head"><b>${t("Remplacements c411", "c411 replacements")}</b><span class="unreg-count">${d.count}</span>
       <span class="info-slot">${TLInfo.html(t("Torrents que c411 a retirés, ou remplacés par une version validée, lus dans vos notifications c411 sans les marquer comme lues. Seuls ceux que vos clients partagent encore sont listés. Le téléchargement du remplaçant est souvent gratuit jusqu’à une date limite : le plus proche d’abord.", "Torrents c411 removed, or replaced by a validated version, read from your c411 notifications without marking them read. Only those your clients still share are listed. The replacement is often free to download until a deadline: the nearest first."), t("Aide sur les remplacements c411", "Help on c411 replacements"))}</span>
+      ${replSelectHead(open)}
       ${d.read_at ? `<small class="muted">${t(`Lu il y a ${ago} min`, `Read ${ago} min ago`)}</small>` : ""}
       <button type="button" class="link" id="repl-refresh" ${d.companion && !repl.loading ? "" : "disabled"} ${repl.loading ? 'aria-busy="true"' : ""}>${repl.loading ? t("Lecture des notifications…", "Reading the notifications…") : t("Actualiser", "Refresh")}</button></div>
+    ${replQuickPicks(open)}
     ${open.length ? `<ul class="repl-list">${open.map((r) => replRow(r, d.now)).join("")}</ul>` : `<div class="empty">${replEmptyText(d)}</div>`}
-    ${done.length ? `<h3 class="repl-sub">${t("Terminés", "Done")}</h3><ul class="repl-list">${done.map((r) => replRow(r, d.now)).join("")}</ul>` : ""}`;
+    ${done.length ? `<h3 class="repl-sub">${t("Terminés", "Done")}</h3><ul class="repl-list">${done.map((r) => replRow(r, d.now)).join("")}</ul>` : ""}
+    <div class="repl-bar" id="repl-bar" role="region" aria-label="${t("Sélection", "Selection")}" hidden></div>`;
+  replWire(box, open, d);
   box.querySelector("#repl-refresh").onclick = (e) => guard(async () => { if (await replacements_load(true)) { const n = repl.data.new || 0; notify(n ? t(`Notifications c411 relues : ${n} nouvelle(s).`, `c411 notifications read: ${n} new.`) : t("Notifications c411 relues : rien de nouveau.", "c411 notifications read: nothing new."), "ok"); } }, e.currentTarget);
   box.querySelectorAll("[data-repl-remove]").forEach((b) => (b.onclick = () => replConfirmRemove(d.items.find((r) => r.key === b.dataset.replRemove))));
   box.querySelectorAll("[data-repl-replace]").forEach((b) => (b.onclick = () => replConfirmReplace(d.items.find((r) => r.key === b.dataset.replReplace), d.now)));
@@ -203,4 +208,105 @@ function replacements_inject() {
   const wrap = document.createElement("section");
   wrap.className = "panel repl-tab-panel"; wrap.append(replPanel());
   app.append(wrap);
+}
+
+// ---- Group actions: pick rows, then replace or remove them in one confirmation. ----
+const replCan = { replace: (r) => r.replaceable && r.state !== "downloading", remove: (r) => !r.replaceable && r.removable };
+function replSelectHead(open) {
+  const pickable = open.filter((r) => replCan.replace(r) || replCan.remove(r));
+  if (!pickable.length) return "";
+  return `<label class="repl-all"><input type="checkbox" id="repl-all" /> ${t("Tout sélectionner", "Select all")}</label>
+    <span class="info-slot">${TLInfo.html(t("Cochez des lignes pour les traiter d’un coup : « Remplacer » ne s’applique qu’aux torrents qui ont une nouvelle version, « Retirer du client » à ceux qui n’en ont pas. Chaque action demande confirmation, et aucun fichier n’est supprimé.", "Tick rows to handle them together: “Replace” only applies to torrents with a new version, “Remove from the client” to those without. Each action asks first, and no file is deleted."), t("Aide sur la sélection", "Help on selecting"))}</span>`;
+}
+function replQuickPicks(open) {
+  const rp = open.some(replCan.replace), gone = open.some(replCan.remove);
+  if (!rp && !gone) return "";
+  return `<p class="repl-quick">${rp ? `<button type="button" class="link" id="repl-pick-replace">${t("Sélectionner les remplaçables", "Select replaceable")}</button>` : ""}${gone ? `<button type="button" class="link" id="repl-pick-gone">${t("Sélectionner les retirés sans remplaçant", "Select removed, no replacement")}</button>` : ""}</p>`;
+}
+function replSyncBar(box, open) {
+  const rows = open.filter((r) => repl.sel.has(r.key)), rp = rows.filter(replCan.replace), rm = rows.filter(replCan.remove);
+  box.querySelectorAll("[data-repl-pick]").forEach((c) => (c.checked = repl.sel.has(c.dataset.replPick)));
+  const pickable = open.filter((r) => replCan.replace(r) || replCan.remove(r)), all = box.querySelector("#repl-all");
+  if (all) { all.checked = pickable.length > 0 && rows.length === pickable.length; all.indeterminate = rows.length > 0 && rows.length < pickable.length; }
+  const bar = box.querySelector("#repl-bar");
+  bar.hidden = !rows.length;
+  bar.innerHTML = `<b>${t(`${rows.length} sélectionné${rows.length > 1 ? "s" : ""}`, `${rows.length} selected`)}</b>
+    <span class="repl-bar-actions"><button type="button" class="primary" id="repl-bulk-replace" ${rp.length ? "" : "disabled"}>${t(`Remplacer (${rp.length})`, `Replace (${rp.length})`)}</button>
+    <button type="button" id="repl-bulk-remove" ${rm.length ? "" : "disabled"}>${t(`Retirer du client (${rm.length})`, `Remove from the client (${rm.length})`)}</button>
+    <button type="button" class="link" id="repl-bulk-clear">${t("Annuler la sélection", "Clear selection")}</button></span>`;
+  bar.querySelector("#repl-bulk-replace").onclick = () => replConfirmReplaceMany(rp, repl.data.now);
+  bar.querySelector("#repl-bulk-remove").onclick = () => replConfirmRemoveMany(rm);
+  bar.querySelector("#repl-bulk-clear").onclick = () => { repl.sel.clear(); replSyncBar(box, open); };
+}
+function replWire(box, open) {
+  const keys = new Set(open.map((r) => r.key));
+  repl.sel = new Set([...repl.sel].filter((k) => keys.has(k)));
+  const sync = () => replSyncBar(box, open);
+  box.querySelectorAll("[data-repl-pick]").forEach((c) => (c.onchange = () => { c.checked ? repl.sel.add(c.dataset.replPick) : repl.sel.delete(c.dataset.replPick); sync(); }));
+  const pick = (test) => () => { repl.sel = new Set(open.filter(test).map((r) => r.key)); sync(); };
+  const all = box.querySelector("#repl-all");
+  if (all) all.onchange = () => { repl.sel = all.checked ? new Set(open.filter((r) => replCan.replace(r) || replCan.remove(r)).map((r) => r.key)) : new Set(); sync(); };
+  const a = box.querySelector("#repl-pick-replace"), b = box.querySelector("#repl-pick-gone");
+  if (a) a.onclick = pick(replCan.replace);
+  if (b) b.onclick = pick(replCan.remove);
+  sync();
+}
+// One row after the other through the single-row actions; a failure stops nothing (the row shows its own error).
+async function replRunMany(rows, action, okOutcome, asked) {
+  let ok = 0, failed = 0;
+  const bar = document.getElementById("repl-bar");
+  for (const [i, r] of rows.entries()) {
+    if (bar) bar.innerHTML = `<b aria-live="polite">${i + 1} / ${rows.length}…</b>`;
+    try {
+      const state = await request(action, { id: r.key, client_id: asked, confirmed: true });
+      repl.data = state; repl.client = asked;
+      if (state.result && state.result.outcome === okOutcome) ok++; else failed++;
+    } catch { failed++; }
+  }
+  repl.sel.clear();
+  const msg = action === "replacement-remove"
+    ? t(`${ok} torrent(s) retiré(s) du client`, `${ok} torrent(s) removed from the client`)
+    : t(`${ok} téléchargement(s) de remplaçant lancé(s)`, `${ok} replacement download(s) started`);
+  notify(failed ? t(`${msg}, ${failed} en échec.`, `${msg}, ${failed} failed.`) : `${msg}.`, failed ? "bad" : "ok");
+}
+const replTitles = (rows) => `<ul class="repl-names">${rows.map((r) => `<li><b>${escape(r.title)}</b>${r.year ? ` <span class="muted">${r.year}</span>` : ""}${r.season != null ? ` <span class="muted">· ${t(`saison ${r.season}`, `season ${r.season}`)}</span>` : ""}</li>`).join("")}</ul>`;
+// Nothing is sent to the client before this dialog is confirmed.
+function replConfirmRemoveMany(rows) {
+  const dlg = $("dialog"), asked = environment.client, n = rows.length;
+  dlg.innerHTML = `<h2>${t(`Retirer ${n} torrent${n > 1 ? "s" : ""} du client ?`, `Remove ${n} torrent${n > 1 ? "s" : ""} from the client?`)}</h2>
+    ${replTitles(rows)}
+    <p>${t("Les torrents sont retirés du client. Leurs fichiers ne sont pas supprimés, et ceux de votre Bibliothèque restent en place.", "The torrents are removed from the client. Their files are not deleted, and your Library files stay where they are.")}</p>
+    <p class="muted">${t("Il n’y a pas de remplaçant sur c411 : plus personne ne peut les recevoir de vous.", "There is no replacement on c411: nobody can get them from you any more.")}</p>
+    <p><button id="repl-cancel">${t("Annuler", "Cancel")}</button> <button id="repl-ok" class="primary">${t(`Retirer (${n})`, `Remove (${n})`)}</button></p>`;
+  dlg.showModal();
+  $("repl-cancel").onclick = () => dlg.close();
+  $("repl-ok").onclick = (e) => guard(async () => {
+    $("repl-ok").disabled = true;
+    try {
+      dlg.close();
+      await replRunMany(rows, "replacement-remove", "removed", asked);
+    } finally { dlg.close(); render(); }
+  }, e.currentTarget);
+  $("repl-cancel").focus();
+}
+// Nothing is sent to the client before this dialog is confirmed.
+function replConfirmReplaceMany(rows, now) {
+  const dlg = $("dialog"), asked = environment.client, n = rows.length;
+  const free = rows.filter((r) => r.free_until != null && !r.passed), late = rows.filter((r) => r.free_until != null && r.passed);
+  const line = (r) => `<li><b>${escape(r.title)}</b>${r.year ? ` <span class="muted">${r.year}</span>` : ""}${r.season != null ? ` <span class="muted">· ${t(`saison ${r.season}`, `season ${r.season}`)}</span>` : ""}<br><small class="muted">${escape((r.replacement && (r.replacement.quality || r.replacement.name)) || "")}</small></li>`;
+  dlg.innerHTML = `<h2>${t(`Remplacer ${n} torrent${n > 1 ? "s" : ""} ?`, `Replace ${n} torrent${n > 1 ? "s" : ""}?`)}</h2>
+    ${free.length ? `<h3 class="repl-group">${t(`Encore gratuits (${free.length})`, `Still free (${free.length})`)}</h3><ul class="repl-names">${free.map(line).join("")}</ul><p class="muted">${t("Ces téléchargements ne comptent pas dans votre download.", "These downloads do not count against your download.")}</p>` : ""}
+    ${late.length ? `<h3 class="repl-group late">${t(`Délai dépassé (${late.length})`, `Past the deadline (${late.length})`)}</h3><ul class="repl-names">${late.map(line).join("")}</ul><p class="repl-warn">${t("Ces téléchargements comptent maintenant dans votre download.", "These downloads now count against your download.")}</p>` : ""}
+    <p>${t("Chaque ancien torrent n’est retiré qu’une fois le nouveau terminé : d’ici là, vous continuez de partager l’ancien. Vos fichiers ne sont pas supprimés.", "Each old torrent is removed only once the new one completes: until then, you keep seeding the old one. Your files are not deleted.")}</p>
+    <p><button id="repl-cancel">${t("Annuler", "Cancel")}</button> <button id="repl-ok" class="primary">${t(`Remplacer (${n})`, `Replace (${n})`)}</button></p>`;
+  dlg.showModal();
+  $("repl-cancel").onclick = () => dlg.close();
+  $("repl-ok").onclick = (e) => guard(async () => {
+    $("repl-ok").disabled = true;
+    try {
+      dlg.close();
+      await replRunMany(rows, "replacement-replace", "replacing", asked);
+    } finally { dlg.close(); render(); }
+  }, e.currentTarget);
+  $("repl-cancel").focus();
 }

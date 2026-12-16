@@ -706,3 +706,25 @@ dialog[data-tracker-dialog] {
 .gone-stopped { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
 .gone-idx { list-style: none; padding-left: 0; }
 .gone-bar { flex-wrap: wrap; }
+
+/* Group actions on the c411 replacements */
+.repl-all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.repl-row.pickable { align-items: flex-start; }
+.repl-pick { flex: none; margin: 3px 0 0; width: 18px; height: 18px; }
+.repl-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px -12px 0; padding: 10px 14px; background: var(--panel, #fff); border-top: 1px solid var(--line); box-shadow: 0 -6px 16px #0003; border-radius: 0 0 8px 8px; }
+.repl-bar[hidden] { display: none; }
+.repl-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.repl-names { margin: 6px 0 10px; padding-left: 18px; max-height: 32vh; overflow: auto; display: grid; gap: 4px; }
+.repl-group { margin: 12px 0 0; font-size: 13px; color: var(--success); }
+.repl-group.late { color: var(--danger); }
+@media (max-width: 720px) {
+  .repl-bar { margin: 8px -10px 0; }
+  .repl-bar-actions { width: 100%; }
+  .repl-bar-actions button { flex: 1 1 100%; width: 100%; }
+}
+@media (max-width: 720px) {
+  .repl-row.pickable { display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; }
+  .repl-row.pickable .repl-actions { grid-column: 1 / -1; }
+}
+.repl-tab-panel:not(.gone-tab-panel) { overflow: visible; } /* .panel clips; the sticky bar needs the tab panel not to */
+.repl-quick { margin: 4px 0 8px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
