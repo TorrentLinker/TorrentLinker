@@ -97,10 +97,10 @@ def parse(row: Any) -> dict | None:
 
 
 def read_new(session: Any, known: set[str], stop: Callable[[], bool] = lambda: False) -> list[dict]:
-    """The notifications of the two types newer than the ones already held, newest first, read
-    through the browser session one fixed page at a time. Reading stops at the first notification
-    already held. A failure stops the read and nothing partial is returned; beyond MAX_PAGES
-    pages only the newest are kept."""
+    """The notifications of the two types not already held, newest first. The whole stream is
+    read through the browser session one fixed page at a time, so a notification an earlier read
+    missed is still found; a held one does not end the read. A failure stops the read and nothing
+    partial is returned; beyond MAX_PAGES pages only the newest are kept."""
     found: list[dict] = []
     offset = 0
     for _ in range(MAX_PAGES):
@@ -110,19 +110,17 @@ def read_new(session: Any, known: set[str], stop: Callable[[], bool] = lambda: F
         listed, meta = data.get("data"), data.get("meta")
         if not isinstance(listed, list) or not isinstance(meta, dict):
             raise SessionFetchError("c411 changed the format of its notifications. Nothing kept.")
-        reached = False
         for row in listed:
             if not isinstance(row, dict) or not _identifier(row.get("id")):
                 raise SessionFetchError(
                     "c411 changed the format of its notifications. Nothing kept."
                 )
             if _identifier(row["id"]) in known:
-                reached = True
-                break
+                continue
             record = parse(row)
             if record:
                 found.append(record)
-        if reached or not listed or meta.get("hasMore") is not True:
+        if not listed or meta.get("hasMore") is not True:
             break
         offset += PER_PAGE
     return found

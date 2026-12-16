@@ -91,9 +91,8 @@ def test_paginated_history_reads_two_pages_then_stops_at_the_last_delivered_id(t
     c411.publish_next(tmp_path)
     seen.clear()
     more = c411_replacements.read_new(Session(), {r["id"] for r in first})
-    assert [r["id"] for r in more] == [c411.NEXT_ID] and seen == [
-        c411_replacements.ROUTE.format(offset=0)
-    ]
+    assert [r["id"] for r in more] == [c411.NEXT_ID]
+    assert seen[0] == c411_replacements.ROUTE.format(offset=0)
 
 
 def test_real_catalogue_tls_and_request_receipts_on_the_internal_network(tmp_path):

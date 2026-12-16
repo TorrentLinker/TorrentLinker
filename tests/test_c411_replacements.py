@@ -225,15 +225,15 @@ def test_every_page_is_read_newest_first_until_there_are_no_more():
     ]
 
 
-def test_reading_stops_at_the_first_notification_already_held():
+def test_the_whole_stream_is_read_and_only_unheld_notifications_are_kept():
     pages = [
         [deleted(12, h("1")), deleted(11, h("2")), deleted(10, h("3")), deleted(9, h("4"))],
         [deleted(8, h("5"))],
     ]
     session = Session(pages)
-    found = cr.read_new(session, {"10", "9", "8"})
-    assert [r["id"] for r in found] == ["12", "11"]
-    assert len(session.reads) == 1  # the second page was never asked for
+    found = cr.read_new(session, {"12", "10", "9"})
+    assert [r["id"] for r in found] == ["11", "8"]  # one an earlier read missed is still found
+    assert len(session.reads) == 2
 
 
 def test_notifications_of_a_wrong_shape_stop_the_read_and_keep_nothing():
