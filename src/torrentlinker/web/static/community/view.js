@@ -67,6 +67,19 @@
       refused: t("Refusé", "Refused"),
       cancelled: t("Annulé", "Cancelled"),
     })[s] || s;
+  // The timeline's notes are codes for what the owner or the app did; any other note is c411's text.
+  const noteName = (n) =>
+    ({
+      queue: t("Mis en file", "Queued"),
+      pause: t("Suspendu", "Paused"),
+      cancel: t("Annulé", "Cancelled"),
+      now: t("Envoyer maintenant", "Send now"),
+      first: t("Mis en premier", "Moved first"),
+      automatic: t("Programmé automatiquement", "Scheduled automatically"),
+      automation_disabled: t("Automatisation désactivée", "Automation turned off"),
+      template_updated: t("Modèle mis à jour", "Template updated"),
+      receipt_timeout: t("Pas de confirmation de c411 à temps", "No confirmation from c411 in time"),
+    })[n] || n;
   const icons = {
     search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
@@ -874,7 +887,7 @@
               )
               .join("")}</div>`
           : ""
-      }<div class="line"></div><h3>${t("Déroulement", "Operation timeline")}</h3><div class="timeline">${(item.events || []).map((ev) => `<div class="event"><small>${date(ev.time).toLocaleString(language)}</small><b>${stateName(ev.state)}</b><p>${e(ev.content)}</p>${ev.vote ? `<p>${ev.vote === "approve" ? t("Approuver", "Approve") : t("Désapprouver", "Disapprove")}</p>` : ""}<p>${e(ev.note)}</p></div>`).join("")}</div>${item.state === "posted" ? `<div class="panel"><span class="pill amber">${item.reward === "pending_24h" && Date.now() / 1000 < item.reward_due ? t("XP en attente, 24 h", "XP pending, 24 h") : t("XP non confirmée", "XP unconfirmed")}</span></div>` : ""}`,
+      }<div class="line"></div><h3>${t("Déroulement", "Operation timeline")}</h3><div class="timeline">${(item.events || []).map((ev) => `<div class="event"><small>${date(ev.time).toLocaleString(language)}</small><b>${stateName(ev.state)}</b><p>${e(ev.content)}</p>${ev.vote ? `<p>${ev.vote === "approve" ? t("Approuver", "Approve") : t("Désapprouver", "Disapprove")}</p>` : ""}<p>${e(noteName(ev.note))}</p></div>`).join("")}</div>${item.state === "posted" ? `<div class="panel"><span class="pill amber">${item.reward === "pending_24h" && Date.now() / 1000 < item.reward_due ? t("XP en attente, 24 h", "XP pending, 24 h") : t("XP non confirmée", "XP unconfirmed")}</span></div>` : ""}`,
     );
   }
   async function editItem(id) {

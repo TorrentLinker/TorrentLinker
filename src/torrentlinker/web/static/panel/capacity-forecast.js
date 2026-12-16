@@ -53,7 +53,7 @@ function renderCapacityForecast(root, {storage, margin, queue, selected, reserva
   add(selected,0);
   const definitions = [
     [plain?say("Available for requests","Disponible pour les demandes"):say("Available after reservations","Disponible après réservations"),sum("available_bytes"),total,say("After safety margins and transfers","Après marges et réservations de transfert")],
-    [say("Library","Bibliothèque")+" · "+disks.length+say(" disks"," disques"),free,total,[say("Physical capacity","Capacité physique")+" · "+fmt(total),diskFresh].filter(Boolean).join(" · ")],
+    [say("Library","Bibliothèque")+" · "+disks.length+(disks.length>1?say(" disks"," disques"):say(" disk"," disque")),free,total,[say("Physical capacity","Capacité physique")+" · "+fmt(total),diskFresh].filter(Boolean).join(" · ")],
     [say("C411 download margin","Marge C411"),margin?.capacity,Number.isFinite(margin?.uploaded)?margin.uploaded/0.8 * (margin.account_rate === 0.5 ? 2 : 1):null,
       marginKnown ? [margin?.account_rate === 0.5 ? say("Silverleech · 50% counted", "Silverleech · 50 % décomptés") : say("Download credit included","Crédit de téléchargement inclus"),marginFresh].filter(Boolean).join(" · ")
         : [say("Tracker reading required","Relevé du tracker requis"),margin?.stale&&say("stale measurement","mesure ancienne")].filter(Boolean).join(" · ")]
