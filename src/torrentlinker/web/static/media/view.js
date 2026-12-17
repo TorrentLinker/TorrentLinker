@@ -18,7 +18,7 @@ function mediaSelectionChanged(row){
   });
 }
 async function mediaKind(kind){
-  media.kind=kind;media.view=mediaViewsByKind[kind][0];media.ratingsPage=false;media.gridMode=false;media.films=null;media.animeFilters={};
+  media.kind=kind;media.view=mediaViewsByKind[kind][0];media.ratingsPage=false;media.gridMode=false;media.films=null;
   for(const key of ["genre","year","language","availability"])$(`media-${key}`).value="";
   mediaViews();await host("kind",{kind});await loadMedia();
 }
@@ -84,7 +84,7 @@ $("media-library-options").addEventListener("toggle", () => {
 });
 for(const node of document.querySelectorAll("[data-view=setup]"))node.onclick=()=>guard(navigate);
 for(const node of document.querySelectorAll("[data-media-view]"))node.onclick=()=>guard(async()=>{
-  media.gridMode=false;media.films=null;media.ratingsPage=false;media.animeFilters={};
+  media.gridMode=false;media.films=null;media.ratingsPage=false;
   for(const key of ["genre","year","language","availability"])$(`media-${key}`).value="";
   media.view=node.dataset.mediaView;$("media-view").value=media.view;await loadMedia();
 });

@@ -1,6 +1,7 @@
 """Video browsing through the shared desktop panel and public Media services."""
 
 import os
+import re
 import subprocess
 import sys
 
@@ -269,7 +270,9 @@ def test_web_video_library_uses_the_shared_panel(tmp_path):
             expect(series).to_have_attribute("aria-current", "page")
             shelf = panel.locator('#media-home-rows [data-shelf="recent:"]')
             shelf.get_by_role("button", name="Show", exact=True).click()
-            expect(panel.get_by_role("button", name="Season 2", exact=True)).to_be_visible()
+            expect(
+                panel.get_by_role("button", name=re.compile(r"^Season 2 .* watched$"))
+            ).to_be_visible()
             page.frame_locator("#shell-navigation-frame").locator("#theme").select_option("dark")
             panel.locator("body").evaluate("() => window.scrollTo(0,0)")
             page.screenshot(path="/tmp/media108-web-dark.png")
@@ -278,7 +281,9 @@ def test_web_video_library_uses_the_shared_panel(tmp_path):
             expect(media_option(page, "#media-music-tab")).to_have_text("Musique")
             panel.locator("#media-library-options > summary").click()
             expect(panel.get_by_role("button", name="Lire", exact=True)).to_be_visible()
-            expect(panel.get_by_role("button", name="Saison 2", exact=True)).to_be_visible()
+            expect(
+                panel.get_by_role("button", name=re.compile(r"^Saison 2 .* vus$"))
+            ).to_be_visible()
             page.screenshot(path="/tmp/media108-web-light-fr.png")
             page.frame_locator("#shell-navigation-frame").locator("#language").select_option("en")
             media_option(page, "#media-music-tab").click()

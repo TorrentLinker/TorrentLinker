@@ -49,7 +49,7 @@
   };
   const originalOpenLanding = filmsOpenLanding;
   filmsOpenLanding = function () {
-    if (["series", "anime"].includes(media.view)) TS.scope = media.view;
+    if (media.view === "series") TS.scope = media.view;
     else if (media.view !== "tracker") TS.scope = null;
     return originalOpenLanding();
   };
@@ -60,11 +60,11 @@
     const head = root.querySelector(".films-landing");
     if (!head) return;
     const [back, title, count] = head.children, scope = TS.scope;
-    back.textContent = scope === "anime" ? "‹ Animés" : "‹ Séries";
+    back.textContent = "‹ Séries";
     back.onclick = () => guard(async () => {
       TS.scope = null; media.films = null; media.view = scope; $("media-view").value = scope; mediaViews(); await loadMedia();
     });
-    title.textContent = scope === "anime" ? say("Anime on the tracker", "Animés sur le tracker") : say("Series on the tracker", "Séries sur le tracker");
+    title.textContent = say("Series on the tracker", "Séries sur le tracker");
     count.textContent = say("one row per genre", "une rangée par genre");
   };
   const originalShelf = filmsShelf;
@@ -72,7 +72,7 @@
     originalShelf();
     if (!TS.scope) return;
     const label = document.querySelector(".films-bar .films-label");
-    if (label) label.textContent = TS.scope === "anime" ? say("Anime on the tracker ·", "Animés sur le tracker ·") : say("Series on the tracker ·", "Séries sur le tracker ·");
+    if (label) label.textContent = say("Series on the tracker ·", "Séries sur le tracker ·");
     const count = document.querySelector(".films-bar .media-home-row-count");
     if (count) count.textContent = count.textContent.replace(/film/, say("series", "série"));
   };

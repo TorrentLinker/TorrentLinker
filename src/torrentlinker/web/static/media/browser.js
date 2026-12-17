@@ -1,5 +1,5 @@
 /* Shared Media browsing. The host keeps the player, its queue and the chat. */
-const media = {kind: "video", view: "recent", animeFilters: {}, rows: [], homeRows: [], gridMode: false, selected: null, featureId: null, continueRows: [], next: null, scan: "", request: 0};
+const media = {kind: "video", view: "recent", rows: [], homeRows: [], gridMode: false, selected: null, featureId: null, continueRows: [], next: null, scan: "", request: 0};
 const mediaItems = new Map();
 const mediaPreferences = window.mediaHostPreferences || localStorage;
 media.layout = mediaLayoutValue(mediaPreferences.getItem("tl-media-layout"));
@@ -653,7 +653,7 @@ function mediaRowArrows() {
   }
 }
 async function mediaSeeAll(filters) {
-  media.homeReturn = {view: media.view, filters: Object.fromEntries(["genre", "year", "language", "availability"].map(key => [key, $(`media-${key}`).value])), animeFilters: {...media.animeFilters}};
+  media.homeReturn = {view: media.view, filters: Object.fromEntries(["genre", "year", "language", "availability"].map(key => [key, $(`media-${key}`).value]))};
   media.homeReturn.tracker = filters.tracker && filters.view;
   const genre = $("media-genre");
   if (filters.genre) {
@@ -662,7 +662,6 @@ async function mediaSeeAll(filters) {
   }
   // The grid stays until a browse tab is chosen again.
   media.gridMode = true;
-  media.animeFilters = {};
   media.view = filters.adult ? "adult" : (filters.tracker ? "all" : filters.view || "all"); $("media-view").value = media.view;
   await loadMedia();
   window.scrollTo({top: 0}); document.querySelector(".media-scroll").scrollTop = 0;
@@ -713,7 +712,7 @@ function mediaRender(opening = false) {
   if (media.kind === "video" && media.gridMode && media.homeReturn) {
     const back = button(say("Back to rows", "Retour aux rangées"), () => guard(async () => {
       const previous = media.homeReturn;
-      media.gridMode = false; media.view = previous.view; media.animeFilters = previous.animeFilters;
+      media.gridMode = false; media.view = previous.view;
       for (const [key, value] of Object.entries(previous.filters)) $(`media-${key}`).value = value;
       $("media-view").value = media.view;
       await loadMedia();
