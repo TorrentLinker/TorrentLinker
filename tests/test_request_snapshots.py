@@ -268,3 +268,30 @@ def test_only_an_approver_searches_again(server):
     assert (
         browser.post("/api/requests/asks/refresh", json={"ask": [made[0]["id"]]}).status_code == 403
     )
+
+
+# -- a season the old parser invented ---------------------------------------------------------
+
+
+def test_startup_cancels_pending_seasons_above_99_and_leaves_the_rest(tmp_path):
+    from torrentlinker.accounts import Accounts
+    from torrentlinker.member_requests import Requests
+
+    accounts = Accounts(tmp_path)
+    lea = accounts.create("Léa", "lea", {Permission.REQUEST})
+    requests = Requests(accounts)
+    ask = lambda n: requests.ask_film(  # noqa: E731
+        lea, FilmAsk(f"title-67d17453281e4933:{n}", f"Invincible · saison {n}", "2021", 0)
+    )
+    bad, good, done = ask(202), ask(2), ask(303)
+    requests.move(done["id"], "refused", "owner")
+    for _ in range(2):  # every startup
+        Requests(accounts)
+        assert requests.get(bad["id"])["state"] == "cancelled"
+        assert requests.get(good["id"])["state"] == "pending"
+        assert requests.get(done["id"])["state"] == "refused"
+    found = requests.get(bad["id"])
+    assert found["answer"] == "Saison inexistante : S02E02 avait été lu comme saison 202."
+    assert found["unread"]
+    assert len(requests.review(group=False)) == 3
+    accounts.close()

@@ -134,6 +134,24 @@ class Requests:
                     self.db.execute(f"ALTER TABLE requests ADD COLUMN {name} {kind}")
             self.db.execute("CREATE INDEX IF NOT EXISTS requests_film ON requests(film, state)")
             self._wishes_become_requests()
+            self._cancel_impossible_seasons()
+
+    def _cancel_impossible_seasons(self) -> None:
+        """A pending season Request above 99 came from the old parser reading S02E02 as S202:
+        no series has such a season. Cancelled with a note; once none is left it finds nothing."""
+        rows = self.db.execute(
+            "SELECT id, film FROM requests WHERE state='pending' AND film GLOB '*:[0-9][0-9][0-9]*'"
+        ).fetchall()
+        for row in rows:
+            tail = row["film"].rsplit(":", 1)[-1]
+            if tail.isdigit() and int(tail) > 99:
+                self._move(
+                    row["id"],
+                    "cancelled",
+                    "",
+                    f"Saison inexistante : S{int(tail) // 100:02d}E{int(tail) % 100:02d} "
+                    f"avait été lu comme saison {tail}.",
+                )
 
     def _wishes_become_requests(self) -> None:
         """ADR-0033: a pending Wish is a Request keyed by its title and year, still waiting for
