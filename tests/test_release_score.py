@@ -215,6 +215,21 @@ def test_multi_criterion_from_the_release_name():
     assert crit("Film.2020.1080p.x265")["unknown"]
 
 
+def test_a_french_film_in_its_own_language_is_not_asked_for_multi():
+    from torrentlinker.release_score.estimate import estimate
+
+    vof = estimate("Film.2024.VOF.1080p.WEB.x264", 4_000_000_000, {"kind": "movie", "runtime": 100})
+    assert vof["vo"] == "fr"
+    assert _multi_keys(vof)[0] is None and judge(vof, PROFILES["HDLight 1080p"]) is not None
+    known = estimate(
+        "Film.2024.TRUEFRENCH.1080p.WEB.x264",
+        4_000_000_000,
+        {"kind": "movie", "runtime": 100, "vo": "fr"},
+    )
+    profile = {**PROFILES["HDLight 1080p"], "multi": "requis"}
+    assert "multi" not in {c["key"] for c in judge(known, profile, vo="fr")["criteria"]}
+
+
 def test_profiles_without_multi_and_new_presets_load():
     from torrentlinker.release_score.preferences import Preferences, Profile
 

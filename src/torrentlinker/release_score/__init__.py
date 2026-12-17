@@ -165,6 +165,7 @@ def judge(
     nv = note_video(v, aspect=aspect, anim=anim)
     if nv is None:
         return None
+    vo = vo or str(v.get("vo") or "")  # the release itself may say it (VOF)
     equipment = equipment or {}
     ideal_track, audio_rate = IDEAL_AUDIO[r["audio"]]
     ia = note_track(ideal_track)
@@ -253,7 +254,8 @@ def judge(
         )
     if r["langue"] != "indiff":
         add("language", bool(candidates), 0.7, r["langue"])
-    if r.get("multi", "indiff") != "indiff":
+    # A French film has no other original track to switch to: MULTI asks nothing of it.
+    if r.get("multi", "indiff") != "indiff" and vo != "fr":
         langs = [p.get("langue") for p in tracks]
         french = any(x in ("vff", "vfq", "vfb") for x in langs)
         other = any(x not in ("vff", "vfq", "vfb", "?") for x in langs)

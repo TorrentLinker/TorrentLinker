@@ -105,7 +105,7 @@ def estimate(
     global_rate = size * 8 / (runtime * 60) / 1e6
     cap = 0.7 if lossless or "DTS" in audio else 0.6 if count >= 3 else 0.4
     langs = []
-    if re.search(r"VFF|TRUEFRENCH|FRENCH|\bFR\b|VF2|MULTI", text):
+    if re.search(r"VFF|VOF|TRUEFRENCH|FRENCH|\bFR\b|VF2|MULTI", text):
         langs.append("vff")
     if re.search(r"VFQ|VF2", text):
         langs.append("vfq")
@@ -131,6 +131,8 @@ def estimate(
         estime=True,
         # MULTI or VF2 in the name: several audio tracks, whatever their listed languages.
         multi=count >= 2,
+        # VOF: a French film in its own language; the listing may also know the original one.
+        vo="fr" if re.search(r"\bVOF\b", text) else str(listing.get("vo") or ""),
         avi=bool(re.search(r"\.AVI\b|\bXVID\b", title, re.I)),
     )
     # What only the release name told us, so the explanation can say so.
