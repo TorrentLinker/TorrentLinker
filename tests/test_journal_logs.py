@@ -82,7 +82,9 @@ def test_records_come_back_oldest_first_with_their_traceback(tmp_path):
     )
     records = read_records(tmp_path)
     assert [r.level for r in records] == ["INFO", "ERROR", "WARNING"]
-    assert records[1].message.startswith("boom\nTraceback") and "ValueError: bad" in records[1].message
+    assert (
+        records[1].message.startswith("boom\nTraceback") and "ValueError: bad" in records[1].message
+    )
     assert records[0].at < records[1].at
 
 

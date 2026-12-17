@@ -69,14 +69,26 @@ def test_bearer_tokens_cookies_and_session_ids_go():
 def test_url_credentials_email_and_known_secrets_go():
     assert "«identifiants retirés»@box" in removed("ftp://lea:pw123456@box/share", "pw123456")
     assert "«e-mail retiré»" in removed("mail lea.martin+tl@example.co.uk failed", "lea.martin")
-    out = removed("the server used S3cretValue99 to sign in", "S3cretValue99", secrets=["S3cretValue99"])
+    out = removed(
+        "the server used S3cretValue99 to sign in", "S3cretValue99", secrets=["S3cretValue99"]
+    )
     assert "«secret retiré»" in out
-    assert cleaned("tiny abc stays", secrets=["abc"]) == "tiny abc stays"  # too short to be a secret
+    assert (
+        cleaned("tiny abc stays", secrets=["abc"]) == "tiny abc stays"
+    )  # too short to be a secret
 
 
 @pytest.mark.parametrize(
     "address",
-    ["192.168.1.50", "10.0.0.7", "203.0.113.9", "2001:db8::1", "fe80::1%eth0", "::1", "2001:0db8:85a3:0000:0000:8a2e:0370:7334"],
+    [
+        "192.168.1.50",
+        "10.0.0.7",
+        "203.0.113.9",
+        "2001:db8::1",
+        "fe80::1%eth0",
+        "::1",
+        "2001:0db8:85a3:0000:0000:8a2e:0370:7334",
+    ],
 )
 def test_ip_addresses_go_whatever_the_family(address):
     out = removed(f"peer {address} refused", address)
@@ -91,7 +103,9 @@ def test_ip_with_port_and_brackets_and_ipv4_mapped_leave_nothing_behind():
 
 
 def test_times_versions_and_routes_are_not_taken_for_addresses_or_paths():
-    line = "16:58:06 WARNING GET /api/media/items/792ed answered in 9.2 s v0.20.0 build 10.0.19045.1"
+    line = (
+        "16:58:06 WARNING GET /api/media/items/792ed answered in 9.2 s v0.20.0 build 10.0.19045.1"
+    )
     assert cleaned(line) == line
     assert cleaned("see https://host.tld/a/b/c") == "see https://host.tld/a/b/c"
     assert cleaned("Class::method failed") == "Class::method failed"
