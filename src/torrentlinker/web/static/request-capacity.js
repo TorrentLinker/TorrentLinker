@@ -92,7 +92,7 @@ function requestImpact(panel, selection) {
   const t = requestTotals(selection), sel = say("Selection", "Sélection");
   const verdict = after => after < 0 ? `${say("Short by", "Manque")} ${requestGio(-after)}` : `${say("Left", "Reste")} ${requestGio(after)}`;
   const margin = t.after != null
-    ? requestImpactBox(say("C411 margin", "Marge C411"), verdict(t.after), `${sel} ${requestGio(t.debit)} ${say("to plan", "à prévoir")}`)
+    ? requestImpactBox(say("C411 margin", "Marge C411"), verdict(t.after), null)
     : requestImpactBox(say("C411 margin", "Marge C411"), `${requestGio(t.debit)} ${say("to plan", "à prévoir")}`, say("Balance not measured", "Solde non mesuré"));
   if (t.after != null && t.after < 0) margin.classList.add("request-warning");
   band.append(margin);
@@ -100,7 +100,7 @@ function requestImpact(panel, selection) {
     const after = free != null && bytes != null ? free - bytes : null;
     const disk = requestImpactBox(say("Available at destination after selection", "Disponible à destination après sélection"),
       after == null ? say("Unavailable", "Indisponible") : verdict(after),
-      [...paths, `${requestGio(bytes)} ${say("required", "requis")}`, stale && say("Stale", "Ancienne")].filter(Boolean).join(" · "));
+      [...paths, stale && say("Stale", "Ancienne")].filter(Boolean).join(" · "));
     if (after == null || stale) disk.append(requestNode("small", say("A current verified destination is required.", "Une mesure vérifiée et à jour est requise.")));
     if (after != null && after < 0) disk.classList.add("request-warning");
     band.append(disk);

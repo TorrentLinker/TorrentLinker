@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+from uuid import uuid4
 
 import httpx
 
@@ -163,12 +164,20 @@ class TitleRequests:
         if not chosen or len(chosen) > MAX_SEASONS or not set(chosen) <= known:
             raise ValueError("Choose seasons of this series.")
         made: list[dict[str, Any]] = []
+        ask_id, scope = uuid4().hex, "series" if known <= set(chosen) else "seasons"
         for n in chosen:
             try:
                 made.append(
                     self.requests.ask_film(
                         actor.account,
-                        FilmAsk(f"tv-{info.id}:{n}", f"{info.title} · saison {n}", info.year, 0),
+                        FilmAsk(
+                            f"tv-{info.id}:{n}",
+                            f"{info.title} · saison {n}",
+                            info.year,
+                            0,
+                            ask_id,
+                            scope,
+                        ),
                         source_record=source_record,
                     )
                 )

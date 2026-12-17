@@ -90,6 +90,10 @@ class FilmAsk:
     title: str
     year: str
     size: int
+    # What one Member's ask for a series made together (Demandes shows it as one card):
+    ask_id: str = ""  # shared by the season rows of the ask
+    scope: str = ""  # "series" (the whole series) or "seasons"
+    follow: bool = False  # the Member also asked to follow the series
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,9 @@ class Requests:
                 ("client_id", "TEXT"),
                 ("destination", "TEXT"),
                 ("send_group", "TEXT"),
+                ("ask_id", "TEXT"),
+                ("scope", "TEXT"),
+                ("follow_asked", "INTEGER"),
             ):
                 if name not in columns:
                     self.db.execute(f"ALTER TABLE requests ADD COLUMN {name} {kind}")
@@ -273,6 +280,11 @@ class Requests:
                 account, "request", ask.title, ask.year, "", now, film=ask.film,
                 quoted=base or None, identifier=identifier,
             )  # fmt: skip
+            if ask.ask_id:
+                self.db.execute(
+                    "UPDATE requests SET ask_id=?, scope=?, follow_asked=? WHERE id=?",
+                    (ask.ask_id, ask.scope, int(ask.follow), identifier),
+                )
             if group:
                 self.db.execute(
                     "UPDATE requests SET created=? WHERE id=?", (group[0]["created"], identifier)
@@ -509,9 +521,15 @@ class Requests:
                     entry["size"] = (entry["size"] or 0) + (row["size"] or 0)
                     if row["created"] < entry["created"]:  # the first ask names the group
                         entry["id"], entry["created"] = row["id"], row["created"]
+                        entry["ask_id"] = row["ask_id"] or ""
+                        entry["scope"] = row["scope"] or ""
+                        entry["follow_asked"] = bool(row["follow_asked"])
                     continue
                 entries[key] = {
                     **self._public(row),
+                    "ask_id": row["ask_id"] or "",
+                    "scope": row["scope"] or "",
+                    "follow_asked": bool(row["follow_asked"]),
                     "client_id": row["client_id"] or "",
                     "destination": row["destination"] or "",
                     "account": row["account"],

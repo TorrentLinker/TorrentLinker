@@ -1,5 +1,5 @@
 "use strict";
-const requestReview = {rows: [], selected: "", query: "", member: "", history: false, margin: {}, members: [], picks: new Map(), wishResults: new Map(), generation: 0, client: "", storage: null, destination: "", destinationId: "", storageKey: "", storageVersion: 0, updateImpact: null};
+const requestReview = {rows: [], selected: "", query: "", member: "", history: false, margin: {}, members: [], picks: new Map(), wishResults: new Map(), generation: 0, client: "", storage: null, destination: "", destinationId: "", storageKey: "", storageVersion: 0, updateImpact: null, checks: new Map(), changing: "", follow: new Map(), leftover: "wait"};
 function requestNode(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -104,9 +104,50 @@ async function loadRequests() {
   requestReview.follows = follows;
   requestReview.queue = result.queue || []; requestReview.rows = result.requests; requestReview.members = result.members;
   requestReview.margin = result.margin; requestReview.client = client;
-  requestReview.picks.clear(); requestReview.wishResults.clear(); requestReview.storage = null; requestReview.storageKey = "";
+  requestReview.picks.clear(); requestReview.wishResults.clear(); requestReview.checks.clear(); requestReview.follow.clear(); requestReview.changing = ""; requestReview.storage = null; requestReview.storageKey = "";
   renderRequests();
 }
+const requestSeasonOf = row => { const m = /^(.+):(\d+)$/.exec(row.film || ""); return m ? Number(m[2]) : null; };
+// One card per pending ask: the season rows the server gave one `ask_id` (a Member's ask). Answered rows stay one each.
+function requestAsks(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const season = requestSeasonOf(row);
+    const key = season != null && row.ask_id && row.state === "pending" ? row.ask_id : row.id;
+    if (!groups.has(key)) groups.set(key, {id: row.id, rows: []});
+    groups.get(key).rows.push(row);
+  }
+  return [...groups.values()].map(ask => {
+    ask.rows.sort((a, b) => (requestSeasonOf(a) ?? 0) - (requestSeasonOf(b) ?? 0));
+    return Object.assign(ask, {row: ask.rows[0], id: ask.rows[0].id, series: requestSeasonOf(ask.rows[0]) != null});
+  });
+}
+function requestSeasonList(seasons) {
+  const runs = [];
+  for (const n of seasons) { const last = runs.at(-1); if (last && n === last[1] + 1) last[1] = n; else runs.push([n, n]); }
+  const parts = runs.flatMap(([a, b]) => b - a >= 2 ? [say(`${a} to ${b}`, `${a} à ${b}`)] : a === b ? [String(a)] : [String(a), String(b)]);
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} ${say("and", "et")} ${parts.at(-1)}` : parts[0];
+  return (seasons.length > 1 ? say("seasons ", "saisons ") : say("season ", "saison ")) + text;
+}
+// What the member asked: the whole series when every season of the series is in the ask.
+function requestAskScope(ask) {
+  if (!ask.series) return say("Film", "Film");
+  const bad = ask.rows.filter(r => r.airing === "impossible"), good = ask.rows.length - bad.length;
+  const seasons = ask.rows.filter(r => r.airing !== "impossible").map(requestSeasonOf);
+  const base = ask.row.scope === "series" ? say(`The complete series · ${good} seasons`, `La série complète · ${good} saisons`)
+    : seasons.length === 1 ? say(`Season ${seasons[0]}`, `Saison ${seasons[0]}`) : requestSeasonList(seasons).replace(/^./, c => c.toLocaleUpperCase());
+  return bad.length ? base + say(` + ${requestSeasonList(bad.map(requestSeasonOf))} (impossible)`, ` + ${requestSeasonList(bad.map(requestSeasonOf))} (impossible)`) : base;
+}
+const requestAskTitle = row => (row.catalogue?.title || row.title.replace(/ · saison \d+$/, ""));
+function requestAgo(seconds) {
+  const age = Date.now() / 1000 - seconds;
+  if (age < 3600) return say(`${Math.max(1, Math.floor(age / 60))} min ago`, `il y a ${Math.max(1, Math.floor(age / 60))} min`);
+  if (age < 86400) return say(`${Math.floor(age / 3600)} h ago`, `il y a ${Math.floor(age / 3600)} h`);
+  const days = Math.floor(age / 86400);
+  return days === 1 ? say("yesterday", "hier") : say(`${days} days ago`, `il y a ${days} jours`);
+}
+const requestShort = (name, max = 46) => name.length <= max ? name : name.slice(0, max - 16) + "…" + name.slice(-15);
+
 function renderRequests() {
   const root = $("view-requests"); root.replaceChildren();
   const stats = requestNode("section", undefined, "request-stats"); stats.id = "request-capacity";
@@ -126,21 +167,254 @@ function renderRequests() {
   function drawQueue() {
     list.replaceChildren(); inspector.replaceChildren(); requestReview.updateImpact = null;
     const rows = requestReview.rows.filter(row => requestOpen(row) !== requestReview.history && (!requestReview.member || row.participants.some(p => p.account === requestReview.member)) && `${row.title} ${row.release}`.toLocaleLowerCase().includes(requestReview.query.toLocaleLowerCase()));
-    if (!rows.some(r => r.id === requestReview.selected)) requestReview.selected = rows[0]?.id || "";
-    for (const row of rows) {
-      const button = requestButton(undefined, () => {requestReview.selected = row.id; drawQueue();}, "request-row");
-      button.setAttribute("aria-pressed", String(row.id === requestReview.selected));
+    const asks = requestAsks(rows);
+    if (!asks.some(a => a.rows.some(r => r.id === requestReview.selected))) requestReview.selected = asks[0]?.id || "";
+    for (const ask of asks) {
+      const row = ask.row, open = ask.rows.some(r => r.id === requestReview.selected);
+      const button = requestButton(undefined, () => {requestReview.selected = ask.id; requestReview.changing = ""; drawQueue();}, "request-row");
+      button.setAttribute("aria-pressed", String(open));
       const image = requestCover(row); if (image) button.append(image);
       const title = requestNode("span");
-      title.append(requestNode("strong", row.title), requestNode("small", row.requester), requestNode("small", requestState(row.state)));
+      if (ask.series) title.append(requestNode("strong", row.year ? `${requestAskTitle(row)} (${row.year})` : requestAskTitle(row)),
+        requestNode("small", `${row.requester} → ${requestSeasonList(ask.rows.map(requestSeasonOf))}`), requestNode("small", requestState(row.state)));
+      else title.append(requestNode("strong", requestAskTitle(row)), requestNode("small", row.requester), requestNode("small", requestState(row.state)));
       button.append(title); list.append(button);
     }
-    const row = rows.find(r => r.id === requestReview.selected);
-    inspector.hidden = !row;
-    if (row) requestInspector(inspector, row);
+    const ask = asks.find(a => a.rows.some(r => r.id === requestReview.selected));
+    inspector.hidden = !ask;
+    if (ask) { if (ask.row.state === "pending") requestAskInspector(inspector, ask); else requestInspector(inspector, ask.row); }
     else { list.append(requestNode("p", say("No Requests here.", "Aucune demande ici."))); requestCapacity([]); void loadRequestStorage(); }
   }
   drawQueue();
+}
+
+function requestAskInspector(panel, ask) {
+  const rows = ask.rows, row = ask.row, catalogue = row.catalogue || {}, multi = ask.series;
+  const hero = requestNode("header", undefined, "request-hero");
+  const image = requestCover(row); if (image) hero.append(image);
+  const text = requestNode("div");
+  text.append(requestNode("h3", row.year ? `${requestAskTitle(row)} (${row.year})` : requestAskTitle(row)));   // the only place the title appears
+  const meta = [catalogue.genre, catalogue.duration && `${Math.round(catalogue.duration / 60)} min`].filter(Boolean).join(" · ");
+  if (meta) text.append(requestNode("small", meta));
+  if (catalogue.description) text.append(requestNode("p", catalogue.description));
+  hero.append(text); panel.append(hero);
+  // Demande: who, when, what was asked, the member's note. One line.
+  const ask1 = requestNode("p", undefined, "request-ask");
+  ask1.append(requestNode("b", say("Request", "Demande")), requestNode("span", row.requester), requestNode("span", requestAgo(row.created)),
+    requestNode("strong", requestAskScope(ask) + (rows.some(r => r.follow_requested) ? say(" · follow the rest", " · suivre la suite") : "")));
+  ask1.children[2].title = new Date(row.created * 1000).toLocaleString();
+  if (row.note) ask1.append(requestNode("q", row.note, "request-ask-note"));
+  panel.append(ask1);
+  if (row.in_library) panel.append(requestNode("p", say("Already in the Library.", "Déjà dans la bibliothèque.")));
+  const optionsOf = r => {
+    let found = requestReview.wishResults.get(r.id) || r.releases || [];
+    if (r.infohash && !found.some(o => o.hash === r.infohash)) found = [...found, {hash: r.infohash, name: r.release, size: r.chosen_size ?? r.size, score: r.score}];
+    return found;
+  };
+  const chosenOf = r => optionsOf(r).find(o => o.hash === (requestReview.picks.get(r.id) ?? r.preselected ?? r.infohash));
+  const checked = r => requestReview.checks.has(r.id) ? requestReview.checks.get(r.id) : !!chosenOf(r);
+  const selection = () => rows.flatMap(r => checked(r) && chosenOf(r) ? [{row: r, release: chosenOf(r)}] : []);
+  const covering = r => (chosenOf(r)?.covered_request_ids || [r.id]).filter(id => rows.some(x => x.id === id));
+  function toggle(r, value) { for (const id of covering(r)) requestReview.checks.set(id, value); draw(); }
+  function pick(r, hash) {
+    const release = optionsOf(r).find(o => o.hash === hash), covered = release.covered_request_ids || [r.id];
+    for (const {row: sibling, release: old} of selection()) {
+      if (!covered.includes(sibling.id) && old.covered_request_ids?.some(id => covered.includes(id))) {
+        const pack = sibling.releases.find(o => o.covered_request_ids?.length === 1);
+        requestReview.picks.set(sibling.id, pack?.hash || "");
+      }
+    }
+    for (const id of covered) { requestReview.picks.set(id, hash); if (rows.some(x => x.id === id)) requestReview.checks.set(id, true); }
+    requestReview.picks.set(r.id, hash); requestReview.checks.set(r.id, true);
+    requestReview.changing = ""; draw();
+  }
+  const description = requestNode("p"), feedback = requestNode("p", "", "field-error");
+  feedback.setAttribute("role", "alert");
+  if (row.origin === "wish") {
+    const search = requestNode("input"); search.value = row.title; search.type = "search";
+    search.setAttribute("aria-label", say("Find a release", "Chercher une release"));
+    panel.append(search, requestButton(say("Find releases", "Chercher les releases"), e => guard(async () => {
+      const client = requestReview.client;
+      const result = await api("requests/releases?" + new URLSearchParams({q: search.value, client_id: client}));
+      if (!panel.contains(search) || requestReview.client !== client) return;
+      requestReview.wishResults.set(row.id, result.releases); requestReview.picks.set(row.id, ""); draw();
+    }, e.currentTarget)));
+  }
+  // À télécharger: one row per asked season (or the film), the release it will use.
+  const download = requestNode("section", undefined, "request-download"), impact = requestNode("div", undefined, "request-impact");
+  const leftover = requestNode("fieldset", undefined, "request-leftover");
+  const storageControls = requestNode("div"); storageControls.id = "request-storage";
+  const reason = requestNode("textarea"); reason.maxLength = 500; reason.placeholder = say("Note for the member", "Note pour le membre"); reason.setAttribute("aria-label", reason.placeholder);
+  const buttons = requestNode("div", undefined, "toolbar request-send");
+  let send;
+  // A season with no pack is "airing" (episodes out), "unaired" (nothing yet), "impossible" or "none" (the server says which).
+  const kindOf = r => chosenOf(r) ? "pack" : (r.airing || "none");
+  const waits = r => kindOf(r) === "airing" || kindOf(r) === "unaired";
+  const airingSeries = rows.some(r => kindOf(r) === "airing");   // the airing rule, decided by the server (row.airing)
+  const episodesOk = multi && /^tv-/.test(row.film);   // a Member follow by episodes needs the series' TMDb id
+  const followMode = () => !airingSeries ? "none" : requestReview.follow.get(ask.id) ?? (rows.some(r => r.follow_requested) ? "seasons" : "none");
+  const waitingSeasons = () => followMode() === "none" ? [] : rows.filter(waits).map(requestSeasonOf);
+  const episodeRows = () => followMode() === "episodes" ? rows.filter(r => kindOf(r) === "airing") : [];
+  const followRows = () => followMode() === "seasons" ? rows.filter(waits) : [];
+  const episodeRelease = r => ({hash: `eps-${r.id}`, name: `${requestAskTitle(r)} S${String(requestSeasonOf(r)).padStart(2, "0")} ${say("episodes", "épisodes")}`, size: r.episodes.size, category: 5000, tracker: "c411", covered_request_ids: [r.id]});
+  const everything = () => [...selection(), ...episodeRows().map(r => ({row: r, release: episodeRelease(r)}))];
+  const act = (path, label, cls) => buttons.append(requestButton(label, async () => {
+    const client = requestReview.client, destination = requestReview.destination;
+    if (client !== requestClient() || shellState.clientBusy) return;
+    for (const b of buttons.children) b.disabled = true;
+    try {
+      if (path === "accept") {
+        const chosen = selection(), sends = [...new Map(chosen.map(s => [s.release.hash, s])).values()];
+        // Only the checked rows go: the server sends nothing else of this ask.
+        const result = await api("requests/asks/answer", {
+          ask: rows.map(r => r.id),
+          sends: sends.map(s => ({id: s.row.id, infohash: s.release.hash, covered_request_ids: s.release.covered_request_ids})),
+          follow: followMode() === "none" ? null : {mode: followMode(), seasons: waitingSeasons()},
+          leftover: requestReview.leftover === "refuse" ? "refuse" : "keep", leftover_ids: leftoverRows().map(r => r.id),
+          note: reason.value, client_id: client, destination,
+        });
+        if (result.requests.some(r => r.state === "send_failed")) toast(say("A send failed. Check the client and retry.", "Un envoi a échoué. Vérifiez le client et réessayez."), "bad");
+      } else for (const r of rows) await api(`requests/${r.id}/refuse`, {infohash: "", note: reason.value, client_id: client, destination});
+      await loadRequests();
+    } catch (error) { toast(error.message, "bad"); await loadRequests(); }
+  }, cls));
+  act("accept", "", "primary"); send = buttons.lastChild;
+  act("refuse", multi ? say("Refuse the request", "Refuser la demande") : say("Refuse", "Refuser"));
+  const events = rows.flatMap(r => r.events.map(e => ({...e, season: multi ? `S${requestSeasonOf(r)} · ` : ""}))).sort((a, b) => a.at - b.at);
+  const timeline = requestNode("details"), items = requestNode("ol");
+  const seen = new Set();
+  for (const e of events) { const k = `${e.at}|${e.state}`; if (multi && seen.has(k)) continue; seen.add(k);
+    items.append(requestNode("li", `${new Date(e.at * 1000).toLocaleString()} · ${requestState(e.state)} ${e.note || ""}`)); }
+  timeline.append(requestNode("summary", say("History", "Historique")), items);
+  const followBlock = requestNode("fieldset", undefined, "request-follow-block");
+  const match = requestNode("div");   // a Wish: the film its chosen release was matched to
+  panel.append(match, download, followBlock, leftover, storageControls, impact, reason, feedback, buttons, timeline);
+
+  const packIds = () => new Set(selection().flatMap(s => s.release.covered_request_ids || [s.row.id]));
+  // Rows nothing will happen to: unchecked packs and seasons with nothing, unless the owner chose to leave them pending.
+  const leftoverRows = () => rows.filter(r => !packIds().has(r.id) && (kindOf(r) === "pack" || kindOf(r) === "none" || kindOf(r) === "impossible"));
+  function draw() {
+    const packs = selection(), active = everything(), sizes = new Map(active.map(s => [s.release.hash, s.release.size]));
+    const total = [...sizes.values()].reduce((n, v) => n + v, 0), count = packs.length;
+    const eps = episodeRows(), follows = followRows(), epCount = eps.reduce((n, r) => n + r.episodes.count, 0);
+    match.replaceChildren();
+    const card = row.origin === "wish" ? chosenOf(row)?.catalogue : null;
+    if (card) {
+      const found = requestNode("div", undefined, "request-hero"), info = requestNode("div"), img = requestCover(card);
+      if (img) found.append(img);
+      info.append(requestNode("strong", [card.title, card.year].filter(Boolean).join(" ")));
+      if (card.description) info.append(requestNode("p", card.description));
+      found.append(info); match.append(found);
+    }
+    download.replaceChildren(requestNode("h3", say("To download", "À télécharger")));
+    const table = requestNode("table", undefined, "request-ask-table"), head = table.createTHead().insertRow();
+    const cols = [["", "request-col-check"], [multi ? say("Season", "Saison") : "", "request-col-season"], ["Release", ""], [say("Size", "Taille"), "request-col-size"], ["", "request-col-action"]];
+    for (const [label, cls] of cols) { const th = requestNode("th", label, cls); th.scope = "col"; head.append(th); }
+    head.cells[0].append(requestNode("span", say("Included", "Inclus"), "sr-only"));
+    head.cells[4].append(requestNode("span", say("Change", "Changer"), "sr-only"));
+    const body = table.createTBody(), done = new Set();
+    const capital = text => text.replace(/^./, c => c.toLocaleUpperCase());
+    for (const r of rows) {
+      if (done.has(r.id)) continue;
+      const release = chosenOf(r), span = release ? covering(r) : [r.id];
+      span.forEach(id => done.add(id));
+      const seasons = span.map(id => requestSeasonOf(rows.find(x => x.id === id))).sort((x, y) => x - y);
+      const tr = body.insertRow(), kind = kindOf(r), on = kind === "pack" && checked(r);
+      tr.classList.toggle("request-off", !on && kind === "pack");
+      const box = requestNode("input"); box.type = "checkbox"; box.checked = on; box.disabled = kind !== "pack";
+      box.setAttribute("aria-label", multi ? say(`Include ${requestSeasonList(seasons)}`, `Inclure ${requestSeasonList(seasons)}`) : say("Include", "Inclure"));
+      box.onchange = () => toggle(r, box.checked);
+      tr.insertCell().append(box); tr.cells[0].className = "request-col-check";
+      const season = tr.insertCell(); season.className = "request-col-season"; if (multi) season.textContent = capital(requestSeasonList(seasons));
+      const name = tr.insertCell(); name.className = "request-col-release";
+      const size = tr.insertCell(); size.className = "request-col-size";
+      if (kind === "pack") {
+        const label = requestNode("span", requestShort(release.name), "request-release-name"); label.title = release.name;
+        name.append(label);
+        if (release.tracker) name.append(requestNode("span", release.tracker, `tag tracker ${release.tracker === "c411" ? "c411" : "indexer"}`));
+        if (release.published) name.append(requestNode("small", say("published ", "publiée le ") + new Date(release.published * 1000).toLocaleDateString(say("en", "fr"), {day: "numeric", month: "short", year: "numeric"})));
+        size.textContent = requestGio(release.size);
+      } else if (kind === "impossible") {
+        name.append(requestNode("span", say("Impossible season", "Saison impossible"), "request-nopack"),
+          requestNode("small", say("The series has no such season, nothing can be downloaded. Refuse it or leave it pending.", "La série n’a pas de saison de ce numéro : rien à télécharger. À refuser ou à laisser en attente.")));
+        size.textContent = "—";
+      } else if (kind === "none" && optionsOf(r).length) {
+        name.append(requestNode("span", say("Choose a release", "Choisir une release"), "request-nopack"));   // a Wish's search results
+        size.textContent = "—";
+      } else if (kind === "none") {
+        name.append(requestNode("span", say("No pack", "Aucun pack"), "request-nopack"), requestNode("small", say("No release found on the Indexers · left out", "Aucune release trouvée sur les indexers · exclue")));
+        size.textContent = "—";
+      } else {
+        const airing = kind === "airing";
+        name.append(requestNode("span", airing ? say(`Airing · ${r.episodes.count} episodes out`, `En diffusion · ${r.episodes.count} épisodes sortis`) : say("Not aired yet", "Pas encore diffusée"), "request-airing"),
+          requestNode("small", airing ? say("No complete pack yet", "Pas encore de pack complet") + say(" · last episode ", " · dernier épisode le ") + new Date(r.episodes.last * 1000).toLocaleDateString(say("en", "fr"), {day: "numeric", month: "short"}) : say("Nothing on the Indexers yet", "Rien sur les indexers pour l’instant")));
+        name.append(requestNode("small", followMode() === "none" ? say("Not followed · stays pending", "Non suivie · reste en attente") : say("Covered by the series follow", "Couverte par le suivi de la série"), "request-covered"));
+        size.textContent = "—";
+      }
+      const action = tr.insertCell(); action.className = "request-col-action";
+      const change = requestButton(say("Change", "Changer"), () => { requestReview.changing = requestReview.changing === r.id ? "" : r.id; draw(); });
+      change.setAttribute("aria-expanded", String(requestReview.changing === r.id)); action.append(change);
+      tr.dataset.id = r.id;
+      if (requestReview.changing === r.id) {
+        const picker = body.insertRow(); picker.className = "request-picker";
+        const cell = picker.insertCell(); cell.colSpan = cols.length;
+        const found = optionsOf(r);
+        cell.append(requestNode("h4", multi ? say(`Release for ${requestSeasonList(seasons)}`, `Release pour ${requestSeasonList(seasons)}`) : say("Choose a release", "Choisir une release")));
+        if (found.length) cell.append(requestReleaseTable(found, release?.hash, hash => pick(r, hash)));
+        else cell.append(requestNode("p", say("No matching release.", "Aucune release correspondante.")));
+        if (release?.tracker === "c411") cell.append(requestButton(say("Read the torrent description", "Lire la description du torrent"), e => guard(async () => {
+          const result = await api(`requests/releases/${release.hash}/description?client_id=${encodeURIComponent(requestReview.client)}`);
+          description.textContent = result.unavailable ? say("Description unavailable.", "Description indisponible.") : result.text;
+        }, e.currentTarget)), description);
+      }
+    }
+    download.append(requestNode("div", undefined, "request-comparison request-ask-scroll"));
+    download.lastChild.append(table);
+    // The unchecked seasons: wait or refuse.
+    const left = leftoverRows();
+    leftover.replaceChildren(); leftover.hidden = !multi || !left.length;
+    if (!leftover.hidden) {
+      const legend = requestNode("legend", left.length === 1 ? say("1 season not sent", "1 saison non envoyée") : say(`${left.length} seasons not sent`, `${left.length} saisons non envoyées`));
+      leftover.append(legend);
+      for (const [value, label] of [["wait", say("Leave pending", "Laisser en attente")], ["refuse", say("Refuse", "Refuser")]]) {
+        const input = requestNode("input"); input.type = "radio"; input.name = "request-leftover"; input.checked = requestReview.leftover === value;
+        input.onchange = () => { requestReview.leftover = value; draw(); };
+        const lab = requestNode("label"); lab.append(input, document.createTextNode(label)); leftover.append(lab);
+      }
+    }
+    // Suivre la série: only for an airing series. Covers the current season and the next ones.
+    followBlock.replaceChildren(); followBlock.hidden = !airingSeries;
+    if (airingSeries) {
+      const legend = requestNode("legend", say("Follow the series", "Suivre la série")), tip = document.createElement("span");
+      tip.innerHTML = TLInfo.html(say("The follow covers the current season and the next ones. Complete seasons: each new full season pack becomes a pending request, charged to the member's quota when you send it. Episodes as they air: the episodes already out are sent now, then each new episode automatically; every download is charged to the member's quota. Do not follow: only the checked seasons are sent.",
+        "Le suivi couvre la saison en cours et les suivantes. Saisons complètes : chaque nouveau pack de saison complète devient une demande à valider, facturée au quota du membre quand vous l’envoyez. Épisodes à la diffusion : les épisodes déjà sortis sont envoyés maintenant, puis chaque nouvel épisode part tout seul ; chaque téléchargement est facturé au quota du membre. Ne pas suivre : seules les saisons cochées sont envoyées."), say("More info", "Plus d’infos"));
+      legend.append(" ", tip.firstChild); followBlock.append(legend);
+      const outNow = rows.filter(r => kindOf(r) === "airing"), outCount = outNow.reduce((n, r) => n + r.episodes.count, 0), outSize = outNow.reduce((n, r) => n + r.episodes.size, 0);
+      for (const [value, label, hint] of [
+        ["seasons", say("Complete seasons", "Saisons complètes"), say("each new full season pack becomes a request", "chaque nouveau pack de saison complète devient une demande")],
+        ["episodes", say("Episodes as they air", "Épisodes à la diffusion"), episodesOk ? say(`${outCount} episodes already out · ${requestGio(outSize)}, then each new one`, `${outCount} épisodes déjà sortis · ${requestGio(outSize)}, puis chaque nouveau`) : say("needs TMDb to identify the series", "demande que TMDb identifie la série")],
+        ["none", say("Do not follow", "Ne pas suivre"), ""]]) {
+        const input = requestNode("input"); input.type = "radio"; input.name = "request-follow"; input.checked = followMode() === value; input.disabled = value === "episodes" && !episodesOk;
+        input.onchange = () => { requestReview.follow.set(ask.id, value); draw(); };
+        const lab = requestNode("label"); lab.append(input, requestNode("span", label)); if (hint) lab.append(requestNode("small", hint)); followBlock.append(lab);
+      }
+    }
+    // The one button: what it sends, what it follows. The episodes already out count in the total and in the quota card.
+    const packsTotal = [...new Map(packs.map(s => [s.release.hash, s.release.size])).values()].reduce((n, v) => n + v, 0);
+    const packText = !count ? "" : !multi ? say("Send", "Envoyer") : count === 1 ? `${say("Send season", "Envoyer la saison")} ${requestSeasonOf(packs[0].row)}` : `${say("Send", "Envoyer")} ${count} ${say("seasons", "saisons")}`;
+    const followText = followMode() === "none" ? "" : say("follow the series", "suivre la série") + (eps.length ? ` · ${epCount} ${say("episodes already out", "épisodes déjà sortis")} · ${requestGio(total - packsTotal)}` : "");
+    send.textContent = !count && !followText ? say("Nothing to send", "Rien à envoyer")
+      : [count ? `${packText} · ${requestGio(packsTotal)}` : "", followText ? `${count ? "+ " : ""}${count ? followText : capital(followText)}` : ""].filter(Boolean).join(" ");
+    requestReview.updateImpact = () => {
+      void loadRequestStorage(active[0]?.release.category || row.releases?.[0]?.category || "", active);
+      requestCapacity(active); requestImpact(impact, active);
+      send.disabled = (!count && followMode() === "none") || (requestReview.destinationId && (!requestReview.destination || !requestReview.storage)) ||
+        requestDiskImpact(active).some(d => d.stale || d.free == null || d.bytes == null || d.bytes > d.free);
+    };
+    for (const b of buttons.children) if (b !== send) b.disabled = false;
+    requestReview.updateImpact();
+  }
+  draw();
 }
 function requestInspector(panel, row) {
   const hero = requestNode("header", undefined, "request-hero");

@@ -1,6 +1,7 @@
 """Members 2 (#129): the sign-in card and Paramètres → Utilisateurs in an actual browser."""
 
 import os
+import re
 import socket
 import threading
 import time
@@ -557,8 +558,8 @@ def test_approver_accepts_a_request_and_sees_it_in_history(tmp_path):
                 page.get_by_label("Server password").fill("test-password-long")
                 page.locator("#login-form button.primary").click()
                 shell_navigate(page, "requests")
-                expect(page.locator(".request-inspector h3").first).to_have_text("Example 2025")
-                page.get_by_role("button", name="Accept", exact=True).click()
+                expect(page.locator(".request-inspector h3").first).to_have_text("Example (2025)")
+                page.get_by_role("button", name=re.compile(r"^Send")).click()
                 expect(page.get_by_text("No Requests here.")).to_be_visible()
                 page.get_by_role("button", name="History", exact=True).click()
                 expect(page.locator(".request-inspector")).to_contain_text("Sent")
@@ -587,9 +588,10 @@ def test_approver_accepts_a_request_and_sees_it_in_history(tmp_path):
                 page.get_by_role("button", name="Pending", exact=True).click()
                 panel = page.locator(".request-inspector")
                 panel.get_by_role("button", name="Find releases").click()
-                panel.get_by_label("Ponyo.BluRay", exact=False).check()
-                expect(panel.get_by_text("Ponyo match")).to_be_visible()
+                panel.get_by_role("button", name="Change").click()
                 expect(panel.get_by_text("Best score")).to_be_visible()
+                panel.get_by_label("Ponyo.BluRay", exact=False).click()
+                expect(panel.get_by_text("Ponyo match")).to_be_visible()
                 browser.close()
         finally:
             server.should_exit = True

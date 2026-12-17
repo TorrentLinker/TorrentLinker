@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import time
 from typing import Any
+from uuid import uuid4
 
 from torrentlinker import tracker_series_view as view
 from torrentlinker.member_requests import CapReached, FilmAsk
@@ -79,6 +80,7 @@ class SeriesFollows:
             if entry is None:
                 continue
             owned = view._owned(entry, library)
+            ask_id = uuid4().hex
             for n in fresh:
                 if n in owned:
                     continue
@@ -88,6 +90,7 @@ class SeriesFollows:
                         FilmAsk(
                             f"{row['series']}:{n}", f"{entry['title']} · saison {n}",
                             str((entry["meta"] or {}).get("year") or ""), int(packs[n]["size"]),
+                            ask_id, "seasons",
                         ),
                     )  # fmt: skip
                 except (CapReached, ValueError):

@@ -1187,6 +1187,16 @@ def create_app(
             requests, agent_service.feed_control.follows.series, accounts
         )
         member_follow_routes(app, app.state.member_follows)
+        from torrentlinker import series_airing
+
+        def tracker_airing(tmdb: str) -> bool:
+            media = agent_service.media
+            entry = next((e for e in media.series_index() if str(e["tmdb"] or "") == tmdb), None)
+            return entry is not None and series_airing.entry_airing(
+                media, media.agent.setup.settings.default_client_id, entry
+            )
+
+        app.state.member_follows.tracker_airing = tracker_airing
         from torrentlinker.web.member_workspace import member_workspace_routes
 
         member_workspace_routes(app, requests, app.state.request_approval, agent_service.media)

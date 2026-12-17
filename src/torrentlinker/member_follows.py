@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from torrentlinker.member_requests import Requests
@@ -28,6 +29,9 @@ class MemberFollows:
     def __init__(self, requests: Requests, series: Any, accounts: Any) -> None:
         self.requests, self.series, self.accounts = requests, series, accounts
         self.db, self.lock = requests.db, requests.lock
+        # Whether the Trackers show this TMDb series on air, for when TMDb gives no status (set
+        # by the app: `series_airing`).
+        self.tracker_airing: Callable[[str], bool] = lambda tmdb: False
         with self.lock, self.db:
             self.db.executescript(
                 """
@@ -96,12 +100,14 @@ class MemberFollows:
     def follow(
         self, account: str, tmdb: str, *, episodes: bool = False, seasons: list[int] | None = None
     ) -> dict[str, Any]:
-        """Ask to follow an airing series with automatic download. ValueError when TMDb does not
-        say it is airing, or the Member already follows it."""
+        """Ask to follow an airing series with automatic download. ValueError when the series is
+        not airing (TMDb's status, else the Trackers' releases), or the Member already follows
+        it."""
         facts = self.series._facts(tmdb)
         if not facts.get("title"):
             raise KeyError(tmdb)
-        if facts.get("status") not in AIRING:
+        status = facts.get("status")
+        if status not in AIRING and (status or not self.tracker_airing(tmdb)):
             raise ValueError("This series is not airing: ask for its seasons instead.")
         with self.lock, self.db:
             if self.db.execute(

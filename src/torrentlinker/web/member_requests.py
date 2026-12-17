@@ -6,6 +6,8 @@ are checked at sending; a reached cap refuses with its reason and the next reset
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -53,6 +55,32 @@ class Answer(BaseModel):
     client_id: str = Field(default="", max_length=128)
     destination: str = Field(default="", max_length=4096)
     infohash: str = Field(default="", pattern="^([0-9a-fA-F]{40})?$")
+    note: str = Field(default="", max_length=500)
+
+
+class AskSend(BaseModel):
+    id: str = Field(max_length=64)
+    infohash: str = Field(default="", pattern="^([0-9a-fA-F]{40})?$")
+    covered_request_ids: list[str] | None = Field(default=None, max_length=500)
+
+
+class AskFollow(BaseModel):
+    mode: str = Field(pattern="^(seasons|episodes)$")
+    seasons: list[int] = Field(
+        default_factory=list, max_length=100
+    )  # the waiting seasons it covers
+
+
+class AskAnswer(BaseModel):
+    """What the Approver decided for one ask: only the checked rows are sent."""
+
+    ask: list[str] = Field(min_length=1, max_length=100)  # every pending row of the ask
+    sends: list[AskSend] = Field(default_factory=list, max_length=100)
+    follow: AskFollow | None = None
+    leftover: str = Field(default="keep", pattern="^(keep|refuse)$")
+    leftover_ids: list[str] = Field(default_factory=list, max_length=100)
+    client_id: str = Field(default="", max_length=128)
+    destination: str = Field(default="", max_length=4096)
     note: str = Field(default="", max_length=500)
 
 
@@ -181,6 +209,8 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
             len(panel["seasons"]), quote_only=True,
         )["per_season"]  # fmt: skip
         shares = Counter(pack["infohash"] for pack in packs.values() if pack)
+        ask_id = uuid4().hex  # the season rows of this ask are one card for the Approver
+        whole = {s["n"] for s in panel["seasons"]} <= set(body.seasons)
         made, failed = [], ""
         for n in asked["seasons"]:
             pack = packs[n]
@@ -192,7 +222,8 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
                     requests.ask_film(
                         found.account,
                         FilmAsk(f"{body.series}:{n}", f"{panel['title']} · saison {n}",
-                                str(panel["year"]), size),
+                                str(panel["year"]), size, ask_id,
+                                "series" if whole else "seasons", body.follow),
                     )
                 )  # fmt: skip
             except CapReached as error:
@@ -338,6 +369,51 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
             raise HTTPException(400, "Unknown or disabled Torrent Client.") from error
         return client
 
+    def annotate_asks(rows: list[dict], client: str) -> None:
+        """What Demandes needs of a season row: its ask, the ask's scope, and for a season with
+        no pack whether it is airing, not aired, impossible or has nothing (`series_airing`)."""
+        from collections import defaultdict
+
+        from torrentlinker import series_airing as airing
+        from torrentlinker import tracker_series_view as view
+
+        def series_of(row: dict) -> str | None:
+            found = view.split_key(row["film"])
+            return found[0] if found else None
+
+        keys = airing.ask_keys(rows, series_of)
+        index = {e["id"]: e for e in media.series_index()}
+        by_series: dict[str, list[dict]] = defaultdict(list)
+        for row in rows:
+            row["ask_id"] = keys.get(row["id"], "")
+            row["follow_requested"] = bool(row.pop("follow_asked", False))
+            if (series := series_of(row)) is not None:
+                by_series[series].append(row)
+        for series, group in by_series.items():
+            entry = index.get(series)
+            if entry is None:
+                continue
+            known = airing.known_seasons(entry["releases"])
+            asked: dict[str, set[int]] = defaultdict(set)
+            season_of = {r["id"]: view.split_key(r["film"]) for r in group}
+            for row in group:
+                asked[row["ask_id"]].add(season_of[row["id"]][1])  # type: ignore[index]
+            pending = {
+                r["id"]: season_of[r["id"]][1]  # type: ignore[index]
+                for r in group
+                if r["state"] == "pending"
+            }
+            states = airing.entry_states(media, client, entry, set(pending.values()))
+            for row in group:
+                row["scope"] = row["scope"] or airing.infer_scope(asked[row["ask_id"]], known)
+                row["tmdb"] = str(entry["tmdb"] or "")
+                if row["id"] in pending:
+                    state = states[pending[row["id"]]]
+                    if state["kind"] != "pack":
+                        row["airing"] = state["kind"]
+                    if state["episodes"]:
+                        row["episodes"] = state["episodes"]
+
     @app.get("/api/requests/review")
     @needs(Permission.APPROVE)
     def review(client_id: str = "") -> dict:
@@ -441,6 +517,7 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
                     pass
             row["artwork_url"] = (row.get("catalogue") or {}).get("artwork_url", "")
             row["releases"] = [compare_release(r, profile) for r in row["releases"]]
+        annotate_asks(rows, client)
         from torrentlinker.download_queue import entries
 
         queued = [
@@ -628,6 +705,95 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
     @needs(Permission.APPROVE)
     def accept(identifier: str, body: Answer, request: Request) -> dict:
         return answer(identifier, body, request, "accept")
+
+    @app.post("/api/requests/asks/answer")
+    @needs(Permission.APPROVE)
+    def answer_ask(body: AskAnswer, request: Request) -> dict:
+        """Send the checked rows of one ask, optionally follow the series, and refuse or keep
+        the rows not sent. Rows outside `sends` are never touched except as `leftover_ids` says."""
+        from torrentlinker import tracker_series_view as view
+
+        wanted = set(body.ask)
+        rows = {}
+        for identifier in wanted:
+            try:
+                rows[identifier] = requests.get(identifier)
+            except KeyError:
+                raise HTTPException(404, NOT_FOUND) from None
+            if rows[identifier]["state"] != "pending":
+                raise HTTPException(409, "This ask changed. Refresh the review.")
+        outside = [s.id for s in body.sends if s.id not in wanted]
+        outside += [i for i in body.leftover_ids if i not in wanted]
+        if outside:
+            raise HTTPException(409, "These requests are not part of this ask.")
+        if not body.sends and not body.follow:
+            raise HTTPException(409, "Nothing to send.")
+        keys = {i: view.split_key(r["film"]) for i, r in rows.items()}
+        series = {k[0] for k in keys.values() if k}
+        if len(series) > 1:
+            raise HTTPException(409, "An ask names one series.")
+        follow_id = ""
+        account = next(
+            (
+                row["account"]
+                for row in requests.db.execute(
+                    "SELECT account FROM requests WHERE id=?", (body.ask[0],)
+                )
+            ),
+            "",
+        )
+        if body.follow and not series:
+            raise HTTPException(409, "Only a series can be followed.")
+        if body.follow and body.follow.mode == "episodes":
+            tmdb = next(iter(series))[3:] if next(iter(series)).startswith("tv-") else ""
+            if not tmdb:
+                raise HTTPException(
+                    409, "TMDb does not identify this series: follow its complete seasons."
+                )
+            try:  # before anything is sent: a refused follow must not leave a half-done ask
+                made = app.state.member_follows.follow(
+                    account, tmdb, episodes=True, seasons=sorted(set(body.follow.seasons)) or None
+                )
+            except KeyError:
+                raise HTTPException(404, "TMDb does not know this series.") from None
+            except ValueError as error:
+                raise HTTPException(409, str(error)) from error
+            follow_id = made["id"]
+        sent = []
+        for send in body.sends:
+            done = answer(
+                send.id,
+                Answer(
+                    covered_request_ids=send.covered_request_ids, client_id=body.client_id,
+                    destination=body.destination, infohash=send.infohash, note=body.note,
+                ),
+                request,
+                "accept",
+            )  # fmt: skip
+            sent.append(done)
+            if done["state"] == "send_failed":
+                break
+        who = actor(request).account
+        if body.follow:
+            if follow_id:
+                try:
+                    app.state.member_follows.approve(follow_id, who, body.note)
+                except (KeyError, ValueError) as error:
+                    raise HTTPException(409, str(error)) from error
+            else:
+                app.state.series_follows.follow(account, next(iter(series)))
+            for identifier, key in keys.items():  # the follow covers these seasons now
+                if (
+                    key
+                    and key[1] in body.follow.seasons
+                    and requests.get(identifier)["state"] == "pending"
+                ):
+                    requests.move(identifier, "cancelled", who, "Covered by the series follow.")
+        if body.leftover == "refuse":
+            for identifier in body.leftover_ids:
+                if requests.get(identifier)["state"] == "pending":
+                    answer(identifier, Answer(note=body.note), request, "refuse")
+        return {"requests": sent, "follow": follow_id}
 
     @app.post("/api/requests/{identifier}/resolve")
     @needs(Permission.APPROVE)

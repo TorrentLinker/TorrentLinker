@@ -1761,6 +1761,20 @@ class Store:
             ).fetchall()
         return [CatalogueRow(*r) for r in rows]
 
+    def catalogue_published(self, infohashes: list[str]) -> dict[str, float]:
+        """When the Tracker published these torrents (UTC Unix time), where it said."""
+        found: dict[str, float] = {}
+        for start in range(0, len(infohashes), 500):
+            chunk = [h.lower() for h in infohashes[start : start + 500]]
+            with self._lock:
+                rows = self._db.execute(
+                    "SELECT infohash, published_at FROM catalogue WHERE tracker = ?"
+                    f" AND published_at IS NOT NULL AND infohash IN ({','.join('?' * len(chunk))})",
+                    (self.tracker, *chunk),
+                ).fetchall()
+            found.update({r[0].lower(): float(r[1]) for r in rows})
+        return found
+
     def catalogue_seeded(self, categories: tuple[int, ...]) -> list[tuple[CatalogueRow, int]]:
         """Torrents of these categories that have a seeder, each with its insertion order
         (a newer row has a larger one), for the film index."""
