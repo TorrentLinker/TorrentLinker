@@ -162,7 +162,9 @@ async function mediaRenderEpisodes(row) {
     // around it used to throw away the pages read so far, and start again.
     if (revision !== episodeRenderRevision || media.featureId !== row.id) return;
     episodes.push(...(page.episodes || [])); next = page.episodes_next_offset; more = page.episodes_has_more && (page.episodes || []).length > 0;
-    mediaDrawEpisodes(row, detail, episodes);
+    // The header already names every season (season_progress): only the shown season's cards
+    // change, so an open season list stays open while the pages come.
+    root.refreshEpisodes?.();
   }
 }
 function mediaDrawEpisodes(row, detail, episodes) {
@@ -302,6 +304,7 @@ function mediaDrawEpisodes(row, detail, episodes) {
   const season = seasons.includes(previousSeason) ? previousSeason : seasons.includes(detail.season) ? detail.season : seasons[0];
   show(season);
   if (season === previousSeason && previousScroll) list.scrollLeft = previousScroll;
+  root.refreshEpisodes = () => { const left = list.scrollLeft; show(current); list.scrollLeft = left; };
 }
 function mediaFileSize(value) {
   const bytes = Number(value);

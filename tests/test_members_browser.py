@@ -340,7 +340,9 @@ def test_a_member_asks_for_a_tracker_film_and_follows_it_in_the_bell(tmp_path):
                     timeout=15000
                 )
                 feature.get_by_role("button", name="Ask the owner").click()
-                expect(feature.get_by_text("Pending", exact=True)).to_be_visible()
+                # The ask takes its snapshot before answering in tests (conftest): as slow as
+                # the panel above on a busy machine.
+                expect(feature.get_by_text("Pending", exact=True)).to_be_visible(timeout=15000)
                 [asked] = app.state.requests.mine(lea)
                 assert asked["state"] == "pending" and asked["size"] == 7 * 10**9
 
