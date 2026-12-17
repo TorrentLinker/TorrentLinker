@@ -426,6 +426,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         self.create_ratings()
         self.create_films()
         self.create_series()
+        self.forget_tr4ker()
         from torrentlinker.curated_catalogue import import_media
 
         import_media(self.db)

@@ -560,3 +560,28 @@ def test_desktop_browser_opens_both_tracker_grids(qtbot, tmp_path, request):
         wait_js(qtbot, view, "media.gridMode && media.homeReturn.tracker==='tracker-upgrades'")
     finally:
         view.close()
+
+
+def test_reopening_forgets_the_tr4ker_releases_and_their_answers(library):
+    from torrentlinker.media import MediaLibrary
+
+    with library.db:
+        for table in ("film_release", "series_release"):
+            library.db.executemany(
+                f"INSERT INTO {table}(tracker, infohash, name) VALUES (?, ?, 'Example.2024')",
+                [("tr4ker", "a" * 40), ("c411", "b" * 40)],
+            )
+        library.db.executemany(
+            "INSERT INTO media_options VALUES (?, ?)",
+            [
+                ('tracker-upgrade:default:["example", "2024"]', '{"tracker": "tr4ker"}'),
+                ('tracker-upgrade:default:["other", "2024"]', '{"tracker": "c411"}'),
+            ],
+        )
+    MediaLibrary(library.agent).db.close()
+    for table in ("film_release", "series_release"):
+        trackers = {r[0] for r in library.db.execute(f"SELECT tracker FROM {table}")}
+        assert trackers == {"c411"}
+    kept = {r[0] for r in library.db.execute("SELECT key FROM media_options")}
+    assert 'tracker-upgrade:default:["other", "2024"]' in kept
+    assert 'tracker-upgrade:default:["example", "2024"]' not in kept

@@ -203,6 +203,16 @@ class TrackerFilms(TrackerRows, AgeRatings):
             if "source" not in {r[1] for r in self.db.execute("PRAGMA table_info(film_c411)")}:
                 self.db.execute("ALTER TABLE film_c411 ADD COLUMN source TEXT NOT NULL DEFAULT ''")
 
+    def forget_tr4ker(self) -> None:
+        """tr4ker is gone (ADR-0031): the releases this cache kept from it, and the upgrade
+        answers built from them, go too. Without this, Requests and Media still offered them."""
+        with self.db:
+            for table in ("film_release", "series_release"):
+                self.db.execute(f"DELETE FROM {table} WHERE tracker = 'tr4ker'")
+            self.db.execute(
+                "DELETE FROM media_options WHERE key LIKE 'tracker-%' AND body LIKE '%tr4ker%'"
+            )
+
     def _films_changed(self) -> None:
         self._films_generation += 1
 
