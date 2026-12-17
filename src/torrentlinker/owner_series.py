@@ -639,7 +639,7 @@ class OwnerSeries:
         media = self.f.service.media
         counts = self._counts(row["tmdb"])
         facts = {"title": row["title"], "year": row["year"], "runtime": row["runtime"],
-                 "kind": "tv"}  # fmt: skip
+                 "kind": "tv", "tmdb": row["tmdb"]}  # fmt: skip
 
         def score(release: dict[str, Any]) -> dict[str, Any]:
             name, size = release["name"], int(release["size"])

@@ -199,6 +199,11 @@ class TrackerFilms(TrackerRows, AgeRatings):
                         f"CREATE INDEX IF NOT EXISTS {table}_{column}_year"
                         f" ON {table}({column} COLLATE NOCASE,year)"
                     )
+            if "original_language" not in {
+                r[1] for r in self.db.execute("PRAGMA table_info(film_meta)")
+            }:
+                # NULL until TMDb has been read again: `original_language` queues those films.
+                self.db.execute("ALTER TABLE film_meta ADD COLUMN original_language TEXT")
             # Which release a film's c411 facts came from (see `_films_save`).
             if "source" not in {r[1] for r in self.db.execute("PRAGMA table_info(film_c411)")}:
                 self.db.execute("ALTER TABLE film_c411 ADD COLUMN source TEXT NOT NULL DEFAULT ''")
@@ -365,9 +370,10 @@ class TrackerFilms(TrackerRows, AgeRatings):
                 rating, by = kept["rating"], "person"
             self.db.execute(
                 "INSERT OR REPLACE INTO film_meta (tmdb, title, original_title, year, overview,"
-                " genres, runtime, rating, rating_by, suggestion, poster, artwork, fetched)"
+                " genres, runtime, rating, rating_by, suggestion, poster, artwork, fetched,"
+                " original_language)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,"
-                " (SELECT artwork FROM film_meta WHERE tmdb=?),?)",
+                " (SELECT artwork FROM film_meta WHERE tmdb=?),?,?)",
                 (
                     tmdb_id,
                     info.title,
@@ -385,6 +391,7 @@ class TrackerFilms(TrackerRows, AgeRatings):
                     POSTER_BASE + raw["poster_path"] if raw.get("poster_path") else "",
                     tmdb_id,
                     time.time(),
+                    str(raw.get("original_language") or ""),
                 ),
             )
         return True
@@ -475,6 +482,21 @@ class TrackerFilms(TrackerRows, AgeRatings):
         for tmdb_id in wanted:
             if tmdb_id in have:
                 continue
+            if stopped := spent():
+                return stopped
+            try:
+                self._fetch_meta(tmdb, tmdb_id)
+            except Exception:
+                failures += 1
+                if failures >= 3:
+                    return "unavailable"
+                continue
+            failures = 0
+            self._films_changed()
+            time.sleep(pause)
+        # Films scored before their original language was stored: read again, one at a time,
+        # at the same pace and within the same budget as the identification above.
+        for tmdb_id in self.language_due("movie"):
             if stopped := spent():
                 return stopped
             try:
@@ -1224,6 +1246,7 @@ class TrackerFilms(TrackerRows, AgeRatings):
                     "overview": (facts["overview"] if facts else "") or "",
                     "genres": genres,
                     "runtime": (facts["runtime"] if facts else 0) or 0,
+                    "original_language": meta["original_language"] if meta else None,
                     "rating": meta["rating"] if meta else None,
                     "poster": (facts["poster"] if facts else "") or "",
                     "releases": [],
@@ -1312,6 +1335,11 @@ class TrackerFilms(TrackerRows, AgeRatings):
             "rating": film["rating"],
             "overview": film["overview"],
         }
+        if film.get("tmdb"):
+            if film.get("original_language") is None:
+                self.want_language("movie", film["tmdb"])
+            elif film["original_language"]:
+                facts["vo"] = film["original_language"]
         scored = []
         for release in film["releases"]:
             result = self._score(preferences, release["name"], release["size"], facts)

@@ -258,6 +258,10 @@ class TrackerSeries(TrackerRows, AgeRatings):
                 self.db.execute(
                     "ALTER TABLE series_meta ADD COLUMN runtime_retry_at INTEGER DEFAULT 0"
                 )
+            if "original_language" not in {
+                r[1] for r in self.db.execute("PRAGMA table_info(series_meta)")
+            }:
+                self.db.execute("ALTER TABLE series_meta ADD COLUMN original_language TEXT")
             if "poster" not in {r[1] for r in self.db.execute("PRAGMA table_info(series_artwork)")}:
                 # Older bindings did not record which URL supplied the cached bytes.
                 self.db.execute("ALTER TABLE series_artwork ADD COLUMN poster TEXT")
@@ -405,7 +409,9 @@ class TrackerSeries(TrackerRows, AgeRatings):
             if kept and kept["rating_by"] == "person":
                 rating, by = kept["rating"], "person"
             self.db.execute(
-                "INSERT OR REPLACE INTO series_meta VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO series_meta (tmdb, title, original_title, year, overview,"
+                " genres, status, rating, rating_by, poster, fetched, runtime_retry_at,"
+                " original_language) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     tmdb_id, info.title, info.original_title, info.year, info.overview,
                     json.dumps(
@@ -414,7 +420,7 @@ class TrackerSeries(TrackerRows, AgeRatings):
                     ),
                     str(raw.get("status") or ""), rating, by,
                     POSTER_BASE + raw["poster_path"] if raw.get("poster_path") else "",
-                    time.time(), retry_at,
+                    time.time(), retry_at, str(raw.get("original_language") or ""),
                 ),
             )  # fmt: skip
             self.db.execute("DELETE FROM series_season WHERE tmdb=?", (tmdb_id,))
@@ -539,6 +545,23 @@ class TrackerSeries(TrackerRows, AgeRatings):
             try:
                 self._series_fetch_meta(tmdb, tmdb_id)
                 have.add(tmdb_id)
+            except Exception:
+                failures += 1
+                if failures >= 3:
+                    return "unavailable"
+                continue
+            failures = 0
+            self._series_changed()
+            time.sleep(pause)
+        # Series scored before their original language was stored: read again, one at a time,
+        # at the same pace and within the same budget as above.
+        for tmdb_id in self.language_due("tv"):
+            if stop.is_set():
+                return "cancelled"
+            if time.monotonic() - started > budget:
+                return "limit"
+            try:
+                self._series_fetch_meta(tmdb, tmdb_id)
             except Exception:
                 failures += 1
                 if failures >= 3:
@@ -1215,10 +1238,13 @@ class TrackerSeries(TrackerRows, AgeRatings):
 
         def release_score(release: dict[str, Any]) -> dict[str, Any]:
             runtime = release.get("runtime_minutes")
+            language = self.original_language(
+                "tv", "", str(release.get("title") or ""), str(release.get("year") or "")
+            )
             facts = estimate(
                 release["name"],
                 release["size"],
-                {"kind": "tv", "runtime": runtime},
+                {"kind": "tv", "runtime": runtime, "vo": language},
                 pack_runtime=runtime if release["pack"] in {"season", "complete"} else None,
             )
             found = score(facts, preferences)

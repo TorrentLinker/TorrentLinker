@@ -140,12 +140,67 @@ class TrackerRows:
 
     # -- Scoring ----------------------------------------------------------------------------
 
-    @staticmethod
-    def _score(preferences, name: str, size: int, facts: dict[str, Any]) -> dict[str, Any]:
+    def _score(self, preferences, name: str, size: int, facts: dict[str, Any]) -> dict[str, Any]:
         from torrentlinker.release_score.estimate import estimate
         from torrentlinker.release_score.service import score
 
-        return score(estimate(name, size, facts), preferences)
+        return score(estimate(name, size, self._with_language(facts)), preferences)
+
+    def _with_language(self, facts: dict[str, Any]) -> dict[str, Any]:
+        """The facts with the film's or series' original language as `vo`, when the index
+        knows it (by TMDb id, else by title and year), so ReleaseScore can skip the MULTI
+        criterion for a French original."""
+        if facts.get("vo"):
+            return facts
+        kind = "tv" if facts.get("kind") == "tv" else "movie"
+        language = self.original_language(
+            kind,
+            str(facts.get("tmdb") or facts.get("tmdb_id") or ""),
+            str(facts.get("title") or ""),
+            str(facts.get("year") or ""),
+        )
+        return {**facts, "vo": language} if language else facts
+
+    def want_language(self, kind: str, tmdb_id: str) -> None:
+        """Queue a TMDb id whose original language is unknown for the next metadata refresh.
+        Nothing is asked of TMDb here: scoring never waits for the network."""
+        queue = self.__dict__.setdefault("_language_wanted", {"movie": set(), "tv": set()})
+        queue[kind].add(tmdb_id)
+
+    def language_due(self, kind: str) -> list[str]:
+        """The queued ids of a kind, taken off the queue (scoring queues them again if the
+        refresh could not read them)."""
+        queue = self.__dict__.setdefault("_language_wanted", {"movie": set(), "tv": set()})
+        due = sorted(queue[kind])
+        queue[kind].clear()
+        return due
+
+    def original_language(self, kind: str, tmdb: str = "", title: str = "", year: str = "") -> str:
+        """TMDb's original_language of a film (`movie`) or series (`tv`) from the index; "" when
+        unknown. A row stored before the column existed queues its id for a refresh."""
+        meta, named = (
+            ("series_meta", "series_title") if kind == "tv" else ("film_meta", "film_title")
+        )
+        key = None
+        if not tmdb and title:
+            from torrentlinker.tracker_series import series_key
+
+            key = series_key(title, year) if kind == "tv" else film_key(title, year)
+        with self.lock:
+            if key is not None:
+                found = self.db.execute(f"SELECT tmdb FROM {named} WHERE tkey=?", (key,)).fetchone()
+                tmdb = found[0] if found else ""
+            if not tmdb:
+                return ""
+            row = self.db.execute(
+                f"SELECT original_language FROM {meta} WHERE tmdb=?", (tmdb,)
+            ).fetchone()
+        if row is None:
+            return ""
+        if row[0] is None:
+            self.want_language(kind, tmdb)
+            return ""
+        return str(row[0])
 
     def _latest(
         self, setup, indexer, known: set[str], stop: threading.Event
@@ -245,6 +300,7 @@ class TrackerRows:
                 "genres": [g.strip() for g in str(film.get("genre") or "").split(",") if g],
                 "rating": film.get("rating"),
                 "overview": film.get("description") or "",
+                "tmdb": str(film.get("tmdb_id") or ""),
             },
         )
         return entry

@@ -289,6 +289,8 @@ class Operations:
         self.uploads = Uploads(setup, self.library)
         self.candidates: dict[str, Candidate] = {}
         self.score_listings: dict[str, dict] = {}
+        # (kind, title, year) -> TMDb's original language of that title, "" when unknown.
+        self.title_language: Callable[[str, str, str], str] | None = None
         self.detail_workspace: DetailsWorkspace | None = None
         self.rows: list[dict[str, Any]] = []
         self.observed: list[Torrent] = []
@@ -687,6 +689,14 @@ class Operations:
                 if indexer.is_c411 and row["hash"] in page.details
                 else {}
             )
+            if listing.get("title") and self.title_language is not None:
+                language = self.title_language(
+                    "tv" if listing.get("kind") == "tv" else "movie",
+                    str(listing["title"]),
+                    str(listing.get("year") or ""),
+                )
+                if language:
+                    listing = {**listing, "vo": language}
             self.score_listings[row["hash"]] = listing
             row["release_score"] = score(
                 release_estimate(row["title"], row["size"], listing),

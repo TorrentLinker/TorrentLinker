@@ -978,8 +978,12 @@ class Follows:
             "year": row["year"],
             "runtime": row["runtime"],
             "kind": "movie",
+            "tmdb": row["tmdb"],
         }
-        result = score(estimate(c["name"], c["size"], facts), self._preferences(row["profile"]))
+        result = score(
+            estimate(c["name"], c["size"], self.service.media._with_language(facts)),
+            self._preferences(row["profile"]),
+        )
         return {**c, "score": result.get("score"), "color": result.get("color", "grey")}
 
     def _allowed(self, row: dict[str, Any], pool: list[dict[str, Any]]) -> list[dict[str, Any]]:

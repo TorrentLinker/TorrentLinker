@@ -296,11 +296,16 @@ def create_app(
         identifier = identifier or service.settings.default_client_id
         service.settings.profile(identifier)
         if identifier == service.settings.active_client_id:
-            return operations
-        if identifier not in client_operations:
-            client_operations[identifier] = operation_factory(service.for_client(identifier))
-        target = client_operations[identifier]
-        target.setup.settings = service.settings.for_client(identifier)
+            target = operations
+        else:
+            if identifier not in client_operations:
+                client_operations[identifier] = operation_factory(service.for_client(identifier))
+            target = client_operations[identifier]
+            target.setup.settings = service.settings.for_client(identifier)
+        # Search results of a known film or series score with its original language.
+        target.title_language = lambda kind, title, year: agent_service.media.original_language(
+            kind, "", title, year
+        )
         return target
 
     def consent(identifier: str) -> Confirmations:

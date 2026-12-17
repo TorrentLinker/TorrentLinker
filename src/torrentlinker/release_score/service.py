@@ -86,6 +86,8 @@ def details_score(document: dict, preferences: dict, *, title="", size=0, listin
     title = title or document.get("title", "")
     total_size = size or document.get("size") or sum(f[1] for f in files)
     if measured:
+        if listing and listing.get("vo"):
+            measured["vo"] = listing["vo"]  # the film's original language, from TMDb
         measured["anim"] = any(str(g).lower() == "animation" for g in media.get("genres", []))
         ratio = measured["w"] * measured.get("par", 1) / measured["h"]
         measured["aspect"] = (
