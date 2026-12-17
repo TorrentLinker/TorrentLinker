@@ -421,7 +421,7 @@ const viewTabs = {
 };
 const agentTabs = ["connections", "new", "activity"];
 const mediaViewsByKind = {
-  video: ["recent", "continue", "films", "series", "anime", "rated", "unwatched", "all", "tracker", "adult"],
+  video: ["recent", "continue", "films", "series", "rated", "unwatched", "all", "tracker", "adult"],
   music: ["albums", "artists", "tracks"],
 };
 const rememberedTabs = {};

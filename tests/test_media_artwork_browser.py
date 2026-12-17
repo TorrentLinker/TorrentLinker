@@ -154,11 +154,15 @@ def test_posters_are_lazy_sized_images_and_survive_a_reload(tmp_path, root_path)
             assert not [e for e in errors if "401" not in e], errors
             # A signed-in reload on either shelf paints series cards with the full listing held.
             counted.hold_listing.set()
-            for view, title in (("series", "Example Show"), ("anime", "Example Anime")):
-                media_option(page, f'[data-media-view="{view}"]').click()
-                expect(panel.locator(".media-row-card").first).to_contain_text(title)
-                page.reload()
-                expect(panel.locator(".media-row-card").first).to_contain_text(title)
+            media_option(page, '[data-media-view="series"]').click()
+            for title in ("Example Show", "Example Anime"):
+                expect(panel.locator(".media-row-card", has_text=title)).to_have_count(1)
+            # The Animés chip narrows the series to the anime.
+            panel.locator("#media-chips").get_by_role("button", name="Anime").click()
+            expect(panel.locator(".media-row-card").first).to_contain_text("Example Anime")
+            expect(panel.locator(".media-row-card", has_text="Example Show")).to_have_count(0)
+            page.reload()
+            expect(panel.locator(".media-row-card", has_text="Example Show")).to_have_count(1)
             counted.hold_listing.clear()
             browser.close()
     finally:

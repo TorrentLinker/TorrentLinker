@@ -1,22 +1,26 @@
 "use strict";
-/* Tracker Series (ADR-0030, #215): the series the Trackers hold, in the Séries and Anime tabs.
+/* Tracker Series (ADR-0030, #215): the series the Trackers hold, in the Séries tab (anime series included, behind the Animés chip).
    A "Sur le tracker" row and its "Tout voir" page reuse the Tracker Films ones, fed by the series
    routes; a series' banner gets its seasons and episodes. A Member never sees a release.
    Loaded before view.js, so the transport is wrapped before the first request. */
 (() => {
   const TS = {scope: null, by: new Map(), picked: null, loading: new Map()};
   window.TSeries = TS;
-  const inScope = () => TS.scope || (["series", "anime"].includes(media.view) ? media.view : null);
+  const inScope = () => TS.scope || (["series"].includes(media.view) ? media.view : null);
   const owner = () => state.setup?.owner !== false;
   const asRow = item => ({...item, film: item.tseries});
-  const scoped = (path, scope) => path.replace(/^media\/tracker-films/, "media/tracker-series").replace(/\?/, `?scope=${scope}&`);
+  // The Animés and OAV chips follow into the series routes.
+  const scoped = (path, scope) => {
+    const chips = new URLSearchParams(typeof mediaChipQuery === "function" ? mediaChipQuery() : {}).toString();
+    return path.replace(/^media\/tracker-films/, "media/tracker-series").replace(/\?/, `?scope=${scope}&`) + (chips ? `&${chips}` : "");
+  };
 
   // ---- the transport: series come from their own routes, everything else goes on as before ----
   async function mine(request, path, options) {
     const [name, query = ""] = path.split("?"), params = new URLSearchParams(query);
-    if (name === "media/home" && ["series", "anime"].includes(params.get("scope")) && params.get("include") === "tracker") {
+    if (name === "media/home" && ["series"].includes(params.get("scope")) && params.get("include") === "tracker") {
       let landing;
-      try { landing = await request(`media/tracker-series/landing?client_id=${encodeURIComponent(params.get("client_id") || "")}&scope=${params.get("scope")}`, {}); } catch { return {rows: []}; }
+      try { landing = await request(`media/tracker-series/landing?client_id=${encodeURIComponent(params.get("client_id") || "")}&scope=${params.get("scope")}${["anime", "oav"].filter(k => params.get(k)).map(k => `&${k}=${params.get(k)}`).join("")}`, {}); } catch { return {rows: []}; }
       const first = landing.rows.find(row => row.key === "tracker");
       return {rows: first ? [{...first, rows: first.rows.map(asRow), filters: {tracker: "films"}, state: "ready", reason: ""}] : []};
     }

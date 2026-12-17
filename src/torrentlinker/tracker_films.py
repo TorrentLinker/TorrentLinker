@@ -1475,6 +1475,7 @@ class TrackerFilms(TrackerRows, AgeRatings):
             in_library=held,
             release_count=len(film["releases"]),
         )
+        row["anime"], row["oav"] = self.film_traits(film)
         if choose:
             chosen = self._choose(setup, film)
             row.update(
@@ -1521,6 +1522,8 @@ class TrackerFilms(TrackerRows, AgeRatings):
             "artwork_url": "tracker" if film["poster"] else "",
             "available": True,
             "identified": film["identified"],
+            "anime": film.get("anime", False),
+            "oav": film.get("oav", False),
         }
         chosen = film.get("preselected")
         if owner and chosen:
@@ -1556,7 +1559,20 @@ class TrackerFilms(TrackerRows, AgeRatings):
         page["rows"] = [self._film_card(film, actor.owner) for film in page["rows"]]
         return page
 
-    def available_films(self, client_id, setup, actor, **query):
+    @staticmethod
+    def film_traits(film: dict[str, Any]) -> tuple[bool, bool]:
+        """Whether a tracker film is Japanese animation and whether it is an OAV: by the rule the
+        Library uses (genre Animation, original language Japanese standing for the country, which
+        the index does not keep), and by a release named OAV, OVA or OAD."""
+        from pathlib import Path
+
+        from torrentlinker.media import anime_episode
+
+        anime = "Animation" in film["genres"] and film.get("original_language") == "ja"
+        oav = any((found := anime_episode(Path(r["name"]))) and found[1] for r in film["releases"])
+        return anime, bool(oav)
+
+    def available_films(self, client_id, setup, actor, *, anime=None, oav=None, **query):
         hashes, downloading = self._downloading_films(client_id, setup)
         within = [
             (film, held)
@@ -1564,14 +1580,29 @@ class TrackerFilms(TrackerRows, AgeRatings):
             if film["keys"].isdisjoint(downloading)
             and not any(r["hash"].lower() in hashes for r in film["releases"])
         ]
+        if anime is not None or oav is not None:
+            # The Animés and OAV chips of Médias.
+            within = [
+                (film, held)
+                for film, held in within
+                if (traits := self.film_traits(film))
+                and (anime is None or traits[0] == bool(anime))
+                and (oav is None or traits[1] == bool(oav))
+            ]
         return self._seen(client_id, setup, actor, within=within, **query)
 
-    def films_row(self, client_id, actor, waiting: dict[str, Any]) -> dict[str, Any]:
+    def films_row(self, client_id, actor, waiting: dict[str, Any], **chips: bool) -> dict[str, Any]:
         """Médias' "On the tracker" row, from the same index, grouping and rules as the grid
         (decision 22). While the index holds no film it keeps the state `waiting` says."""
         from torrentlinker.media_tracker import ROW_LIMIT
 
-        page = self.available_films(client_id, self.setup(client_id), actor, limit=ROW_LIMIT)  # type: ignore[attr-defined]
+        page = self.available_films(
+            client_id,
+            self.setup(client_id),  # type: ignore[attr-defined]
+            actor,
+            limit=ROW_LIMIT,
+            **chips,
+        )
         if not page["rows"]:
             state = "empty" if self._film_index() else waiting["state"]
             if state == "ready":
@@ -1581,11 +1612,11 @@ class TrackerFilms(TrackerRows, AgeRatings):
                 "rows": [],
                 "total": 0,
                 "state": state,
-                "filters": {"tracker": "films", "view": "tracker-available"},
+                "filters": {"tracker": "films", "view": "tracker-available", **chips},
             }
         return {
             **waiting,
-            "filters": {"tracker": "films", "view": "tracker-available"},
+            "filters": {"tracker": "films", "view": "tracker-available", **chips},
             "total": page["total"],
             "rows": page["rows"],
             "state": "ready",

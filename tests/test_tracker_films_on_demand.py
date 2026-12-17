@@ -145,7 +145,7 @@ def wait_for(condition):
 def test_opening_the_landing_a_grid_or_the_home_starts_the_job_once_per_client(server):
     app, browser, started, release = server
     login(browser)
-    for scope in ("series", "anime", "films"):
+    for scope in ("series", "films"):
         assert browser.get(f"/api/media/home?scope={scope}&include=library").is_success
     assert not app.state.agent_service.jobs.running("films-index", "default")
     for path in (

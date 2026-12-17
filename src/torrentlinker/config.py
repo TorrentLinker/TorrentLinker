@@ -48,6 +48,14 @@ MEDIA_LAYOUTS = ("cinematic", "focus", "horizon")
 MEDIA_HORIZON_VIEWS = ("home", "showcase", "wall")
 
 
+def watched_threshold(data: dict) -> int:
+    """The saved "Marquer comme vu à" share, kept within 80 to 100 percent (95 by default)."""
+    value = data.get("watched_threshold")
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 95
+    return min(100, max(80, value))
+
+
 def media_layout(data: dict) -> str:
     """The saved Media interface. Horizon replaced Collection, whose users keep a grid."""
     value = data.get("media_layout")
@@ -277,6 +285,8 @@ class Settings:
     free_space_margin: float = 0.10  # share of each disk a Plan leaves free
     # Films and series sent to the Torrent Client download in order, to play early.
     sequential_video: bool = True
+    # The share of a video's length (percent) at which the Media player marks it watched.
+    watched_threshold: int = 95
     plan_categories: list[int] | None = None  # categories a Plan draws from; None = all
     plan_options: PlanOptions = field(default_factory=PlanOptions)
     # Normalized title words a Plan must never propose, e.g. ["mein", "kampf"].
@@ -421,6 +431,7 @@ class Settings:
             "uploads": self.uploads,
             "free_space_margin": self.free_space_margin,
             "sequential_video": self.sequential_video,
+            "watched_threshold": self.watched_threshold,
             "plan_categories": self.plan_categories,
             "plan_options": asdict(self.plan_options),
             "plan_exclusions": self.plan_exclusions,
@@ -483,6 +494,7 @@ class Settings:
             uploads=int(data.get("uploads", 0)),
             free_space_margin=float(data.get("free_space_margin", 0.10)),
             sequential_video=data.get("sequential_video", True) is True,
+            watched_threshold=watched_threshold(data),
             plan_categories=(
                 [int(c) for c in data["plan_categories"]]
                 if data.get("plan_categories") is not None

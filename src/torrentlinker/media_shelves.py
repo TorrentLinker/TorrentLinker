@@ -57,7 +57,7 @@ def index(db):
             )
 
 
-def opening(media, client, scope, actor, limit, genres):
+def opening(media, client, scope, actor, limit, genres, anime=None, oav=None):
     from torrentlinker.media import _unfinished_path
 
     settings = media.setup(client).settings
@@ -82,6 +82,8 @@ def opening(media, client, scope, actor, limit, genres):
             sorted(actor.permissions),
             actor.age_limit,
             None if actor.folders is None else sorted(actor.folders),
+            anime,
+            oav,
         ]
     )
     with media.lock, media.db:
@@ -103,7 +105,7 @@ def opening(media, client, scope, actor, limit, genres):
                 (client, filters),
             ).fetchone()
     if cached["plan"] is None:
-        shelves = _group(media, client, scope, folders, sees, limit, genres)
+        shelves = _group(media, client, scope, folders, sees, limit, genres, anime, oav)
         with media.lock, media.db:
             # An edit or rescan deletes the marker. Never reinstall a plan built before it.
             media.db.execute(
@@ -165,7 +167,7 @@ def opening(media, client, scope, actor, limit, genres):
     return {"rows": shelves}
 
 
-def _group(media, client, scope, folders, sees, limit, genres):
+def _group(media, client, scope, folders, sees, limit, genres, anime=None, oav=None):
     from torrentlinker.media import genres_of, is_anime
 
     series_filter = {
@@ -185,9 +187,9 @@ def _group(media, client, scope, folders, sees, limit, genres):
         if record["folder"] not in folders or not sees(record):
             continue
         row = json.loads(record["body"])
-        if scope in {"series", "films", "anime"} and is_anime(row, record["path"]) != (
-            scope == "anime"
-        ):
+        if anime is not None and is_anime(row, record["path"]) != bool(anime):
+            continue
+        if oav is not None and bool(row["oav"]) != bool(oav):
             continue
         row["id"] = record["id"]
         # _series_cards can inherit a poster from another visible episode.
@@ -216,7 +218,9 @@ def _group(media, client, scope, folders, sees, limit, genres):
         recent = film_cards
     else:
         recent = editions(media._fold_series(videos))
-    apart = {"anime": scope == "anime"} if scope in {"anime", "series", "films"} else {}
+    apart = {
+        name: bool(value) for name, value in (("anime", anime), ("oav", oav)) if value is not None
+    }
     if scope == "adult":
         apart = {"adult": True}
     shelves = []
@@ -230,17 +234,11 @@ def _group(media, client, scope, folders, sees, limit, genres):
     add(
         "recent", "", recent, {"view": scope if scope in {"films", "series"} else "recent", **apart}
     )
-    if scope == "anime":
-        for key, oav in (("series", False), ("oav", True)):
-            # Series shelves use episode order rather than the mixed recent order.
-            series = media._series_cards([r for r in videos if r["series"] and r["oav"] == oav])
-            add(key, "", series, {"view": "series", "anime": True, "oav": oav})
-        add("films", "", film_cards, {"view": "films", "anime": True})
 
-    genre_view = {"anime": "all", "adult": "all", "series": "series"}.get(scope, "films")
+    genre_view = {"adult": "all", "series": "series"}.get(scope, "films")
     genre_cards = film_cards if genre_view == "films" else recent
     counts = Counter(genre for row in genre_cards for genre in genres_of(row["genre"]))
-    minimum = 2 if scope in {"series", "anime"} else 3
+    minimum = 2 if scope == "series" else 3
     top = [
         g
         for g, n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:genres]

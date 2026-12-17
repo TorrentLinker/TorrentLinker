@@ -837,6 +837,15 @@ function preferences(form, group) {
       "sequential_video",
       "checkbox",
     );
+    // The share of a video's length after which the player marks it watched (Owner setting).
+    const seen = field(fields, say("Mark as watched at", "Marquer comme vu à"), data, "watched_threshold", "number");
+    seen.min = 80; seen.max = 100; seen.step = 1; seen.value = data.watched_threshold ?? 95;
+    seen.onchange = () => { const v = Math.min(100, Math.max(80, Math.round(Number(seen.value) || 95))); seen.value = v; data.watched_threshold = v; };
+    const seenBox = seen.parentElement, seenTip = element("span");
+    seenTip.innerHTML = TLInfo.html(say("An episode or film counts as watched once playback reaches this share of its length. Lower it if the credits are long. From 80 to 100 %; 95 % by default.", "Un épisode ou un film compte comme vu dès que la lecture atteint cette part de sa durée. Baissez-la si les génériques sont longs. De 80 à 100 % ; 95 % par défaut."), say("More info", "Plus d’infos"));
+    seenBox.classList.add("settings-seen");
+    seenBox.firstChild.after(seenTip.firstChild);
+    seen.after(element("span", "%", "settings-unit"));
     field(fields, say("Language", "Langue"), data, "language", "", [
       ["auto", say("Automatic", "Automatique")],
       ["en", "English"],

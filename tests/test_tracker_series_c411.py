@@ -121,7 +121,7 @@ def test_c411_identifies_series_without_a_key_with_poster_synopsis_genres_and_na
     assert found["meta"]["overview"] == "Synopsis de Arrow."
     assert found["meta"]["poster"].endswith("/Arrow.jpg") and found["meta"]["genres"] == '["Drame"]'
     # Members see it, with the seasons its releases name; Naruto, not listed, stays hidden.
-    cards = {c["title"]: c for c in view.catalogue(series, "default", member(), "series")}
+    cards = {c["title"]: c for c in view.catalogue(series, "default", member())}
     assert set(cards) == {"Arrow"} and cards["Arrow"]["identified"] is True
     panel = view.detail(series, "default", found["id"], member())
     assert [s["n"] for s in panel["seasons"]] == [1, 2, 9]

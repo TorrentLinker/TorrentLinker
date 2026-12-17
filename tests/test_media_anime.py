@@ -1,4 +1,4 @@
-"""Anime has its own Media panel: its series, their OAVs apart, and its films."""
+"""Anime is a filter of Films and Séries: the Animés and OAV chips, no panel of its own."""
 
 import json
 import threading
@@ -24,7 +24,7 @@ def test_c411_details_call_japanese_animation_anime():
     )
 
 
-def test_anime_panel_holds_series_oavs_and_films_that_films_and_series_leave_out(tmp_path):
+def test_anime_and_oav_chips_filter_films_and_series_and_their_rows(tmp_path):
     from torrentlinker.config import Settings
     from torrentlinker.domain import LibraryFolder
     from torrentlinker.web.app import create_app
@@ -56,32 +56,52 @@ def test_anime_panel_holds_series_oavs_and_films_that_films_and_series_leave_out
     with media.db:
         media.db.execute("UPDATE media_items SET body=json_set(body, '$.genre', 'Adventure')")
 
-    def shelf_contents(scope, include):
+    def shelf_contents(scope, include, **chips):
         return [
             (s["key"], s["title"], s["filters"], s["total"], [r["id"] for r in s["rows"]])
-            for s in media.home_rows("default", scope=scope, include=include)["rows"]
+            for s in media.home_rows("default", scope=scope, include=include, **chips)["rows"]
         ]
 
-    for scope in ("series", "anime"):
-        assert shelf_contents(scope, "opening") == shelf_contents(scope, "library")
+    # The first paint (opening) and the full rows agree, with and without chips.
+    for scope in ("films", "series"):
+        for chips in ({}, {"anime": True}, {"oav": True}, {"anime": True, "oav": True}):
+            assert shelf_contents(scope, "opening", **chips) == shelf_contents(
+                scope, "library", **chips
+            )
 
     def titles(**filters):
         return sorted(r["title"] for r in media.listing("default", kind="video", **filters)["rows"])
 
+    # No chip: everything is in Films and Séries, Japanese animation included.
+    assert titles(view="films") == ["Akira", "The Revenant"]
+    assert titles(view="series") == ["Show", "tenjo tenge", "tenjo tenge (OAV)"]
+    # Animés keeps Japanese animation, OAV the OAV only.
     assert titles(view="series", anime=True) == ["tenjo tenge", "tenjo tenge (OAV)"]
     assert titles(view="series", anime=True, oav=True) == ["tenjo tenge (OAV)"]
+    assert titles(view="series", oav=True) == ["tenjo tenge (OAV)"]
     assert titles(view="films", anime=True) == ["Akira"]
-    assert titles(view="films", anime=False) == ["The Revenant"]
     assert titles(view="series", anime=False) == ["Show"]
-    rows = {r["key"]: r for r in media.home_rows("default", scope="anime")["rows"]}
-    assert rows["oav"]["filters"] == {"view": "series", "anime": True, "oav": True}
-    assert [r["title"] for r in rows["series"]["rows"]] == ["tenjo tenge"]
-    assert [r["title"] for r in rows["films"]["rows"]] == ["Akira"]
-    oav = rows["oav"]["rows"][0]
+    # The rows of a view carry the chips into the "see all" filters.
+    rows = {r["key"]: r for r in media.home_rows("default", scope="series", anime=True)["rows"]}
+    assert rows["recent"]["filters"] == {"view": "series", "anime": True}
+    assert sorted(r["title"] for r in rows["recent"]["rows"]) == [
+        "tenjo tenge",
+        "tenjo tenge (OAV)",
+    ]
+    films = media.home_rows("default", scope="films", anime=True)["rows"]
+    assert {r["title"] for row in films for r in row["rows"]} == {"Akira"}
+    everything = media.home_rows("default", scope="films")["rows"]
+    assert {r["title"] for row in everything for r in row["rows"]} == {"Akira", "The Revenant"}
+    # The Reprendre row narrows too.
+    for item in media.listing("default", kind="video", view="series")["rows"]:
+        media.save_progress("default", item["id"], 5, 60, False, account="owner", viewer="")
+    resumed = media.home_rows("default", scope="home", oav=True)["rows"]
+    assert {r["title"] for row in resumed if row["key"] == "continue" for r in row["rows"]} <= {
+        "tenjo tenge (OAV)"
+    }
+    oav = next(r for r in rows["recent"]["rows"] if r["title"].endswith("(OAV)"))
     episodes = media.detail("default", oav["id"])["episodes"]
     assert [(e["season"], e["episode"]) for e in episodes] == [(0, 1)]
-    films = media.home_rows("default", scope="films")["rows"]
-    assert "Akira" not in {r["title"] for row in films for r in row["rows"]}
 
 
 def test_c411_details_decide_over_the_anime_folder(tmp_path):

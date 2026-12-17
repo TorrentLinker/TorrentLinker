@@ -84,6 +84,10 @@ class Watched(MediaClient):
     watched: bool
 
 
+class SeasonWatched(Watched):
+    season: int = Field(ge=0, le=99)
+
+
 class AgeRating(MediaClient):
     rating: Literal["TP", "10", "12", "16", "18"]
 
@@ -359,8 +363,10 @@ def media_routes(app, agent, assistant):
         request: Request,
         client_id: str = "",
         limit: int = Query(20, ge=1, le=50),
-        scope: str = Query("home", pattern="^(home|films|series|anime|adult)$"),
+        scope: str = Query("home", pattern="^(home|films|series|adult)$"),
         include: str = Query("all", pattern="^(all|library|tracker|opening)$"),
+        anime: bool | None = None,
+        oav: bool | None = None,
     ):
         if include in {"all", "tracker"} and scope in {"home", "films"}:
             start_films_index(agent, target(request, client_id))
@@ -371,6 +377,8 @@ def media_routes(app, agent, assistant):
             scope=scope,
             actor=actor(request),
             include=include,
+            anime=anime,
+            oav=oav,
         )
 
     # Tracker Films: the films the Trackers hold, one per film (decisions 7 and 20). The
@@ -489,11 +497,14 @@ def media_routes(app, agent, assistant):
 
     # Tracker Series: what the Trackers hold of series and anime series (#215, #218). The Séries
     # Permission browses the series, the Anime Permission the anime; a Member never gets a release.
-    def series_scope(request: Request, scope: str) -> None:
-        if scope not in {"series", "anime"}:
-            raise HTTPException(400, "Unknown series tab.")
+    def series_scope(request: Request, kind: str = "series") -> None:
+        """The Anime Permission opens anime series, the Series Permission the others: the
+        two tabs are one list, the Permission filters its content."""
+        if kind not in {"series", "anime", "documentary"}:
+            raise HTTPException(400, "Unknown series kind.")
         found = actor(request)
-        if not found.owner and Permission(scope) not in found.permissions:
+        needed = Permission.ANIME if kind == "anime" else Permission.SERIES
+        if not found.owner and needed not in found.permissions:
             raise HTTPException(403, "This is not allowed for your account.")
 
     def series_scorer(chosen: str):
@@ -501,8 +512,7 @@ def media_routes(app, agent, assistant):
 
     @app.get("/api/media/tracker-series/revision")
     @needs(Permission.SERIES, Permission.ANIME)
-    def series_revision(request: Request, client_id: str = "", scope: str = "series"):
-        series_scope(request, scope)
+    def series_revision(request: Request, client_id: str = ""):
         running = agent.jobs.running("series-index", target(request, client_id))
         return media.series_revision_info(running, actor(request).owner)
 
@@ -514,20 +524,25 @@ def media_routes(app, agent, assistant):
 
     @app.get("/api/media/tracker-series/landing")
     @needs(Permission.SERIES, Permission.ANIME)
-    def series_landing(request: Request, client_id: str = "", scope: str = "series"):
+    def series_landing(
+        request: Request,
+        client_id: str = "",
+        anime: bool | None = None,
+        oav: bool | None = None,
+    ):
         from torrentlinker import tracker_series_view as view
 
-        series_scope(request, scope)
         chosen = target(request, client_id)
         start_series_index(agent, chosen)
-        return view.landing(view.catalogue(media, chosen, actor(request), scope))
+        return view.landing(view.catalogue(media, chosen, actor(request), anime, oav))
 
     @app.get("/api/media/tracker-series")
     @needs(Permission.SERIES, Permission.ANIME)
     def series_grid(
         request: Request,
         client_id: str = "",
-        scope: str = "series",
+        anime: bool | None = None,
+        oav: bool | None = None,
         genre: list[str] = Query([], max_length=2),
         sort: str = Query("new", pattern="^(new|shared|year|title)$"),
         q: str = Query("", max_length=200),
@@ -536,10 +551,9 @@ def media_routes(app, agent, assistant):
     ):
         from torrentlinker import tracker_series_view as view
 
-        series_scope(request, scope)
         chosen = target(request, client_id)
         start_series_index(agent, chosen)
-        cards = view.catalogue(media, chosen, actor(request), scope)
+        cards = view.catalogue(media, chosen, actor(request), anime, oav)
         return view.grid(cards, genre, sort, q, offset, limit)
 
     @app.post("/api/media/tracker-series/{identifier}/quote")
@@ -565,7 +579,7 @@ def media_routes(app, agent, assistant):
             found = view.detail(media, chosen, identifier, actor(request), series_scorer(chosen))
         except KeyError:
             raise HTTPException(404, "This series is not on the tracker.") from None
-        series_scope(request, "anime" if found["series_kind"] == "anime" else "series")
+        series_scope(request, found["series_kind"])
         return found
 
     @app.post("/api/media/tracker/{infohash}/download")
@@ -945,6 +959,19 @@ def media_routes(app, agent, assistant):
     def watched(identifier: str, body: Watched, request: Request):
         chosen = item(request, body.client_id, identifier)
         return media.watched(chosen, identifier, body.watched, **who(request))
+
+    @app.post("/api/media/items/{identifier}/season-watched")
+    @needs(*WATCH)
+    def season_watched(identifier: str, body: SeasonWatched, request: Request):
+        """Mark every episode of one season of the item's series, for the caller only. The same
+        Permission as marking one item; a Member or Viewer marks their own."""
+        chosen = item(request, body.client_id, identifier)
+        try:
+            return media.mark_season(
+                chosen, identifier, body.season, body.watched, actor=actor(request), **who(request)
+            )
+        except KeyError:
+            raise HTTPException(404, NOT_FOUND) from None
 
     @app.get("/api/media/playlists")
     @needs(*WATCH)

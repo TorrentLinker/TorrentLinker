@@ -62,6 +62,8 @@ def media():
         entry("c", "Unrated", [release("Unrated.S01", "season", (1,))], rating=None, tmdb="3"),
         entry("d", "Unknown", [release("Unknown.S01", "season", (1,))], tmdb=""),
     ]
+    # Japanese animation, as TMDb describes it: Animation, original language Japanese.
+    series[1]["meta"].update(genres=json.dumps(["Animation"]), original_language="ja")
     return SimpleNamespace(db=db, lock=threading.RLock(), series_index=lambda: series)
 
 
@@ -73,24 +75,30 @@ def titles(cards):
     return [c["title"] for c in cards]
 
 
-def test_the_series_tab_and_the_anime_tab_list_their_own_series(media):
-    assert titles(view.catalogue(media, "c", OWNER_ACTOR, "series")) == [
+def test_the_series_list_holds_every_series_and_the_animes_chip_narrows_it(media):
+    assert titles(view.catalogue(media, "c", OWNER_ACTOR)) == [
+        "Show",
+        "Anime One",
+        "Unrated",
+        "Unknown",
+    ]
+    assert titles(view.catalogue(media, "c", OWNER_ACTOR, anime=True)) == ["Anime One"]
+    assert titles(view.catalogue(media, "c", OWNER_ACTOR, anime=False)) == [
         "Show",
         "Unrated",
         "Unknown",
     ]
-    assert titles(view.catalogue(media, "c", OWNER_ACTOR, "anime")) == ["Anime One"]
 
 
 def test_a_member_sees_identified_series_under_their_age_limit_and_not_the_fully_owned(media):
-    assert titles(view.catalogue(media, "c", member(), "series")) == ["Show", "Unrated"]
-    assert titles(view.catalogue(media, "c", member(1), "series")) == []  # 12 and none: hidden
-    assert titles(view.catalogue(media, "c", member(2), "series")) == ["Show"]  # unrated: hidden
+    assert titles(view.catalogue(media, "c", member())) == ["Show", "Unrated"]
+    assert titles(view.catalogue(media, "c", member(1))) == []  # 12 and none: hidden
+    assert titles(view.catalogue(media, "c", member(2))) == ["Show"]  # unrated: hidden
     for identifier, season in (("m2", 2), ("m3", 3)):
         body = json.dumps({"kind": "video", "series": "Show", "season": season})
         media.db.execute("INSERT INTO media_items VALUES (?, 'c', '/x', ?)", (identifier, body))
-    assert "Show" not in titles(view.catalogue(media, "c", member(), "series"))  # all three owned
-    owner = {c["title"]: c for c in view.catalogue(media, "c", OWNER_ACTOR, "series")}
+    assert "Show" not in titles(view.catalogue(media, "c", member()))  # all three owned
+    owner = {c["title"]: c for c in view.catalogue(media, "c", OWNER_ACTOR)}
     assert owner["Show"]["in_library"] and owner["Show"]["owned_seasons"] == [1, 2, 3]
 
 
@@ -122,12 +130,10 @@ def test_a_hidden_series_is_as_missing_as_an_unknown_one(media):
 
 
 def test_the_landing_has_the_tracker_row_then_a_row_per_genre(media):
-    landing = view.landing(view.catalogue(media, "c", member(), "series"))
+    landing = view.landing(view.catalogue(media, "c", member()))
     assert [r["key"] for r in landing["rows"]] == ["tracker", "genre"]
     assert landing["rows"][1]["title"] == "Drame"
-    page = view.grid(
-        view.catalogue(media, "c", member(), "series"), ["Drame"], "title", "unr", 0, 10
-    )
+    page = view.grid(view.catalogue(media, "c", member()), ["Drame"], "title", "unr", 0, 10)
     assert titles(page["rows"]) == ["Unrated"] and page["total"] == 1
 
 
@@ -184,7 +190,7 @@ def test_partial_season_recommends_only_seeded_missing_episodes_and_keeps_the_pa
     season = owner["seasons"][0]
     assert season["missing_episodes"] == [2] and owner["missing_episode_count"] == 1
     assert any(r["kind"] == "season" for r in season["releases"])
-    cards = view.catalogue(media, "c", OWNER_ACTOR, "series")
+    cards = view.catalogue(media, "c", OWNER_ACTOR)
     assert view.landing(cards)["rows"][0]["rows"][0]["missing_episode_count"] == 1
     assert "missing_episodes" not in view.detail(media, "c", "a", member())["seasons"][0]
     media.db.execute(
@@ -237,7 +243,7 @@ def french_entry(title, original, year, releases=()):
 
 def test_a_french_titled_entry_is_found_in_the_library_by_its_original_title():
     media = simpsons_media()
-    library, _ = view._library_series(media, "c", False)
+    library, _, _ = view._library_series(media, "c", False)
     simpsons = french_entry("Les Simpson", "The Simpsons", "1989")
     assert view._owned(simpsons, library) == {1, 2, 3}
     assert view._owned(french_entry("Les Dalton", "Lucky Luke", "1983"), library) == set()
@@ -245,13 +251,13 @@ def test_a_french_titled_entry_is_found_in_the_library_by_its_original_title():
 
 def test_two_series_sharing_a_french_title_do_not_cross_match():
     media = simpsons_media("Springfield Stories")
-    library, _ = view._library_series(media, "c", False)
+    library, _, _ = view._library_series(media, "c", False)
     assert view._owned(french_entry("Les Simpson", "The Simpsons", "1989"), library) == set()
 
 
 def test_missing_episodes_sees_the_episodes_owned_under_the_original_title():
     media = simpsons_media()
-    _, episodes = view._library_series(media, "c", True)
+    _, episodes, _ = view._library_series(media, "c", True)
     simpsons = french_entry(
         "Les Simpson",
         "The Simpsons",
@@ -260,3 +266,53 @@ def test_missing_episodes_sees_the_episodes_owned_under_the_original_title():
     )
     seasons = {1: {"count": 3, "episodes": [1, 2, 3]}, 2: {"count": 2, "episodes": [1, 2]}}
     assert view.missing_episodes(simpsons, episodes, True, seasons) == {1: [3]}
+
+
+def test_a_tracker_series_is_anime_by_the_librarys_rule_not_by_c411s_category():
+    # c411 files The Simpsons in category 5070 (kind anime); the Library knows it is American.
+    media = simpsons_media()
+    media.db.execute("UPDATE media_items SET body=json_set(body, '$.anime', json('false'))")
+    simpsons = french_entry("Les Simpson", "The Simpsons", "1989")
+    simpsons["kind"] = "anime"
+    simpsons["meta"]["genres"] = json.dumps(["Animation", "Comédie"])  # c411 has no country
+    _, _, held = view._library_series(media, "c", False)
+    assert view.entry_anime(simpsons, held) is False
+    assert view.series_kind(simpsons, False) == "series"
+    # The same Library item, called anime by c411's details, makes the tracker entry anime.
+    media.db.execute("UPDATE media_items SET body=json_set(body, '$.anime', json('true'))")
+    _, _, held = view._library_series(media, "c", False)
+    assert view.entry_anime(simpsons, held) is True
+    # A Library series with no c411 verdict (and not in an Anime folder) decides nothing.
+    media.db.execute("UPDATE media_items SET body=json_remove(body, '$.anime')")
+    _, _, held = view._library_series(media, "c", False)
+    assert held == {} and view.entry_anime(simpsons, held) is True  # the category, as a fallback
+
+
+def test_a_tracker_series_without_a_library_copy_uses_tmdb_then_c411_genres_then_the_category():
+    def tracker(genres, language=None, tmdb="9", kind="anime"):
+        found = entry("x", "X", [], kind=kind, tmdb=tmdb)
+        found["meta"].update(genres=json.dumps(genres), original_language=language)
+        return found
+
+    assert view.entry_anime(tracker(["Animation"], "ja"), {}) is True
+    assert view.entry_anime(tracker(["Animation"], "en"), {}) is False  # Western animation
+    assert view.entry_anime(tracker(["Drame"], "ja"), {}) is False
+    # c411 alone (no TMDb id, so no language): no Animation genre, no anime.
+    assert view.entry_anime(tracker(["Drame"], tmdb=""), {}) is False
+    # Nothing known but the category.
+    assert view.entry_anime(tracker([], tmdb=""), {}) is True
+    assert view.entry_anime(tracker([], tmdb="", kind="series"), {}) is False
+
+
+def test_oav_chip_keeps_the_series_with_an_oav_release_and_the_permission_filters_anime(media):
+    index = media.series_index()
+    index[1]["releases"].append(release("Anime.OAV.2.MULTi", "episode", (0,), 0, 2))
+    assert titles(view.catalogue(media, "c", OWNER_ACTOR, oav=True)) == ["Anime One"]
+    assert titles(view.catalogue(media, "c", OWNER_ACTOR, oav=False)) == [
+        "Show",
+        "Unrated",
+        "Unknown",
+    ]
+    anime_only = Actor("ani", frozenset({Permission.ANIME}))
+    assert titles(view.catalogue(media, "c", anime_only)) == ["Anime One"]  # content filter
+    assert "Anime One" not in titles(view.catalogue(media, "c", member()))

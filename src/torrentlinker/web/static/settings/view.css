@@ -490,3 +490,7 @@ small,
 .feature-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px; }
 .feature-row.child { margin-left: 28px; }
 .feature-row .feature-state { margin-left: auto; font-size: 12px; text-align: right; }
+
+.settings-seen { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.settings-seen input { width: 90px; flex: 0 0 auto; }
+.settings-unit { font-weight: 600; }

@@ -141,6 +141,32 @@ def is_episode(path: Path) -> bool:
     )
 
 
+def place_oavs(oavs: list[dict], episodes: list[dict]) -> list[dict]:
+    """Where each OAV of a series goes in its timeline. Nothing stores which episode an OAV
+    follows, so an OAV is shown after the last season that began in or before the OAV's year
+    (a season or an OAV with no known year does not count against it: it follows the last
+    such season; one older than every season follows the first). An OAV goes after the
+    season's last episode, and OAVs of one season are ordered by their number. Each OAV gets
+    `after_season`; a series with no regular season places none (its OAVs are its own card)."""
+    firsts: dict[int, int] = {}
+    for row in episodes:
+        if row["season"] is None or row["season"] == 0:
+            continue
+        year = int(row["year"]) if str(row.get("year") or "").isdigit() else 0
+        found = firsts.get(row["season"], 0)
+        firsts[row["season"]] = min(filter(None, (found, year)), default=0)
+    seasons = sorted(firsts)
+    if not seasons:
+        return []
+    placed = []
+    for row in oavs:
+        year = int(row["year"]) if str(row.get("year") or "").isdigit() else 0
+        fits = [n for n in seasons if not year or not firsts[n] or firsts[n] <= year]
+        placed.append({**row, "after_season": fits[-1] if fits else seasons[0]})
+    placed.sort(key=lambda r: (r["after_season"], r["episode"] or 0, r["id"]))
+    return placed
+
+
 def is_anime_details(details) -> bool:
     """Japanese animation, as c411's TMDb details describe it."""
     genres = details.get("genres") or []
@@ -2649,7 +2675,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         if view in {"tracker-available", "tracker-upgrades"}:
             if view == "tracker-available" and self.sees_tracker(actor):
                 return self.available_films(
-                    client_id, setup, actor, offset=offset, limit=limit, q=q
+                    client_id, setup, actor, offset=offset, limit=limit, q=q, anime=anime, oav=oav
                 )
             row = {}
             if view == "tracker-upgrades" and actor.owner:
@@ -3013,6 +3039,8 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         scope="home",
         actor=OWNER_ACTOR,
         include="all",
+        anime=None,
+        oav=None,
     ):
         """Video browsing as rows. The home: what to continue, what is new, the main genres,
         series, the best rated and what is not watched yet. The Films and Series views: what
@@ -3024,7 +3052,9 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         without waiting on the tracker. `all` answers both, as one request.
         """
         if include == "opening":
-            return media_shelves.opening(self, client_id, scope, actor, limit, genres)
+            return media_shelves.opening(
+                self, client_id, scope, actor, limit, genres, anime=anime, oav=oav
+            )
 
         rows = []
 
@@ -3075,16 +3105,13 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             genre_rows("all", adult=True)
             add("unwatched", "", view="unwatched", adult=True)
             return {"rows": rows}
-        if scope == "anime":
-            # The Anime panel: its series, their OAVs and its films, apart from the rest.
-            add("recent", "", view="recent", anime=True)
-            add("series", "", view="series", anime=True, oav=False)
-            add("oav", "", view="series", anime=True, oav=True)
-            add("films", "", view="films", anime=True)
-            genre_rows("all", least=2, anime=True)
-            return {"rows": rows}
+        # The Animés and OAV chips narrow every row of the Films, Séries and Home views alike.
+        apart = {
+            name: bool(value)
+            for name, value in (("anime", anime), ("oav", oav))
+            if value is not None
+        }
         base = scope if scope in {"films", "series"} else "films"
-        apart = {} if scope == "home" else {"anime": False}
         if include == "tracker":
             # Only what c411 has: the library rows were answered by the request before this.
             tracker = (
@@ -3096,12 +3123,15 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                 tracker.pop("upgrades", None)
                 if not self.sees_tracker(actor):
                     tracker.pop("tracker", None)
+            if apart:
+                # Better versions of library films are not "on the tracker" for a chip.
+                tracker.pop("upgrades", None)
             if "tracker" in tracker:
-                tracker["tracker"] = self.films_row(client_id, actor, tracker["tracker"])
+                tracker["tracker"] = self.films_row(client_id, actor, tracker["tracker"], **apart)
             return {"rows": [tracker[key] for key in ("tracker", "upgrades") if key in tracker]}
         if scope == "home":
-            add("continue", "", view="continue")
-            add("recent", "", view="recent")
+            add("continue", "", view="continue", **apart)
+            add("recent", "", view="recent", **apart)
         else:
             add("recent", "", view=base, **apart)
         # Films on c411 whose release scores well: the newest right after the library's,
@@ -3117,14 +3147,16 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             tracker.pop("upgrades", None)
             if not self.sees_tracker(actor):
                 tracker.pop("tracker", None)
+        if apart:
+            tracker.pop("upgrades", None)
         if "tracker" in tracker:
-            rows.append(self.films_row(client_id, actor, tracker["tracker"]))
+            rows.append(self.films_row(client_id, actor, tracker["tracker"], **apart))
         # Libraries hold far fewer series than films.
         genre_rows(base, least=2 if base == "series" else 3, **apart)
         if scope == "home":
-            add("series", "", view="series")
-            add("rated", "", view="rated")
-            add("unwatched", "", view="unwatched")
+            add("series", "", view="series", **apart)
+            add("rated", "", view="rated", **apart)
+            add("unwatched", "", view="unwatched", **apart)
         if "upgrades" in tracker:
             rows.append(tracker["upgrades"])
         return {"rows": rows}
@@ -3135,17 +3167,9 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         them by each film's rating (a film without one is hidden), not all at once."""
         return actor.owner or actor.holds(Permission.FILMS)
 
-    def detail(
-        self,
-        client_id,
-        identifier,
-        *,
-        episodes_offset=0,
-        releases_offset=0,
-        limit=200,
-        actor=OWNER_ACTOR,
-        indexed=False,
-    ):
+    def _siblings(self, client_id, identifier, actor, *, indexed=False):
+        """The item and every row of its title (its episodes, or its other copies) the actor
+        sees."""
         who = {"account": actor.account, "viewer": actor.viewer}
         item = self.row(self.record(client_id, identifier), check=not indexed, **who)
         # Only this title's rows (its episodes, or its other copies), read through the
@@ -3194,13 +3218,19 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             for r in records
             if sees(r)
         ]
-        releases = [r for r in others if r["content_id"] == item["content_id"]]
+        return item, others
+
+    def _editions(self, item, others):
+        """The visible copies of each episode of the item's series, by episode. An OAV card
+        holds the series' OAVs; any other card, its episodes."""
         editions: dict[tuple, list[dict]] = {}
         if item["series"]:
             for row in others:
                 if row["series"] == item["series"] and row["oav"] == item["oav"]:
                     editions.setdefault(self._episode_key(row), []).append(row)
-            releases = editions.get(self._episode_key(item), releases)
+        return editions
+
+    def _episodes(self, editions):
         episodes = []
         for copies in editions.values():
             episode = max(copies, key=self._episode_choice)
@@ -3209,6 +3239,49 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                 episode = {**episode, "episode_title": title}
             episodes.append(episode)
         episodes.sort(key=lambda r: (r["season"] or 0, r["episode"] or 0))
+        return episodes
+
+    @staticmethod
+    def _season_progress(episodes):
+        """Watched and total episodes per season, counted from each viewer's progress rows
+        (stored nowhere else): what the season picker shows as "8/24 vus"."""
+        found: dict[str, dict[str, int]] = {}
+        for row in episodes:
+            if row["season"] is None:
+                continue
+            count = found.setdefault(str(row["season"]), {"watched": 0, "total": 0})
+            count["total"] += 1
+            count["watched"] += bool(row["watched"])
+        return found
+
+    def _oav_episodes(self, item, others, episodes):
+        """The series' OAV files (same series, oav), one per OAV, each with the season it is
+        shown after (`after_season`), for the "Afficher les OAV" toggle."""
+        oavs = self._episodes(
+            self._editions({**item, "oav": True}, [r for r in others if r["oav"]])
+        )
+        return place_oavs(oavs, episodes)
+
+    def detail(
+        self,
+        client_id,
+        identifier,
+        *,
+        episodes_offset=0,
+        releases_offset=0,
+        limit=200,
+        actor=OWNER_ACTOR,
+        indexed=False,
+    ):
+        item, others = self._siblings(client_id, identifier, actor, indexed=indexed)
+        releases = [r for r in others if r["content_id"] == item["content_id"]]
+        editions = self._editions(item, others)
+        if item["series"]:
+            releases = editions.get(self._episode_key(item), releases)
+        episodes = self._episodes(editions)
+        if item["series"]:
+            item["season_progress"] = self._season_progress(episodes)
+            item["oav_episodes"] = [] if item["oav"] else self._oav_episodes(item, others, episodes)
         limit = min(200, max(1, int(limit)))
         episodes_offset, releases_offset = (
             max(0, int(episodes_offset)),
@@ -3516,6 +3589,38 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                 client_id, identifier, item["position"], item["duration"], watched, **who
             )
         return self.row(self.record(client_id, identifier), **who)
+
+    def mark_season(
+        self, client_id, identifier, season, watched, *, actor=OWNER_ACTOR, account=OWNER, viewer=""
+    ):
+        """Mark every episode of one season of the item's series as watched, or as not
+        watched, for this account and viewer only: one progress row per file, the same rows
+        the player and `watched` write (a season is never stored). Files the actor does not
+        see are left alone; episodes added later stay unwatched. KeyError when the item has
+        no such season."""
+        item, others = self._siblings(client_id, identifier, actor, indexed=True)
+        files = [
+            row
+            for row in others
+            if item["series"]
+            and row["series"] == item["series"]
+            and row["oav"] == item["oav"]
+            and row["season"] == season
+        ]
+        if not files:
+            raise KeyError(identifier)
+        with self.lock, self.db:
+            for row in files:
+                self.save_progress(
+                    client_id,
+                    row["id"],
+                    row["position"] if watched else 0,
+                    row["duration"],
+                    watched,
+                    account=account,
+                    viewer=viewer,
+                )
+        return {"season": season, "watched": bool(watched), "marked": len(files)}
 
     def save_progress(self, client_id, identifier, position, duration, watched, *, account, viewer):
         self.db.execute(
@@ -3827,9 +3932,11 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                     ).fetchone()
                     watched = bool(previous[0]) if previous else False
                     browsing = context or state.get("context", {})
+                    # Settings > General "Marquer comme vu à" (80 to 100 %, 95 by default).
+                    seen = self.setup(row["client"]).settings.watched_threshold / 100
                     if (
                         state["duration"] > 0
-                        and state["position"] >= state["duration"] * 0.95
+                        and state["position"] >= state["duration"] * seen
                         and not browsing.get("preview_id")
                         and not browsing.get("preview")
                     ):

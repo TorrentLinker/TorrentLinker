@@ -2128,3 +2128,86 @@ def test_another_copy_of_an_episode_queues_from_that_episodes_place(tmp_path):
         server.should_exit = True
         thread.join(timeout=10)
         listener.close()
+
+
+def _filters_app(tmp_path):
+    from tests.test_media_api import media_app
+
+    app, root = media_app(tmp_path)
+    for season in range(1, 9):
+        for episode in (1, 2):
+            (root / f"Long.Show.S{season:02d}E{episode:02d}.mkv").write_bytes(b"\0" * 64)
+    anime = root / "Anime"
+    anime.mkdir()
+    for name in ("Mob.S01E01", "Mob.S01E02", "Mob.S02E01", "Mob.OAV.01", "Mob.OAV.02"):
+        (anime / f"{name}.mkv").write_bytes(b"\0" * 64)
+    (anime / "Akira.1988.1080p.mkv").write_bytes(b"\0" * 64)
+    (root / "The Revenant 2015 VOSTFR 1080 Bluray.mkv").write_bytes(b"\0" * 64)
+    media = app.state.agent_service.media
+    media.scan("default", threading.Event(), lambda _p: None)
+    with media.db:
+        media.db.execute(
+            "UPDATE media_items SET body=json_set(body, '$.anime', json('true')) "
+            "WHERE path LIKE '%/Anime/%'"
+        )
+    return app
+
+
+def test_the_anime_and_oav_chips_the_season_dropdown_and_the_oav_toggle(tmp_path):
+    from playwright.sync_api import expect, sync_playwright
+
+    server, thread, listener = _serve_media(_filters_app(tmp_path))
+    try:
+        with sync_playwright() as pw:
+            browser, page = _open_media(pw, listener)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            panel = media_browse(page)
+            # No Animés view any more: Films and Séries hold everything, with two chips.
+            expect(panel.locator('[data-media-view="anime"]')).to_have_count(0)
+            panel.locator('[data-media-view="films"]').click()
+            chips = panel.locator("#media-chips")
+            expect(chips.locator(".media-chip")).to_have_text(["Anime", "OAV"])
+            expect(panel.locator(".media-row-card")).to_have_count(2)
+            chips.get_by_role("button", name="Anime").click()
+            expect(chips.get_by_role("button", name="Anime")).to_have_attribute(
+                "aria-pressed", "true"
+            )
+            expect(panel.locator(".media-row-card").first).to_contain_text("Akira")
+            expect(panel.locator(".media-row-card").filter(has_text="Revenant")).to_have_count(0)
+            chips.get_by_role("button", name="Anime").click()
+            # Séries: the OAV chip keeps the OAV cards only.
+            panel.locator('[data-media-view="series"]').click()
+            expect(chips).to_be_visible()
+            chips.get_by_role("button", name="OAV", exact=True).click()
+            expect(panel.locator(".media-row-card").first).to_contain_text("OAV")
+            expect(panel.locator(".media-row-card").filter(has_text="Long Show")).to_have_count(0)
+            chips.get_by_role("button", name="OAV", exact=True).click()
+            # Eight seasons: a dropdown with arrows and watched counts, not eight buttons.
+            panel.locator(".media-row-card").filter(has_text="Long Show").first.click()
+            picker = panel.locator(".media-season-picker")
+            expect(picker.locator(".media-season-current")).to_have_text("Season 1 · 0/2 watched")
+            expect(panel.locator(".media-season-button")).to_have_count(0)
+            picker.locator(".media-season-next").click()
+            expect(picker.locator(".media-season-current")).to_have_text("Season 2 · 0/2 watched")
+            picker.locator(".media-season-current-button").click()
+            panel.locator(".media-season-option").filter(has_text="Season 5").click()
+            expect(picker.locator(".media-season-current")).to_have_text("Season 5 · 0/2 watched")
+            panel.locator(".media-season-more").click()
+            panel.get_by_role("menuitem", name="Mark the season as watched").click()
+            expect(picker.locator(".media-season-current")).to_have_text("Season 5 · 2/2 watched")
+            # A short series keeps buttons; "Show OAV" places the OAV cards in the timeline.
+            panel.locator(".media-row-card").filter(has_text="Mob").first.click()
+            expect(panel.locator(".media-season-button")).to_have_count(2)
+            toggle = panel.locator(".media-oav-toggle")
+            expect(toggle).to_contain_text("2")
+            expect(panel.locator(".media-episode-card .media-oav-badge")).to_have_count(0)
+            toggle.locator("input").check()
+            panel.locator(".media-season-button").nth(1).click()
+            expect(panel.locator(".media-episode-card .media-oav-badge")).to_have_count(2)
+            assert not [e for e in errors if "401" not in e], errors
+            browser.close()
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        listener.close()

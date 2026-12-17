@@ -43,6 +43,7 @@ class General(BaseModel):
     ui_scale: float = Field(default=1, ge=0.75, le=2)
     adult_content: bool = False
     sequential_video: bool = True
+    watched_threshold: int = Field(default=95, ge=80, le=100)
 
 
 class Matching(BaseModel):

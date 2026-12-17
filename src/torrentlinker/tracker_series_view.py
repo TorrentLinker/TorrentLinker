@@ -1,8 +1,9 @@
 """What Médias shows of the Tracker Series index (ADR-0030, #215, #218, #219).
 
-The Séries tab gets a "Sur le tracker" row and a "Tout voir" page by genre, the Anime tab the same
-for anime series. A series panel lists its seasons (a full pack, episodes only, covered by an
-Intégrale, or none) and their episodes. A Member never sees a release; the Owner sees every one.
+The Séries tab gets a "Sur le tracker" row and a "Tout voir" page by genre; its Animés and OAV
+chips narrow them to anime series and OAV. A series panel lists its seasons (a full pack,
+episodes only, covered by an Intégrale, or none) and their episodes. A Member never sees a
+release; the Owner sees every one.
 A series fully in the Library is hidden from Members, a partly owned one stays with its owned
 seasons marked, and the Age Rating rule is the films': a series without a rating stays hidden
 under a limit.
@@ -17,24 +18,33 @@ from collections.abc import Callable
 from typing import Any
 
 from torrentlinker import age_ratings
+from torrentlinker.accounts import Permission
 from torrentlinker.library_series import title_names
 from torrentlinker.media_tracker import plain
 
 PAGE = 60
 
 
-def _library_series(media: Any, client_id: str, with_episodes: bool) -> tuple[dict, dict]:
-    """Read the library once per catalogue page. Members only need season ownership."""
+def _library_series(media: Any, client_id: str, with_episodes: bool) -> tuple[dict, dict, dict]:
+    """Read the library once per catalogue page. Members only need season ownership. The third
+    answer says, per library key, whether the Library calls that series anime (only for a series
+    whose anime-ness the Library has decided: c411's details, or a folder named Anime)."""
+    from torrentlinker.media import is_anime
+
     with media.lock:
         rows = media.db.execute(
-            "SELECT body FROM media_items WHERE client=? AND json_extract(body, '$.series') <> ''"
+            "SELECT body, path FROM media_items WHERE client=?"
+            " AND json_extract(body, '$.series') <> ''"
             " AND json_extract(body, '$.kind')='video'",
             (client_id,),
         ).fetchall()
     seasons: dict[str, set[int]] = {}
     episodes: dict = {}
-    for (text,) in rows:
+    anime: dict[str, bool] = {}
+    for text, path in rows:
         item = json.loads(text)
+        flag = is_anime(item, path)
+        decided = item.get("anime") is not None or flag
         season = item.get("season")
         tmdb = str(item.get("tmdb_id") or "")
         title = plain(item["series"])
@@ -42,13 +52,15 @@ def _library_series(media: Any, client_id: str, with_episodes: bool) -> tuple[di
             if not key:
                 continue
             seasons.setdefault(key, set()).add(int(season) if str(season).isdigit() else 1)
+            if decided:
+                anime[key] = anime.get(key, False) or flag
             if with_episodes:
                 identity = (tmdb, str(item.get("year") or ""))
                 numbers = item.get("episode_numbers") or [item.get("episode")]
                 episodes.setdefault(key, {}).setdefault(identity, []).extend(
                     (season, number) for number in numbers
                 )
-    return seasons, episodes
+    return seasons, episodes, anime
 
 
 def library_keys(entry: dict[str, Any]) -> list[str]:
@@ -64,6 +76,42 @@ def library_keys(entry: dict[str, Any]) -> list[str]:
 
 def owned_seasons(media: Any, client_id: str) -> dict[str, set[int]]:
     return _library_series(media, client_id, False)[0]
+
+
+def entry_anime(entry: dict[str, Any], library_anime: dict[str, bool]) -> bool:
+    """Whether a tracker series is Japanese animation, by the rule the Library uses (Animation
+    genre and Japan, c411's keyword). In order: what the Library says of the same series;
+    TMDb's genres and original language (the index keeps no country, Japanese as the original
+    language stands for it); c411's genres, where no Animation genre means no anime. Only when
+    none of those is known does c411's category decide (5070 "Animation série" is kind anime):
+    The Simpsons sit in that category and are not anime."""
+    held = [library_anime[key] for key in library_keys(entry) if key in library_anime]
+    if held:
+        return any(held)
+    meta = entry.get("meta") or {}
+    genres = json.loads(meta["genres"]) if meta.get("genres") else []
+    language = meta.get("original_language") if entry.get("tmdb") else None
+    if genres and language:
+        return "Animation" in genres and language == "ja"
+    if genres and "Animation" not in genres:
+        return False
+    return entry["kind"] == "anime"
+
+
+def entry_oav(entry: dict[str, Any]) -> bool:
+    """Whether one of the series' releases is named as an OAV (OAV, OVA or OAD)."""
+    from pathlib import Path
+
+    from torrentlinker.media import anime_episode
+
+    return any((found := anime_episode(Path(r["name"]))) and found[1] for r in entry["releases"])
+
+
+def series_kind(entry: dict[str, Any], anime: bool) -> str:
+    """The kind a card carries: anime by the Library's rule, not by c411's category."""
+    if anime:
+        return "anime"
+    return "documentary" if entry["kind"] == "documentary" else "series"
 
 
 def missing_episodes(
@@ -167,7 +215,10 @@ def _entry_seasons(media: Any, entry: dict[str, Any]) -> dict[int, dict[str, Any
     }
 
 
-def _card(entry: dict[str, Any], owned: set[int], seasons: int) -> dict[str, Any]:
+def _card(
+    entry: dict[str, Any], owned: set[int], seasons: int, anime: bool | None = None
+) -> dict[str, Any]:
+    anime = entry["kind"] == "anime" if anime is None else anime
     meta = entry["meta"] or {}
     return {
         "id": "tseries-" + entry["id"], "kind": "video", "tseries": entry["id"],
@@ -180,7 +231,8 @@ def _card(entry: dict[str, Any], owned: set[int], seasons: int) -> dict[str, Any
         "artwork_url": "tracker" if meta.get("poster") else "", "available": True,
         "identified": bool(entry["tmdb"] or entry["c411"]),
         "in_library": bool(seasons) and len(owned) >= seasons,
-        "owned_seasons": sorted(owned), "series_kind": entry["kind"],
+        "owned_seasons": sorted(owned), "series_kind": series_kind(entry, anime),
+        "anime": anime, "oav": entry_oav(entry),
     }  # fmt: skip
 
 
@@ -193,20 +245,29 @@ def may_see(entry: dict[str, Any], owned: set[int], seasons: int, actor: Any) ->
     return actor.age_limit is None or (rank is not None and rank <= actor.age_limit)
 
 
-def catalogue(media: Any, client_id: str, actor: Any, scope: str) -> list[dict[str, Any]]:
-    """The series cards the actor sees in one tab: `series` (documentaries included) or `anime`."""
-    library, episodes = _library_series(media, client_id, actor.owner)
+def catalogue(
+    media: Any, client_id: str, actor: Any, anime: bool | None = None, oav: bool | None = None
+) -> list[dict[str, Any]]:
+    """The series cards the actor sees (documentaries included), narrowed by the Animés and OAV
+    chips when set. The Anime Permission is a content filter: an anime series is hidden from a
+    Member without it, and any other series from a Member without the Series Permission."""
+    library, episodes, library_anime = _library_series(media, client_id, actor.owner)
     index = media.series_index()
     names = Counter(plain(e["title"]) for e in index) if actor.owner else {}
     cards = []
     for entry in index:
-        if (entry["kind"] == "anime") != (scope == "anime"):
+        is_anime = entry_anime(entry, library_anime)
+        if (anime is not None and is_anime != bool(anime)) or (
+            oav is not None and entry_oav(entry) != bool(oav)
+        ):
+            continue
+        if not actor.owner and not actor.holds(Permission.ANIME if is_anime else Permission.SERIES):
             continue
         owned = _owned(entry, library)
         seasons = _entry_seasons(media, entry)
         count = len(seasons)
         if may_see(entry, owned, count, actor):
-            card = _card(entry, owned, count)
+            card = _card(entry, owned, count, is_anime)
             if owned and episodes:
                 missing = missing_episodes(
                     entry, episodes, names[plain(entry["title"])] == 1, seasons
@@ -300,9 +361,10 @@ def detail(
     entry = next((e for e in index if e["id"] == identifier), None)
     if entry is None:
         raise KeyError(identifier)
-    library, episodes = _library_series(media, client_id, actor.owner)
+    library, episodes, library_anime = _library_series(media, client_id, actor.owner)
     owned = _owned(entry, library)
     seasons = _entry_seasons(media, entry)
+    is_anime = entry_anime(entry, library_anime)
     if not may_see(entry, owned, len(seasons), actor):
         raise KeyError(identifier)
     cover = coverage(
@@ -342,7 +404,7 @@ def detail(
                 row["missing_episodes"] = missing[n]
         out.append(row)
     return {
-        **_card(entry, owned, len(seasons)),
+        **_card(entry, owned, len(seasons), is_anime),
         **(
             {"in_library": False, "missing_episode_count": sum(map(len, missing.values()))}
             if missing

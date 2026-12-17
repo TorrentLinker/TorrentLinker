@@ -118,7 +118,7 @@ def test_following_a_series_asks_for_each_new_pack_and_notifies_the_member(serve
     assert browser.get("/api/requests").json()["following"] == []
 
 
-def test_anime_series_are_listed_only_in_the_anime_tab_under_the_anime_permission(server):
+def test_anime_series_are_listed_only_for_members_holding_the_anime_permission(server):
     app, browser = server
     media = app.state.agent_service.media
     # The index is seeded by hand: a fresh sync keeps the landing from rebuilding it.
@@ -142,16 +142,20 @@ def test_anime_series_are_listed_only_in_the_anime_tab_under_the_anime_permissio
         media.db.execute("INSERT OR REPLACE INTO series_season VALUES ('209867', 1, 'S1', 2)")
     member(app, "ani", Permission.ANIME, Permission.REQUEST)
     assert sign_in(browser, "ani").status_code == 200
-    anime = browser.get("/api/media/tracker-series/landing?scope=anime").json()
+    anime = browser.get("/api/media/tracker-series/landing").json()
     assert [c["title"] for r in anime["rows"][:1] for c in r["rows"]] == ["Frieren"]
-    assert browser.get("/api/media/tracker-series/landing?scope=series").status_code == 403
+    chips = browser.get("/api/media/tracker-series/landing?anime=true").json()
+    assert [c["title"] for r in chips["rows"][:1] for c in r["rows"]] == ["Frieren"]
+    assert browser.get("/api/media/tracker-series/landing?anime=false").json()["rows"] == []
     panel = browser.get("/api/media/tracker-series/tv-209867").json()
     assert panel["series_kind"] == "anime" and panel["seasons"][0]["askable"]
     asked = browser.post("/api/requests/series", json={"series": "tv-209867", "seasons": [1]})
     assert asked.status_code == 200
-    # A Séries-only Member sees neither the anime in their tab nor its panel.
+    # A Séries-only Member sees neither the anime in the list nor its panel.
     member(app, "ser", Permission.SERIES, Permission.REQUEST)
     assert sign_in(browser, "ser").status_code == 200
+    seen = browser.get("/api/media/tracker-series/landing").json()["rows"]
+    assert "Frieren" not in [c["title"] for r in seen for c in r["rows"]]
     assert browser.get("/api/media/tracker-series/tv-209867").status_code == 403
 
 

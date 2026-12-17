@@ -382,7 +382,7 @@ def test_opening_shelves_use_the_index_and_follow_edits_and_member_visibility(
     assert {r["total"] for r in rows} == {119}
     assert [r["title"] for r in rows] == ["", "Drama", "Mystery"]
     assert len(built) == 3  # Same three films on three shelves, each built once.
-    assert rows[-1]["filters"] == {"view": "films", "genre": "Mystery", "anime": False}
+    assert rows[-1]["filters"] == {"view": "films", "genre": "Mystery"}
     with media.db:
         media.db.execute("UPDATE media_items SET body=json_set(body, '$.genre', 'Drama')")
     assert [r["title"] for r in shelves()] == ["", "Drama"]

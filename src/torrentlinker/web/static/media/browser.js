@@ -26,7 +26,7 @@ function mediaViews() {
   $("media-search").placeholder = say("Search your media", "Rechercher dans vos médias");
   $("media-playlist-name").placeholder = say("Playlist name", "Nom de la playlist");
   const select = $("media-view"); select.replaceChildren();
-  const choices = media.kind === "video" ? [["recent", say("Recent", "Récents")], ["continue", say("Continue watching", "Reprendre")], ["films", say("Films", "Films")], ["series", say("Series", "Séries")], ["anime", say("Anime", "Animés")], ["rated", say("Highly rated", "Les mieux notés")], ["unwatched", say("Not watched yet", "Pas encore vus")], ["all", say("All videos", "Toutes les vidéos")], ...(typeof filmsAllowed === "function" && filmsAllowed() ? [["tracker", say("On the tracker", "Sur le tracker")]] : []), ...(state.setup?.adult_content ? [["adult", "XXX"]] : [])] : [["albums", say("Albums", "Albums")], ["artists", say("Artists", "Artistes")], ["tracks", say("Tracks", "Pistes")]];
+  const choices = media.kind === "video" ? [["recent", say("Recent", "Récents")], ["continue", say("Continue watching", "Reprendre")], ["films", say("Films", "Films")], ["series", say("Series", "Séries")], ["rated", say("Highly rated", "Les mieux notés")], ["unwatched", say("Not watched yet", "Pas encore vus")], ["all", say("All videos", "Toutes les vidéos")], ...(typeof filmsAllowed === "function" && filmsAllowed() ? [["tracker", say("On the tracker", "Sur le tracker")]] : []), ...(state.setup?.adult_content ? [["adult", "XXX"]] : [])] : [["albums", say("Albums", "Albums")], ["artists", say("Artists", "Artistes")], ["tracks", say("Tracks", "Pistes")]];
   for (const [value, label] of choices) mediaOption(select, value, label);
   select.value = media.view;
   $("media-video-tab").setAttribute("aria-selected", String(media.kind === "video"));
@@ -54,19 +54,19 @@ async function loadMedia(append = false) {
   if (trackerGrid) query.view = trackerGrid;
   if (adult) query.adult = true;
   // The Anime panel likewise, or one of its rows' See all; Films and Series leave anime to it.
-  if (media.view === "anime") Object.assign(query, {view: "recent", anime: true}, media.animeFilters);
-  else if (["films", "series"].includes(media.view)) query.anime = false;
+  // Films and Séries hold everything; the "Animés" and "OAV" chips narrow the list (no Animés view any more).
+  Object.assign(query, mediaChipQuery());
   for (const key of ["genre", "year", "language", "availability"]) if ($(`media-${key}`).value) query[key] = $(`media-${key}`).value;
-  const mediaHomeScope = () => ({films: "films", series: "series", anime: "anime", adult: "adult"}[media.view] || "home");
+  const mediaHomeScope = () => ({films: "films", series: "series", adult: "adult"}[media.view] || "home");
   const queryKey=JSON.stringify({client:mediaClient(),grid:media.gridMode,...query,offset:0});
   const keepCount=!append&&media.queryKey===queryKey?media.rows.length:0;
   const home = !append && mediaHomeActive();
-  const opening = !append && !media.gridMode && media.kind === "video" && ["recent", "films", "series", "anime", "adult"].includes(media.view)
+  const opening = !append && !media.gridMode && media.kind === "video" && ["recent", "films", "series", "adult"].includes(media.view)
     && media.queryKey !== queryKey && !query.q && !["genre", "year", "language", "availability"].some(key => query[key]);
   let localShelves;
-  const completeShelves = ["series", "anime"].includes(media.view);
+  const completeShelves = ["series"].includes(media.view);
   if (opening) {
-    const openingRows = await api(`media/home?${mediaQuery({scope: mediaHomeScope(), include: "opening", limit: completeShelves ? 20 : 12})}`).catch(() => null);
+    const openingRows = await api(`media/home?${mediaQuery({scope: mediaHomeScope(), include: "opening", limit: completeShelves ? 20 : 12, ...mediaChipQuery()})}`).catch(() => null);
     if (version !== media.request) return;
     if (completeShelves && openingRows) localShelves = openingRows;
     if (openingRows?.rows.length) {
@@ -88,8 +88,8 @@ async function loadMedia(append = false) {
       media.rows = first.rows;
       media.continueRows = [];
       for (const row of first.rows) mediaItems.set(row.id, row);
-      const {view, adult, anime} = query;
-      media.homeRows = [{key: "recent", title: "", total: first.total, rows: first.rows.slice(0, 20), filters: {view, adult, anime}}];
+      const {view, adult, anime, oav} = query;
+      media.homeRows = [{key: "recent", title: "", total: first.total, rows: first.rows.slice(0, 20), filters: {view, adult, anime, oav}}];
       mediaRender(true);
     }
   }
@@ -98,7 +98,7 @@ async function loadMedia(append = false) {
     media.kind === "video" ? api(`media?${mediaQuery({...query, view: "continue", resume_shelf: true, offset: 0, limit: 8})}`) : Promise.resolve({rows: []}),
     // Only the library's own shelves are waited for. What c411 has takes about as long as
     // all of them together, so it is asked for after and appended when it lands.
-    home ? localShelves ?? api(`media/home?${mediaQuery({scope: mediaHomeScope(), include: "library"})}`) : {rows: []},
+    home ? localShelves ?? api(`media/home?${mediaQuery({scope: mediaHomeScope(), include: "library", ...mediaChipQuery()})}`) : {rows: []},
   ]);
   if (version !== media.request) return;
   while(result.has_more&&result.rows.length<keepCount){
@@ -164,11 +164,11 @@ async function mediaRenderEpisodes(row) {
   const signature = JSON.stringify([owner, language, row.id, row.artwork_url, episodes.map(e => [
     e.id, e.episode, e.episode_numbers, e.season, e.episode_title, e.release, e.title,
     e.duration, e.position, e.watched, e.available, e.availability, e.preview_supported,
-  ])]);
+  ]), (detail.oav_episodes || []).map(o => [o.id, o.watched, o.after_season]), detail.season_progress]);
   // An opening shelf temporarily hides a series even when its episode list is cached.
   root.hidden = !episodes.length;
   if (sameSeries && episodeShelfSignature === signature) return;
-  const previousSeason = sameSeries ? Number(root.querySelector("[data-season][aria-pressed=true]")?.dataset.season) : row.season;
+  const previousSeason = sameSeries ? Number(root.dataset.shownSeason) : row.season;
   const previousList = sameSeries && root.querySelector(".media-episode-track");
   const previousScroll = previousList ? previousList.scrollLeft : 0;
   episodeShelfSignature = signature;
@@ -178,17 +178,44 @@ async function mediaRenderEpisodes(row) {
   const header = element("div", undefined, "media-episodes-header"), list = previousList || element("div", undefined, "media-row-track media-episode-track");
   header.append(element("h2", detail.series));
   const seasons = [...new Set(episodes.map(e => e.season).filter(s => s !== null && s !== undefined))].sort((a, b) => a - b);
+  // The series OAV, sent with it (oav_episodes), are placed in the timeline when "Afficher les OAV" is on.
+  const oavs = detail.oav_episodes || [];
+  const inSeason = season => episodes.filter(e => e.season === season);
+  // Watched and total per season come from the server (derived from each episode's progress).
+  const progress = season => detail.season_progress?.[season] || {watched: inSeason(season).filter(e => e.watched).length, total: inSeason(season).length};
+  const seenIn = season => progress(season).watched;
+  const counts = season => say(`${seenIn(season)}/${progress(season).total} watched`, `${seenIn(season)}/${progress(season).total} vus`);
+  const seasonName = season => season === 0 ? "OAV" : say(`Season ${season}`, `Saison ${season}`);
+  // Where an OAV goes: the server says after which season (the last season that began in or before its year,
+  // else the last one; media.py place_oavs), at the end of that season, in OAV order.
+  const placement = oav => ({season: seasons.includes(oav.after_season) ? oav.after_season : seasons[seasons.length - 1], after: Infinity});
+  const timeline = season => {
+    const out = [], here = oavs.map(o => ({o, at: placement(o)})).filter(x => x.at.season === season).sort((a, b) => a.at.after - b.at.after || a.o.episode - b.o.episode);
+    for (const e of inSeason(season)) { out.push(e); for (const x of here) if (x.at.after === e.episode) out.push({...x.o, placedAfter: e.episode}); }
+    const last = inSeason(season).at(-1)?.episode ?? 0;
+    for (const x of here) if (x.at.after > last || !Number.isFinite(x.at.after)) out.push({...x.o, placedAfter: x.at.after > last && Number.isFinite(x.at.after) ? last : null});
+    return out;
+  };
+  let current;
   const show = season => {
+    current = season; root.dataset.shownSeason = season;
     for (const tab of header.querySelectorAll("button[data-season]")) tab.setAttribute("aria-pressed", String(Number(tab.dataset.season) === season));
+    header.querySelector(".media-season-current")?.replaceChildren(`${seasonName(season)} · ${counts(season)}`);
+    header.querySelector(".media-season-prev")?.toggleAttribute("disabled", season === seasons[0]);
+    header.querySelector(".media-season-next")?.toggleAttribute("disabled", season === seasons.at(-1));
+    for (const option of header.querySelectorAll("[role=option]")) option.setAttribute("aria-selected", String(Number(option.dataset.season) === season));
     list.replaceChildren();
-    episodes.forEach((episode, index) => {
-      if (season !== undefined && episode.season !== season) return;
+    const shown = season === undefined ? episodes : media.showOav ? timeline(season) : inSeason(season);
+    shown.forEach(episode => {
       const preview = mediaCanPreview(episode);
       const card = button("", () => preview ? mediaPreview(episode.id) : mediaStartQueue(episodes, episode.id), "media-episode-card");
       const number = episode.episode_numbers?.join(" + ") || (episode.episode ?? null);
-      const name = episode.episode_title ? `${number !== null ? `${number}. ` : ""}${episode.episode_title}` : number !== null ? say(`Episode ${number}`, `Épisode ${number}`) : episode.release || episode.title;
-      const facts = [episode.duration ? mediaTime(episode.duration) : "", episode.watched ? say("watched", "vu") : episode.position ? say(`resume at ${mediaTime(episode.position)}`, `reprendre à ${mediaTime(episode.position)}`) : "", episode.available === false ? say("unavailable", "indisponible") : ""].filter(Boolean).join(" · ");
+      const isOav = !!episode.oav;
+      const name = isOav ? `OAV ${number}${episode.episode_title ? `. ${episode.episode_title}` : ""}` : episode.episode_title ? `${number !== null ? `${number}. ` : ""}${episode.episode_title}` : number !== null ? say(`Episode ${number}`, `Épisode ${number}`) : episode.release || episode.title;
+      const placed = isOav ? (episode.placedAfter ? say(`after episode ${episode.placedAfter}`, `après l’épisode ${episode.placedAfter}`) : episode.year ? say(`released ${episode.year}`, `sortie ${episode.year}`) : "") : "";
+      const facts = [placed, episode.duration ? mediaTime(episode.duration) : "", episode.watched ? say("watched", "vu") : episode.position ? say(`resume at ${mediaTime(episode.position)}`, `reprendre à ${mediaTime(episode.position)}`) : "", episode.available === false ? say("unavailable", "indisponible") : ""].filter(Boolean).join(" · ");
       const still = mediaArt({...row, title: name}, "media-episode-still");
+      if (isOav) { still.append(element("span", "OAV", "media-oav-badge")); card.classList.add("is-oav"); }
       if (episode.duration && episode.position && !episode.watched) {
         const progress = element("progress"); progress.max = episode.duration; progress.value = episode.position; still.append(progress);
       }
@@ -198,9 +225,62 @@ async function mediaRenderEpisodes(row) {
       list.append(card);
     });
   };
-  for (const season of seasons) {
-    const tab = button(say(`Season ${season}`, `Saison ${season}`), () => show(season), "quiet");
-    tab.dataset.season = season; header.append(tab);
+  // Buttons up to six seasons, a dropdown with previous/next arrows above.
+  const popup = (trigger, content, className) => {
+    const box = element("div", undefined, `media-pop ${className || ""}`); content.hidden = true; content.classList.add("media-pop-body");
+    trigger.setAttribute("aria-expanded", "false");
+    const close = () => { content.hidden = true; trigger.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside, true); };
+    const outside = event => { if (!box.contains(event.target)) close(); };
+    trigger.onclick = () => { const open = content.hidden; if (open) { content.hidden = false; trigger.setAttribute("aria-expanded", "true"); document.addEventListener("pointerdown", outside, true); content.querySelector("[aria-selected=true]")?.scrollIntoView({block: "center"}); } else close(); };
+    content.addEventListener("keydown", event => { if (event.key === "Escape") { close(); trigger.focus(); } });
+    box.append(trigger, content); box.close = close; return box;
+  };
+  const markSeason = async (watchedValue) => {
+    await api(`media/items/${encodeURIComponent(row.id)}/season-watched`, {client_id: mediaClient(), season: current, watched: watchedValue});
+    toast(watchedValue ? say(`${seasonName(current)} marked as watched`, `${seasonName(current)} marquée comme vue`) : say(`${seasonName(current)} marked as unwatched`, `${seasonName(current)} marquée comme non vue`));
+    await loadMedia();
+  };
+  if (seasons.length > 6) {
+    const group = element("div", undefined, "media-season-picker");
+    const prev = button("‹", () => show(seasons[seasons.indexOf(current) - 1]), "icon-button media-season-prev"), next = button("›", () => show(seasons[seasons.indexOf(current) + 1]), "icon-button media-season-next");
+    prev.setAttribute("aria-label", say("Previous season", "Saison précédente")); next.setAttribute("aria-label", say("Next season", "Saison suivante"));
+    const trigger = element("button", undefined, "media-season-current-button"); trigger.type = "button"; trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.append(element("span", undefined, "media-season-current"), element("span", "▾", "media-season-caret"));
+    const menu = element("div", undefined, "media-season-list"); menu.setAttribute("role", "listbox"); menu.setAttribute("aria-label", say("Seasons", "Saisons"));
+    const pop = popup(trigger, menu, "media-season-pop");
+    for (const season of seasons) {
+      const option = element("button", undefined, "media-season-option"); option.type = "button"; option.setAttribute("role", "option"); option.dataset.season = season;
+      option.append(element("span", seasonName(season)), element("span", counts(season) + (seenIn(season) === progress(season).total ? " ✓" : ""), "media-season-count"));
+      option.onclick = () => { pop.close(); show(season); };
+      menu.append(option);
+    }
+    group.append(prev, pop, next); header.append(group);
+  } else if (seasons.length > 1 || (seasons.length === 1 && seasons[0] !== 0)) {
+    const tabs = element("div", undefined, "media-season-buttons");
+    for (const season of seasons) {
+      const tab = button("", () => show(season), "quiet media-season-button");
+      tab.append(element("span", seasonName(season)), element("small", counts(season)));
+      tab.dataset.season = season; tabs.append(tab);
+    }
+    header.append(tabs);
+  }
+  // Season actions, in a menu.
+  if (seasons.some(s => s !== 0)) {
+    const more = element("button", "⋯", "icon-button media-season-more"); more.type = "button"; more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-label", say("Season actions", "Actions de la saison")); more.title = more.getAttribute("aria-label");
+    const menu = element("div", undefined, "media-season-menu"); menu.setAttribute("role", "menu");
+    const pop = popup(more, menu, "media-season-actions");
+    const all = button(say("Mark the season as watched", "Marquer la saison comme vue"), async () => { pop.close(); await markSeason(true); }, "media-season-item"), none = button(say("Mark the season as unwatched", "Marquer la saison comme non vue"), async () => { pop.close(); await markSeason(false); }, "media-season-item");
+    all.setAttribute("role", "menuitem"); none.setAttribute("role", "menuitem");
+    menu.append(all, none); header.append(pop);
+    pop.querySelector("button").addEventListener("click", () => { all.disabled = seenIn(current) === progress(current).total; none.disabled = seenIn(current) === 0; });
+  }
+  // "Afficher les OAV" puts the OAV cards in their place in the order.
+  if (oavs.length) {
+    const label = element("label", undefined, "media-oav-toggle"), box = element("input"); box.type = "checkbox"; box.checked = !!media.showOav;
+    box.onchange = () => { media.showOav = box.checked; show(current); };
+    label.append(box, element("span", say(`Show OAV`, `Afficher les OAV`)), element("small", String(oavs.length)));
+    header.append(label);
   }
   // The episodes scroll like the home rows: the wheel moves them sideways, and ‹ › step a screen.
   if (!previousList) list.addEventListener("wheel", event => mediaRowWheel(list, event), {passive: false});
@@ -396,10 +476,10 @@ function mediaRenderContinue() {
    anywhere else here, by the request version. */
 async function mediaTrackerShelves(version) {
   try {
-    const extra = await api(`media/home?${mediaQuery({scope: {films: "films", series: "series", anime: "anime", adult: "adult"}[media.view] || "home", include: "tracker"})}`);
+    const extra = await api(`media/home?${mediaQuery({scope: {films: "films", series: "series", adult: "adult"}[media.view] || "home", include: "tracker", ...mediaChipQuery()})}`);
     if (version !== media.request || !extra.rows?.length) return;
     for (const row of extra.rows.flatMap(r => r.rows)) mediaItems.set(row.id, row);
-    media.homeRows = [...media.homeRows, ...extra.rows];
+    media.homeRows = [...media.homeRows, ...extra.rows.map(row => ({...row, chips: {...mediaChipQuery()}}))];
     const scroller = document.querySelector(".media-scroll"), savedScroll = window.scrollY, savedInner = scroller?.scrollTop;
     mediaRender();
     window.scrollTo(0, savedScroll);
@@ -411,10 +491,10 @@ async function mediaTrackerShelves(version) {
 
 function mediaHomeActive() {
   if (media.kind === "video" && media.view === "tracker") return !media.films?.grid;
-  return media.kind === "video" && ["recent", "films", "series", "anime", "adult"].includes(media.view) && !media.gridMode && (media.layout === "cinematic" || mediaHorizon("home")) && !$("media-search").value.trim()
+  return media.kind === "video" && ["recent", "films", "series", "adult"].includes(media.view) && !media.gridMode && (media.layout === "cinematic" || mediaHorizon("home")) && !$("media-search").value.trim()
     && ["genre", "year", "language", "availability"].every(key => !$(`media-${key}`).value);
 }
-const mediaRowTitle = row => row.key === "genre" ? row.title : ({recent: say("Recently added", "Récemment ajoutés"), series: say("Series", "Séries"), oav: say("OAV", "OAV"), films: say("Films", "Films"), rated: say("Highly rated", "Les mieux notés"), unwatched: say("Not watched yet", "Pas encore vus"), tracker: say("On the tracker", "Sur le tracker"), "tracker-new": say("New on the tracker", "Nouveautés sur le tracker"), "tracker-shared": say("Most shared", "Les plus partagés"), upgrades: say("Better versions on the tracker", "Meilleures versions sur le tracker")})[row.key] || row.title;
+const mediaRowTitle = row => row.key === "genre" ? row.title : row.key === "tracker" && row.chips?.anime && row.chips?.oav ? say("Anime OAV on the tracker", "OAV animés sur le tracker") : row.key === "tracker" && row.chips?.anime ? say("Anime on the tracker", "Animés sur le tracker") : row.key === "tracker" && row.chips?.oav ? say("OAV on the tracker", "OAV sur le tracker") : ({recent: say("Recently added", "Récemment ajoutés"), series: say("Series", "Séries"), oav: say("OAV", "OAV"), films: say("Films", "Films"), rated: say("Highly rated", "Les mieux notés"), unwatched: say("Not watched yet", "Pas encore vus"), tracker: say("On the tracker", "Sur le tracker"), "tracker-new": say("New on the tracker", "Nouveautés sur le tracker"), "tracker-shared": say("Most shared", "Les plus partagés"), upgrades: say("Better versions on the tracker", "Meilleures versions sur le tracker")})[row.key] || row.title;
 const mediaRowKey = row => `${row.key}:${row.title}`;
 // Horizon's Home shows one category at a time, chosen from its title.
 const mediaHorizonRow = () => media.homeRows.find(row => mediaRowKey(row) === media.horizonRow) || media.homeRows[0];
@@ -502,7 +582,7 @@ function mediaRowCard(item, row, track) {
   card.dataset.id = item.id;
   card.setAttribute("aria-label", item.title); card.setAttribute("aria-pressed", String(item.id === media.featureId));
   if (!item.tracker && !item.film && !item.tmdbOnly) card.ondblclick = () => guard(() => mediaStart([item.id]));
-  const art = mediaArt(item); if (item.film) filmsBadge(item, art); else if (typeof mediaRequestBadge === "function") mediaRequestBadge(item, art);
+  const art = mediaArt(item); if (item.oav) art.append(element("span", "OAV", "media-oav-badge")); if (item.film) filmsBadge(item, art); else if (typeof mediaRequestBadge === "function") mediaRequestBadge(item, art);
   card.append(art, element("strong", item.title), element("span", item.series_card ? say(`${item.episode_count} episodes`, `${item.episode_count} épisodes`) : [item.year, item.rating ? `★ ${item.rating}` : ""].filter(Boolean).join(" · ")));
   return card;
 }
@@ -582,10 +662,30 @@ async function mediaSeeAll(filters) {
   }
   // The grid stays until a browse tab is chosen again.
   media.gridMode = true;
-  media.animeFilters = filters.anime ? Object.fromEntries(["view", "oav"].filter(key => key in filters).map(key => [key, filters[key]])) : {};
-  media.view = filters.adult ? "adult" : filters.anime ? "anime" : (filters.tracker ? "all" : filters.view || "all"); $("media-view").value = media.view;
+  media.animeFilters = {};
+  media.view = filters.adult ? "adult" : (filters.tracker ? "all" : filters.view || "all"); $("media-view").value = media.view;
   await loadMedia();
   window.scrollTo({top: 0}); document.querySelector(".media-scroll").scrollTop = 0;
+}
+// The two chips at the top of Films and Séries. "Animés" is Japanese animation (Western animation stays
+// in the list, reachable by the Animation genre); "OAV" keeps only the OAV and specials. They apply to the list,
+// its rows and the "Sur le tracker" row alike.
+media.chips = {anime: false, oav: false};
+const mediaChipView = () => media.kind === "video" && ["films", "series"].includes(media.view);
+const mediaChipQuery = () => mediaChipView() ? {...(media.chips.anime ? {anime: true} : {}), ...(media.chips.oav ? {oav: true} : {})} : {};
+function mediaRenderChips() {
+  let bar = $("media-chips");
+  if (!bar) { bar = element("div", undefined, "media-chips"); bar.id = "media-chips"; $("media-status").before(bar); }
+  bar.hidden = !mediaChipView();
+  if (bar.hidden) return;
+  bar.replaceChildren();
+  bar.setAttribute("role", "group"); bar.setAttribute("aria-label", say("Filters", "Filtres"));
+  for (const [key, label] of [["anime", say("Anime", "Animés")], ["oav", "OAV"]]) {
+    const chip = button(label, async () => { media.chips[key] = !media.chips[key]; media.gridMode = false; media.homeReturn = null; await loadMedia(); }, "media-chip");
+    chip.setAttribute("aria-pressed", String(media.chips[key]));
+    bar.append(chip);
+  }
+  bar.append(mediaTip("Animés: Japanese animation. Western animation (The Simpsons…) stays in the list: use the Animation genre. OAV: only the OAV and special episodes. The Sur le tracker row follows the chips.", "Animés : l’animation japonaise. L’animation occidentale (Les Simpson…) reste dans la liste : utilisez le genre Animation. OAV : seulement les OAV et les épisodes spéciaux. La rangée Sur le tracker suit les filtres."));
 }
 function mediaRender(opening = false) {
   if (typeof watchRender === "function") watchRender();
@@ -598,10 +698,11 @@ function mediaRender(opening = false) {
   $("view-media").dataset.empty = String(media.rows.length === 0);
   for (const item of document.querySelectorAll("[data-media-view]")) { item.classList.toggle("active", item.dataset.mediaView === media.view); item.setAttribute("aria-current", item.dataset.mediaView === media.view ? "page" : "false"); }
   for (const item of document.querySelectorAll("[data-media-music-view]")) { item.classList.toggle("active", item.dataset.mediaMusicView === media.view); item.setAttribute("aria-current", item.dataset.mediaMusicView === media.view ? "page" : "false"); }
+  mediaRenderChips();
   mediaRenderFeature(opening); mediaRenderContinue(); mediaRenderHome();
   if (!opening || !media.selected?.series) mediaRenderEpisodes(media.selected).catch(() => {});
   else $("media-episodes").hidden = true;
-  $("media-shelf-title").textContent = media.kind === "music" ? ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes")})[media.view] : ({recent: say("Recently added", "Récemment ajoutés"), continue: say("Continue watching", "Reprendre la lecture"), films: say("Films", "Films"), series: say("Series", "Séries"), anime: say("Anime", "Animés"), adult: "XXX"})[media.view] || say("Your videos", "Vos vidéos");
+  $("media-shelf-title").textContent = media.kind === "music" ? ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes")})[media.view] : ({recent: say("Recently added", "Récemment ajoutés"), continue: say("Continue watching", "Reprendre la lecture"), films: say("Films", "Films"), series: say("Series", "Séries"), adult: "XXX"})[media.view] || say("Your videos", "Vos vidéos");
   $("media-shelf-count").textContent = say("From your Library Folders", "Dans vos dossiers de bibliothèque");
   if (media.gridMode && media.homeReturn?.tracker) {
     $("media-shelf-title").textContent = mediaRowTitle({key: media.homeReturn.tracker === "tracker-upgrades" ? "upgrades" : "tracker"});
@@ -651,6 +752,7 @@ function mediaCard(rows) {
   } else artwork.append(mediaArt({...row, title}));
   const badge = element("span", row.available === false ? row.availability === "unfinished" ? say("Downloading", "Téléchargement") : say("Unavailable", "Indisponible") : say("Available", "Disponible"), "media-poster-badge");
   if (media.kind === "video" || row.available === false) artwork.append(badge);
+  if (row.oav) artwork.append(element("span", "OAV", "media-oav-badge"));
   card.append(artwork, element("h3", title));
   card.append(element("p", media.kind === "music" && media.view === "artists" ? say("Artist", "Artiste") : row.series_card ? say(`${row.episode_count} episodes`, `${row.episode_count} épisodes`) : [row.artist, row.year, row.genre].filter(Boolean).join(" · "), "media-card-meta"));
   if (media.kind === "music" && row.track_count) card.append(element("p", say(`${row.track_count} track${row.track_count === 1 ? "" : "s"}`, `${row.track_count} piste${row.track_count === 1 ? "" : "s"}`), "media-card-meta"));
