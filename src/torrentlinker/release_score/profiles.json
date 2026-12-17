@@ -11,7 +11,8 @@
     "audio": "correct",
     "poidsAudio": 15,
     "cible": 2,
-    "plafond": 2.5
+    "plafond": 2.5,
+    "multi": "indiff"
   },
   "1080p Haute qualité": {
     "res": "1080",
@@ -25,7 +26,8 @@
     "audio": "bon",
     "poidsAudio": 20,
     "cible": 4,
-    "plafond": 6
+    "plafond": 6,
+    "multi": "indiff"
   },
   "4KLight": {
     "res": "2160",
@@ -39,7 +41,8 @@
     "audio": "bon",
     "poidsAudio": 20,
     "cible": 5,
-    "plafond": 6
+    "plafond": 6,
+    "multi": "indiff"
   },
   "4K HDR cinéma": {
     "res": "2160",
@@ -53,7 +56,8 @@
     "audio": "sansperte",
     "poidsAudio": 35,
     "cible": 20,
-    "plafond": 40
+    "plafond": 40,
+    "multi": "indiff"
   },
   "Petit fichier": {
     "res": "1080",
@@ -67,7 +71,8 @@
     "audio": "correct",
     "poidsAudio": 10,
     "cible": 1,
-    "plafond": 1.5
+    "plafond": 1.5,
+    "multi": "indiff"
   },
   "Qualité maximale": {
     "res": "2160",
@@ -81,6 +86,52 @@
     "audio": "sansperte",
     "poidsAudio": 30,
     "cible": 0,
-    "plafond": 0
+    "plafond": 0,
+    "multi": "indiff"
+  },
+  "HDLight 1080p MULTI": {
+    "res": "1080",
+    "basse": "penal",
+    "hdr": "sdr-pref",
+    "dv": "auto",
+    "avi": "auto",
+    "codec": "pref",
+    "langue": "vff",
+    "st": "indiff",
+    "audio": "correct",
+    "poidsAudio": 15,
+    "cible": 2,
+    "plafond": 2.5,
+    "multi": "pref"
+  },
+  "1080p Haute qualité MULTI": {
+    "res": "1080",
+    "basse": "penal",
+    "hdr": "sdr-pref",
+    "dv": "auto",
+    "avi": "auto",
+    "codec": "pref",
+    "langue": "vff",
+    "st": "indiff",
+    "audio": "bon",
+    "poidsAudio": 20,
+    "cible": 4,
+    "plafond": 6,
+    "multi": "pref"
+  },
+  "4K HDR cinéma MULTI": {
+    "res": "2160",
+    "basse": "penal",
+    "hdr": "requis",
+    "dv": "auto",
+    "avi": "auto",
+    "codec": "indiff",
+    "langue": "vff",
+    "st": "indiff",
+    "audio": "sansperte",
+    "poidsAudio": 35,
+    "cible": 20,
+    "plafond": 40,
+    "multi": "requis"
   }
 }

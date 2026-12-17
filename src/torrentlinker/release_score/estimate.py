@@ -129,6 +129,8 @@ def estimate(
         taille=size,
         duree=runtime,
         estime=True,
+        # MULTI or VF2 in the name: several audio tracks, whatever their listed languages.
+        multi=count >= 2,
         avi=bool(re.search(r"\.AVI\b|\bXVID\b", title, re.I)),
     )
     # What only the release name told us, so the explanation can say so.

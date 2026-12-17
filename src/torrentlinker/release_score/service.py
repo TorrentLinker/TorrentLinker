@@ -17,6 +17,7 @@ REASONS = {
     "av1": ("Equipment cannot decode AV1", "L’appareil ne décode pas l’AV1"),
     "codec": ("H.265 / AV1 preference not met", "Préférence H.265 / AV1 non respectée"),
     "language": ("Requested audio language missing", "Langue audio demandée absente"),
+    "multi": ("Single audio track", "Une seule piste audio"),
     "subtitles": ("Full French subtitles missing", "Sous-titres français complets absents"),
     "size": ("Above the profile size cap", "Au-dessus du plafond de taille du profil"),
 }

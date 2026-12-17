@@ -6,6 +6,8 @@ La couleur indique le respect du profil, indépendamment du nombre : vert si les
 
 Le champ **Médias propose les releases à partir de** fixe le score exigé par les rangées du tracker dans Médias (90 par défaut). Dans Paramètres → ReleaseScore, choisissez le profil actif, modifiez ou réinitialisez un profil intégré, créez, dupliquez, renommez ou supprimez vos profils. Le questionnaire d’équipement propose un profil appliqué uniquement sur votre demande. Les capacités Dolby Vision, AVI, AV1 et DTS influencent tous les profils. Les résultats et fiches ouverts sont recalculés localement. La notation Poussée reste prévue pour plus tard.
 
+À partir de la version qui suit la beta.52, **Plusieurs pistes audio (MULTI)** (Indifférent, Préférer, Exiger) se règle à côté de **Langue audio**. Une release avec une piste française et une piste en version originale convient ; une release à une seule piste est multipliée par 0,9 (Préférer) ou 0,7 (Exiger) et le détail indique « Une seule piste audio ». Les pistes viennent de MediaInfo quand elles sont connues, sinon du nom de la release (MULTI, VF2). Trois profils intégrés l’utilisent : HDLight 1080p MULTI, 1080p Haute qualité MULTI et 4K HDR cinéma MULTI.
+
 ## Crédits et licence
 
 La formule Rapide suit [ReleaseScore](https://github.com/Pilaleur/releasescore) 0.3.0 de Pila33, commit `cb65746203871d29a04acdf5447c3f662ba072cb`. TorrentLinker porte le calcul en Python. Les estimations suivent les règles documentées par l’auteur et peuvent différer sensiblement des mesures.

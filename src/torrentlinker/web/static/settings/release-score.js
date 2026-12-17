@@ -192,6 +192,17 @@ function settingsReleaseScore(form) {
         ["indiff", say("No preference", "Indifférente")],
       ],
     ],
+    // Proposé : plusieurs pistes audio (MULTI).
+    [
+      "multi",
+      "Several audio tracks (MULTI)",
+      "Plusieurs pistes audio (MULTI)",
+      [
+        ["indiff", say("No preference", "Indifférent")],
+        ["pref", say("Preferred", "Préférer")],
+        ["requis", say("Required", "Exiger")],
+      ],
+    ],
     [
       "st",
       "French subtitles",
@@ -213,8 +224,23 @@ function settingsReleaseScore(form) {
       ],
     ],
   ];
-  for (const [k, en, fr, opts] of choices)
-    field(values, say(en, fr), p, k, "", opts);
+  p.multi ??= "indiff";
+  for (const [k, en, fr, opts] of choices) {
+    const input = field(values, say(en, fr), p, k, "", opts);
+    if (k === "multi") {
+      const tip = document.createElement("span");
+      tip.innerHTML = TLInfo.html(
+        say(
+          "A MULTI release carries the French track and the original-language track, so you can switch. “Preferred” lowers the score of single-track releases a little, “Required” a lot. Detected from the media info tracks when known, else from the release name (MULTI, VF2).",
+          "Une release MULTI contient la piste française et la piste en version originale : vous pouvez basculer de l’une à l’autre. « Préférer » baisse un peu le score des releases à une seule piste, « Exiger » beaucoup. Détecté d’après les pistes du média quand elles sont connues, sinon d’après le nom de la release (MULTI, VF2).",
+        ),
+        say("More info", "Plus d’infos"),
+      );
+      const head = document.createElement("span");
+      head.append(input.parentElement.firstChild, " ", tip.firstChild);
+      input.parentElement.prepend(head);
+    }
+  }
   for (const [k, en, fr, max, step] of [
     ["poidsAudio", "Audio weight (%)", "Poids audio (%)", 60, 5],
     [

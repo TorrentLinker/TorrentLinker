@@ -161,3 +161,77 @@ def test_switch_is_a_stored_preference_and_off_by_default():
 
     assert Preferences().trust_names is False
     assert Preferences(trust_names=True).model_dump()["trust_names"] is True
+
+
+def _multi_keys(facts, setting="pref"):
+    profile = {**PROFILES["HDLight 1080p"], "multi": setting}
+    result = judge(facts, profile)
+    assert result is not None
+    return {c["key"]: c for c in result["criteria"]}.get("multi"), result
+
+
+def _facts(*languages):
+    return {
+        "w": 1920,
+        "h": 1080,
+        "video": 4,
+        "codec": "H.265",
+        "duree": 120,
+        "taille": 4_000_000_000,
+        "pistes": [dict(format="E-AC-3", canaux=6, debit=640, langue=x) for x in languages],
+    }
+
+
+def test_multi_criterion_reads_mediainfo_tracks():
+    assert _multi_keys(_facts("vff", "vo"))[0]["ok"]
+    assert _multi_keys(_facts("vfq", "vo"))[0]["ok"]
+    pref, result_pref = _multi_keys(_facts("vff"))
+    requis, result_requis = _multi_keys(_facts("vff"), "requis")
+    assert not pref["ok"] and pref["factor"] == 0.9 and not pref["unknown"]
+    assert requis["factor"] == 0.7 and result_requis["value"] < result_pref["value"]
+    assert not _multi_keys(_facts("vo", "vo"))[0]["ok"]
+    unknown, _ = _multi_keys(_facts("?"))
+    assert unknown["ok"] and unknown["unknown"]
+    assert _multi_keys(_facts("vff", "?"))[0]["unknown"]
+    assert _multi_keys(_facts("vff"), "indiff")[0] is None
+    commentary = _facts("vff", "vo")
+    commentary["pistes"][1]["role"] = "commentaire"
+    assert not _multi_keys(commentary)[0]["ok"]
+
+
+def test_multi_criterion_from_the_release_name():
+    from torrentlinker.release_score.estimate import estimate
+
+    listing = {"kind": "movie", "runtime": 100}
+
+    def crit(name):
+        facts = estimate(name, 4_000_000_000, listing)
+        return _multi_keys(facts)[0]
+
+    assert crit("Film.2020.MULTI.1080p.x265")["ok"]
+    assert crit("Film.2020.MULTI.VF2.1080p.x265")["ok"]
+    assert crit("Film.2020.VF2.1080p.x265")["ok"]
+    assert not crit("Film.2020.FRENCH.1080p.x265")["ok"]
+    assert crit("Film.2020.1080p.x265")["unknown"]
+
+
+def test_profiles_without_multi_and_new_presets_load():
+    from torrentlinker.release_score.preferences import Preferences, Profile
+
+    old = {k: v for k, v in PROFILES["HDLight 1080p"].items() if k != "multi"}
+    assert Profile(**old).multi == "indiff"
+    saved = {
+        "active": "HDLight 1080p",
+        "profiles": {n: old for n in PROFILES if "MULTI" not in n},
+    }
+    prefs = Preferences.model_validate(saved)
+    assert prefs.profiles["4K HDR cinéma MULTI"].multi == "requis"
+    assert prefs.profiles["HDLight 1080p MULTI"].multi == "pref"
+    assert prefs.profiles["1080p Haute qualité MULTI"].multi == "pref"
+    assert {n: p["multi"] for n, p in PROFILES.items() if "MULTI" not in n} == {
+        n: "indiff" for n in PROFILES if "MULTI" not in n
+    }
+    base = PROFILES["HDLight 1080p"]
+    assert {k: v for k, v in PROFILES["HDLight 1080p MULTI"].items() if k != "multi"} == {
+        k: v for k, v in base.items() if k != "multi"
+    }

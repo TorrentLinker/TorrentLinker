@@ -8,6 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from torrentlinker.release_score import PROFILES
 
+# Built-in presets added after the first release; older saved profile sets get them.
+ADDED_PRESETS = (
+    "HDLight 1080p MULTI",
+    "1080p Haute qualité MULTI",
+    "4K HDR cinéma MULTI",
+)
+
 
 class Profile(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -18,6 +25,7 @@ class Profile(BaseModel):
     avi: Literal["auto", "refuse", "deconseille", "ok"] = "auto"
     codec: Literal["requis", "pref", "indiff"] = "pref"
     langue: Literal["vff", "vf", "vo", "indiff"] = "vff"
+    multi: Literal["indiff", "pref", "requis"] = "indiff"
     st: Literal["indiff", "pref", "requis"] = "indiff"
     audio: Literal["correct", "bon", "sansperte"] = "correct"
     poidsAudio: float = Field(default=15, ge=0, le=60)
@@ -96,6 +104,15 @@ class Preferences(BaseModel):
     threshold: int = Field(default=90, ge=0, le=100)
     # Trust release names: facts read from a name count, marked as such. Never work identity.
     trust_names: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def add_new_presets(cls, data):
+        """Saved profiles predate presets added later: give them those, nothing else."""
+        if isinstance(data, dict) and isinstance(data.get("profiles"), dict):
+            added = {n: p for n, p in PROFILES.items() if n in ADDED_PRESETS}
+            data = {**data, "profiles": {**added, **data["profiles"]}}
+        return data
 
     @model_validator(mode="after")
     def valid_profiles(self):

@@ -253,6 +253,18 @@ def judge(
         )
     if r["langue"] != "indiff":
         add("language", bool(candidates), 0.7, r["langue"])
+    if r.get("multi", "indiff") != "indiff":
+        langs = [p.get("langue") for p in tracks]
+        french = any(x in ("vff", "vfq", "vfb") for x in langs)
+        other = any(x not in ("vff", "vfq", "vfb", "?") for x in langs)
+        unknown = not langs or "?" in langs
+        proven = (french and other) or bool(v.get("multi"))
+        add(
+            "multi",
+            proven or unknown,
+            0.7 if r["multi"] == "requis" else 0.9,
+            unknown=unknown and not proven,
+        )
     if r["st"] in ("pref", "requis"):
         subtitles = v.get("st")
         add(
