@@ -51,6 +51,57 @@ def test_a_release_name_is_a_season_pack_an_integrale_or_an_episode(name, expect
     assert parse_series_release(name) == expected
 
 
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Invincible.S202.MULTi.1080p", SeriesRelease("Invincible", "", "episode", (2,), 2, 2)),
+        ("Invincible.S02.MULTi.1080p", SeriesRelease("Invincible", "", "season", (2,))),
+        ("Show.S9001E10.VOF.1080p", SeriesRelease("Show", "", "", ())),
+        (
+            "Pokemon.Les.Horizons.2023.E142.VOSTFR",
+            SeriesRelease("Pokemon Les Horizons", "2023", "", ()),
+        ),
+        ("Invincible.2021.E202.VOSTFR", SeriesRelease("Invincible", "2021", "", ())),
+        ("Show.E12.VOSTFR", SeriesRelease("Show", "", "", ())),
+        ("Show.S01E02.1080p", SeriesRelease("Show", "", "episode", (1,), 1, 2)),
+        ("Show.1x02.1080p", SeriesRelease("Show", "", "episode", (1,), 1, 2)),
+        ("Show.S01-S03.MULTi", SeriesRelease("Show", "", "complete", (1, 2, 3))),
+        ("Show Saison 2 FRENCH 720p", SeriesRelease("Show", "", "season", (2,))),
+        ("Show.Integrale.MULTi", SeriesRelease("Show", "", "complete", ())),
+        ("Show.2020.S01.MULTi", SeriesRelease("Show", "2020", "season", (1,))),
+    ],
+)
+def test_a_season_above_99_is_never_read_as_a_season(name, expected):
+    assert parse_series_release(name) == expected
+
+
+def test_a_title_that_is_a_year_keeps_its_season():
+    parsed = parse_series_release("1883.S01.MULTi.1080p")
+    assert (parsed.pack, parsed.seasons) == ("season", (1,))
+
+
+def test_stored_releases_with_an_impossible_season_are_read_again(library):  # noqa: F811
+    with library.lock, library.db:
+        library.db.execute(
+            "INSERT INTO series_release (tracker, infohash, name, size, seasons, pack, season)"
+            " VALUES ('c411', 'aa', 'Invincible.S202.MULTi.1080p', 1, '[202]', 'season', 0)"
+        )
+        library.db.execute(
+            "INSERT INTO series_release (tracker, infohash, name, size, seasons, pack, season,"
+            " episode) VALUES ('c411', 'bb', 'Show.2023.E142.VOSTFR', 1, '[2023]', 'episode',"
+            " 2023, 142)"
+        )
+    library.create_series()
+    rows = {
+        r["infohash"]: tuple(r)[1:]
+        for r in library.db.execute(
+            "SELECT infohash, pack, seasons, season, episode FROM series_release"
+        )
+    }
+    assert rows["aa"] == ("episode", "[2]", 2, 2)
+    assert rows["bb"] == ("", "[]", 0, 0)
+
+
 class FakeTmdb:
     """TMDb as it answers for two series; it counts what it was asked."""
 

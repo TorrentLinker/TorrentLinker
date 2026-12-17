@@ -75,6 +75,10 @@ FIRST_YEAR = 1950  # the oldest year of c411's series walk
 SEASON_RANGE = re.compile(
     r"\bsaisons?[ ._-]*(\d{1,2})[ ._-]*(?:a|à|to|-|&|et)[ ._-]*(\d{1,2})\b", re.IGNORECASE
 )
+# "S202" with no episode: season 2, episode 2 (no series has a season 202).
+SEASON_EPISODE_RUN = re.compile(r"(?<![A-Za-z0-9])S([1-9])(\d{2})(?![\dE])", re.IGNORECASE)
+# No real series reaches this season; a bigger number is a year ("2023.E142"), an episode or junk.
+MAX_SEASON = 99
 COMPLETE = re.compile(r"\b(int[eé]grale|compl[eè]te?s?|complete[ ._-]series|collection)\b", re.I)
 
 
@@ -123,6 +127,12 @@ def parse_series_release(name: str) -> SeriesRelease:
         if low < high:
             seasons, episodes = tuple(range(low, high + 1)), ()
             title = title or ""
+    if len(seasons) == 1 and not episodes and seasons[0] > MAX_SEASON:
+        if run := SEASON_EPISODE_RUN.search(name):
+            seasons, episodes = (int(run.group(1)),), (int(run.group(2)),)
+    # A season above 99 is a year or junk, never a season: the release is an episode counted
+    # from the series' start ("Show.2023.E142", "Show.E142"), which carries no season.
+    seasons = tuple(n for n in seasons if n <= MAX_SEASON)
     complete = bool(COMPLETE.search(name)) or guessed.get("other") == "Complete"
     if episodes and len(seasons) == 1:
         return SeriesRelease(title, year, "episode", (seasons[0],), seasons[0], episodes[0])
@@ -198,7 +208,7 @@ def named_seasons(releases: list[dict[str, Any]]) -> dict[int, int]:
         elif release["pack"] == "episode":
             n = release["season"]
             found[n] = max(found.get(n, 0), release["episode"])
-    return {n: count for n, count in found.items() if n > 0}
+    return {n: count for n, count in found.items() if 0 < n <= MAX_SEASON}
 
 
 class TrackerSeries(TrackerRows, AgeRatings):
@@ -265,6 +275,26 @@ class TrackerSeries(TrackerRows, AgeRatings):
             if "poster" not in {r[1] for r in self.db.execute("PRAGMA table_info(series_artwork)")}:
                 # Older bindings did not record which URL supplied the cached bytes.
                 self.db.execute("ALTER TABLE series_artwork ADD COLUMN poster TEXT")
+        self._series_reparse_implausible()
+
+    def _series_reparse_implausible(self) -> None:
+        """Rows stored before the season rule (S202, "2023.E142") hold a season above 99: read
+        their stored names again, no download needed. Few rows, and none match afterwards."""
+        with self.lock, self.db:
+            rows = self.db.execute(
+                "SELECT tracker, infohash, name FROM series_release"
+                " WHERE season > 99 OR seasons GLOB '*[0-9][0-9][0-9]*'"
+            ).fetchall()
+            for tracker, infohash, name in rows:
+                parsed = parse_series_release(name)
+                self.db.execute(
+                    "UPDATE series_release SET pack=?, seasons=?, season=?, episode=?"
+                    " WHERE tracker=? AND infohash=?",
+                    (parsed.pack, json.dumps(list(parsed.seasons)), parsed.season,
+                     parsed.episode, tracker, infohash),
+                )  # fmt: skip
+        if rows:
+            self._series_generation += 1
 
     def _series_changed(self) -> None:
         self._series_generation += 1
