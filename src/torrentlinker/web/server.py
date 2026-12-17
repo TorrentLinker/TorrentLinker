@@ -141,7 +141,12 @@ def main() -> int:
             )
         except (ValueError, OSError) as error:
             parser.error(f"Cannot initialize server: {error}")
-        # httpx logs each request URL at INFO, and Torznab URLs carry the API key.
+        # Daily files in the configuration folder, kept 14 days and 50 MB, and stderr too. This
+        # also keeps httpx quiet: it logs each request URL at INFO, and Torznab URLs carry the
+        # API key.
+        from torrentlinker.journal_logs import setup_file_logging
+
+        setup_file_logging(directory / "logs")
         logging.getLogger("httpx").setLevel(logging.WARNING)
         # Requests share one interpreter with the indexing threads. A request that waits on
         # SQLite gives up the interpreter at each step and, at the default 5 ms slice, waited

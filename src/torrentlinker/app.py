@@ -189,17 +189,11 @@ def agent_smoke_checks() -> None:
             store._db.close()  # release the temporary database before removal on Windows
 
 
-def setup_logging(path: Path) -> None:
-    import logging
+def setup_logging(directory: Path) -> None:
+    """Daily log files in `directory` (14 days, 50 MB) and stderr when there is one."""
+    from torrentlinker.journal_logs import setup_file_logging
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.FileHandler(path, encoding="utf-8")]
-        + ([logging.StreamHandler()] if sys.stderr is not None else []),
-    )
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_file_logging(directory, stderr=sys.stderr is not None)
 
 
 def show_unexpected_errors() -> None:
@@ -249,7 +243,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     show_unexpected_errors()
     app.setWindowIcon(QIcon(str(Path(__file__).parent / "assets" / "icon.png")))
-    setup_logging(data_dir() / "torrentlinker.log")
+    setup_logging(data_dir() / "logs")
     settings_path = data_dir() / "settings.json"
     settings = Settings.load(settings_path)
     apply_theme(app, settings.theme)
