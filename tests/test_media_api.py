@@ -1153,3 +1153,20 @@ def test_a_picture_track_is_listed_as_not_extractable():
         }
     )
     assert [t["extractable"] for t in tracks] == [False, media.ffmpeg_available()]
+
+
+def test_a_series_reads_its_episodes_through_the_indexes(tmp_path):
+    import sqlite3
+
+    from torrentlinker.media import SIBLINGS, SIBLINGS_SERIES
+
+    app, root = media_app(tmp_path)
+    (root / "Show.S01E01.mp4").write_bytes(b"generated-test-video")
+    with TestClient(app) as browser:
+        login(browser)
+        scan(browser)
+    db = sqlite3.connect(tmp_path / "config" / "media.sqlite")
+    plan = db.execute("EXPLAIN QUERY PLAN " + SIBLINGS + SIBLINGS_SERIES, ("c", "i") * 3).fetchall()
+    steps = [row[3] for row in plan if row[3].startswith(("SEARCH", "SCAN"))]
+    assert steps and all(step.startswith("SEARCH") for step in steps), steps
+    assert any("media_items_series" in step for step in steps), steps

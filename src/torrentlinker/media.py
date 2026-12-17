@@ -391,6 +391,15 @@ class UnfinishedMedia(ValueError):
     """A registered file belongs to a download or verification still in progress."""
 
 
+# A title's rows: the item, its other copies, its series' episodes. One indexed lookup each,
+# joined by UNION: with OR, SQLite walked every row of the client's library.
+SIBLINGS = (
+    "SELECT * FROM media_items WHERE client=? AND id=?"
+    " UNION SELECT * FROM media_items WHERE client=? AND c_content_id=?"
+)
+SIBLINGS_SERIES = " UNION SELECT * FROM media_items WHERE client=? AND c_series=?"
+
+
 class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
     def __init__(self, agent, clock=time.monotonic):
         self.agent = agent
@@ -3181,10 +3190,11 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         series = record["c_series"] if item["series"] else ""
         with self.reading() as db:
             records = db.execute(
-                "SELECT * FROM media_items WHERE client=? AND (id=? OR c_content_id=?"
-                + (" OR c_series=?" if series else "")
-                + ")",
-                (client_id, item["id"], item["content_id"], *([series] if series else [])),
+                SIBLINGS + (SIBLINGS_SERIES if series else ""),
+                (
+                    *(client_id, item["id"], client_id, item["content_id"]),
+                    *((client_id, series) if series else ()),
+                ),
             ).fetchall()
             ids = [r["id"] for r in records]
             progress, ratings = {}, {}
