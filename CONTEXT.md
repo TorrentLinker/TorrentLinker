@@ -200,6 +200,14 @@ _Avoid_: Device (a browser is all the server can tell apart), TV
 A Member's ask for a TMDb film, or a TMDb series and its seasons, waiting for an Approver who picks the release from c411's Catalogue and a live search of every Indexer, both read when the Member asked and kept with the Request (ADR-0037; Accept checks the release still exists); once accepted it is sent to the Torrent Client at once. A title no Indexer holds yet is still a Request (ADR-0033). Members asking for the same film while it is pending share one Request, charged an equal share of the smaller of the quoted and the chosen size. An Owner's own Request names its release.
 _Avoid_: Proposal (an agent's), order, download request, Wish (merged into Request)
 
+**Journal**:
+What the app logged in daily files (14 days, 50 MB), with its slow pages (and a snapshot of what each thread did while they ran), jobs and Members' Signalements, read in Paramètres → Journal by the Owner alone (ADR-0038). "Journal détaillé · 1 h" raises the detail for one hour.
+_Avoid_: Log (the files; the Journal is how the Owner reads them), history
+
+**Signalement**:
+A report of a problem. The Owner builds one (Décrire, Vérifier, Envoyer) from cleaned log lines and exports it or opens a GitHub issue, and nothing leaves by itself. A Member's Signalement holds their words and latest requests, never a log, and lands in the Journal; marking it handled notifies the Member.
+_Avoid_: Crash report (the desktop's own dialog), ticket
+
 **Tracker Film**:
 A Film with at least one seeded release on a Tracker, identified by its TMDb id when known and otherwise by its title and year; it carries a poster, synopsis, genres and Age Rating, and its releases, which Members never see. A Member never sees one already in the Library.
 _Avoid_: Tracker release (one torrent of a Tracker Film), suggestion

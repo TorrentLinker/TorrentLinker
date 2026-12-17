@@ -16,6 +16,14 @@ Utilisez **Paramètres → Général → Exporter le diagnostic…**. Le fichier
 
 Ce rapport décrit l’état actuel de l’application. Il ne mesure pas l’espace disque disponible et ne vérifie pas les correspondances de chemins. Sur ordinateur, l’historique des tâches est inclus quand le service local des agents fonctionne ; sinon, `recent_jobs` vaut `null`. Les étapes de reproduction et le message d’erreur visible restent utiles pour trouver la cause.
 
+### Le Journal et « Signaler un problème »
+
+TorrentLinker tient son propre journal : un fichier par jour dans un dossier `logs/` à côté de ses données (le dossier de configuration pour le serveur, le dossier de données pour l’application de bureau), 14 jours et 50 Mo au plus, les plus anciens remplacés d’abord. Ouvrez **Paramètres → Journal** (propriétaire seulement) pour le lire : erreurs, pages lentes, tâches et signalements des membres, du plus récent au plus ancien, avec des filtres et une recherche. Une page lente s’ouvre sur un instantané de ce que faisait chaque tâche en arrière-plan à ce moment, noms de fonctions seulement. **Journal détaillé · 1 h** enregistre davantage pendant une heure, puis s’éteint tout seul. **Télécharger les journaux** donne le fichier complet, tel qu’il est enregistré : il peut contenir des titres et des chemins, relisez-le avant de le partager.
+
+**Signaler un problème** construit un rapport en trois étapes et n’envoie rien tout seul. *Décrire* ce qui s’est passé, ce que vous attendiez et quand. *Vérifier* montre le texte exact qui sortirait : les métadonnées du diagnostic ci-dessus et les lignes du journal autour de cette heure, nettoyées. Les clés API, passkeys, mots de passe, jetons, adresses IP et e-mails sont remplacés par des marques visibles comme «clé retirée», et les chemins sont raccourcis. Les titres de films, séries et torrents restent lisibles, surlignés, pour que le problème se comprenne : retirez-les tous d’un bouton, ou barrez une ligne avec ✕. *Envoyer* permet d’exporter le fichier ou d’ouvrir un ticket GitHub déjà rempli avec votre description ; un lien ne peut pas contenir les journaux, joignez vous-même le fichier exporté.
+
+Sur un serveur avec des membres, un membre peut appuyer sur **Signaler un problème** en bas de **Mes demandes** pour vous dire ce qui s’est passé. Son signalement apparaît dans **Paramètres → Journal → Signalements** avec ses dernières demandes. **Ajouter les journaux et transférer** ouvre le rapport avec ses mots ; **Marquer comme traité** prévient le membre. Un membre ne voit jamais le Journal.
+
 ## Sauvegarder avant une mise à jour
 
 1. Terminez ou annulez les opérations actives, puis quittez TorrentLinker. Avec Docker, arrêtez le service TorrentLinker et attendez son arrêt. Une copie réalisée pendant que l’application écrit dans ses bases n’est pas la procédure testée ici.
@@ -45,7 +53,7 @@ Ce dossier contient :
 - `state.db` : Catalogue, recherches mémorisées, rejets, vérifications en cours, Plan enregistré, uploads réalisés et options de catégories c411.
 - `settings.json` : vos paramètres. Les clés API et mots de passe restent dans le trousseau système, pas dans ce fichier.
 - `assistant.sqlite`, `agents.sqlite`, `jobs.sqlite` et les autres bases : conversations, permissions, historique des tâches et états des fonctionnalités. Le serveur web utilise `catalogue.sqlite` pour les données conservées dans `state.db` sur ordinateur. Gardez tout le dossier pour préserver cet ensemble.
-- `torrentlinker.log` : le journal, utile pour signaler un problème.
+- `logs/` : le journal, un fichier par jour (`torrentlinker-AAAA-MM-JJ.log`), conservé 14 jours et 50 Mo au plus. Lisez-le dans **Paramètres → Journal**, ou utilisez **Signaler un problème** pour le partager nettoyé.
 
 Le client torrent conserve sa propre copie des torrents ajoutés dans son dossier de profil.
 

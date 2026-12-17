@@ -14,6 +14,14 @@ Check your Indexer and client connections in Settings. For NAS or Docker setups,
 
 Use **Settings → General → Export diagnostics…**. The JSON report includes app and system versions, client types, path-mapping formats, configuration counts, queue-state counts and the 20 most recent job kinds and outcomes. Client names and IDs become report-local aliases. It excludes credentials, server addresses, folder paths, torrent names, conversations and raw logs. Exporting does not contact your clients, restart jobs or send the file anywhere. Choose whether to attach it to your report.
 
+### The Journal and "Report a problem"
+
+TorrentLinker keeps its own log: one file per day in a `logs/` folder next to its data (the configuration folder for the server, the data folder for the desktop app), 14 days and 50 MB at most, the oldest replaced first. Open **Settings → Journal** (owner only) to read it: errors, slow pages, tasks and reports from Members, newest first, with filters and a search. A slow page opens to a snapshot of what each background task was doing at that moment, function names only. **Detailed journal · 1 h** records more for one hour, then switches itself off. **Download the logs** gives the complete file as recorded; it may contain titles and paths, so read it before sharing it.
+
+**Report a problem** builds a report in three steps and sends nothing by itself. *Describe* what happened, what you expected and when. *Check* shows the exact text that would leave: the diagnostics metadata above plus the log lines around that time, cleaned. API keys, passkeys, passwords, tokens, IP addresses and e-mails are replaced by visible markers such as «key removed», and paths are shortened. Titles of films, series and torrents stay readable, highlighted, so the problem can be understood: remove them all with one button, or strike any line with ✕. *Send* lets you export the file or open a GitHub issue already filled with your description; a link cannot carry the logs, so attach the exported file yourself.
+
+On a server with Members, a Member can press **Report a problem** at the bottom of **My Requests** to tell you what happened. Their report appears in **Settings → Journal → Reports** with their latest requests. **Add the logs and forward** opens the builder with their words; **Mark as handled** tells the Member. A Member never sees the Journal.
+
 This report describes the current application state. It does not check available disk space or prove a Path Mapping works. Desktop job history is included when the local agent service is running; otherwise `recent_jobs` is `null`. Reproduction steps and the visible error still help locate the problem.
 
 ## Back up before upgrading
@@ -45,7 +53,7 @@ It holds:
 - `state.db`: the Catalogue, remembered searches, Rejections, Verifications in progress, the saved Plan, the Uploads made and c411's Category Options.
 - `settings.json`: your settings. API keys and passwords are not in it: they stay in the system keyring.
 - `assistant.sqlite`, `agents.sqlite`, `jobs.sqlite` and other state databases: conversations, permissions, job history and feature-specific state. The web server uses `catalogue.sqlite` for the state held in desktop `state.db`. Keep the whole folder to preserve these together.
-- `torrentlinker.log`: the log, useful when reporting a problem.
+- `logs/`: the log, one file per day (`torrentlinker-YYYY-MM-DD.log`), kept 14 days and 50 MB at most. Read it in **Settings → Journal**, or use **Report a problem** to share it cleaned.
 
 Your torrent client keeps its own copy of every torrent added to it, in its own profile folder.
 
