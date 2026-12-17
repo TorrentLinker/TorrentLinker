@@ -23,6 +23,19 @@ def library_name(name: str) -> str:
     return _PACK_END.sub("", name_key(name))
 
 
+def title_names(*titles: str) -> set[str]:
+    """Every name a series answers to: each title and, for "Franchise : Title", its last half."""
+    names = set()
+    for title in titles:
+        if not title:
+            continue
+        names.add(name_key(title))
+        first, sep, last = title.partition(":")
+        if sep and first and len(name_key(last).split()) >= 2:
+            names.add(name_key(last))
+    return names - {""}
+
+
 class SeriesAliases:
     """Index whole names and explicitly paired language titles, retaining collisions."""
 
@@ -41,10 +54,7 @@ class SeriesAliases:
                     if len(alternate.split()) >= 2:
                         aliases.add(alternate)
             # Localised catalogues may prefix a title with its franchise ("Franchise : Title").
-            for field in ("title", "original_title"):
-                first, sep, last = (row[field] or "").partition(":")
-                if sep and first and len(name_key(last).split()) >= 2:
-                    aliases.add(name_key(last))
+            aliases |= title_names(row["title"], row["original_title"])
             for alias in aliases - {""}:
                 self.by_name[alias].add(key)
             self.rows[key] = row

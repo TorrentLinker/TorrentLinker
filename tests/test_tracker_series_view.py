@@ -212,3 +212,51 @@ def test_pack_only_remains_available_for_a_known_incomplete_season(media):
     season = view.detail(media, "c", "a", OWNER_ACTOR)["seasons"][0]
     assert season["missing_episodes"] == [2]
     assert [r["kind"] for r in season["releases"]] == ["season"]
+
+
+def simpsons_media(library_title="The Simpsons"):
+    db = sqlite3.connect(":memory:", check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE media_items (id TEXT, client TEXT, path TEXT, body TEXT)")
+    for season in (1, 2, 3):
+        for episode in (1, 2):
+            body = json.dumps(
+                {"kind": "video", "series": library_title, "season": season, "episode": episode}
+            )
+            db.execute(
+                "INSERT INTO media_items VALUES (?, 'c', '/x', ?)", (f"m{season}{episode}", body)
+            )
+    return SimpleNamespace(db=db, lock=threading.RLock())
+
+
+def french_entry(title, original, year, releases=()):
+    found = entry(title.lower(), title, list(releases), tmdb="")
+    found["meta"].update(original_title=original, year=year)
+    return found
+
+
+def test_a_french_titled_entry_is_found_in_the_library_by_its_original_title():
+    media = simpsons_media()
+    library, _ = view._library_series(media, "c", False)
+    simpsons = french_entry("Les Simpson", "The Simpsons", "1989")
+    assert view._owned(simpsons, library) == {1, 2, 3}
+    assert view._owned(french_entry("Les Dalton", "Lucky Luke", "1983"), library) == set()
+
+
+def test_two_series_sharing_a_french_title_do_not_cross_match():
+    media = simpsons_media("Springfield Stories")
+    library, _ = view._library_series(media, "c", False)
+    assert view._owned(french_entry("Les Simpson", "The Simpsons", "1989"), library) == set()
+
+
+def test_missing_episodes_sees_the_episodes_owned_under_the_original_title():
+    media = simpsons_media()
+    _, episodes = view._library_series(media, "c", True)
+    simpsons = french_entry(
+        "Les Simpson",
+        "The Simpsons",
+        "1989",
+        [release("Simpsons.S01.MULTi", "season", (1,)), release("S", "season", (2,))],
+    )
+    seasons = {1: {"count": 3, "episodes": [1, 2, 3]}, 2: {"count": 2, "episodes": [1, 2]}}
+    assert view.missing_episodes(simpsons, episodes, True, seasons) == {1: [3]}

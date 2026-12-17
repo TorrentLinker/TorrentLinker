@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from torrentlinker import age_ratings
+from torrentlinker.library_series import title_names
 from torrentlinker.media_tracker import plain
 
 PAGE = 60
@@ -50,6 +51,17 @@ def _library_series(media: Any, client_id: str, with_episodes: bool) -> tuple[di
     return seasons, episodes
 
 
+def library_keys(entry: dict[str, Any]) -> list[str]:
+    """The Library keys a tracker entry can be found under: its TMDb id, then every name it goes
+    by (title, original title, the spellings of its releases, the halves of "A : B")."""
+    meta = entry.get("meta") or {}
+    names = [entry["title"], meta.get("title"), meta.get("original_title")]
+    names += [r.get("title") for r in entry.get("releases") or ()]
+    keys = {plain(n) for n in title_names(*(n for n in names if n))} | {plain(entry["title"])}
+    tmdb = str(entry.get("tmdb") or "")
+    return ([f"tmdb:{tmdb}"] if tmdb else []) + sorted(k for k in keys if k)
+
+
 def owned_seasons(media: Any, client_id: str) -> dict[str, set[int]]:
     return _library_series(media, client_id, False)[0]
 
@@ -58,9 +70,12 @@ def missing_episodes(
     entry: dict, library: dict, unique_title: bool, seasons: dict
 ) -> dict[int, list[int]]:
     tmdb = str(entry["tmdb"] or "")
-    title = plain(entry["title"])
     year = str((entry.get("meta") or {}).get("year") or "")
-    candidates = {**library.get(title, {}), **library.get(f"tmdb:{tmdb}", {})}
+    candidates: dict = {}
+    for key in library_keys(entry):
+        for identity, found in library.get(key, {}).items():
+            candidates.setdefault(identity, [])
+            candidates[identity] += [e for e in found if e not in candidates[identity]]
     if not candidates:
         return {}
     ids = {i for i, y in candidates if i and (not year or not y or y == year)}
@@ -114,7 +129,7 @@ def missing_episodes(
 
 
 def _owned(entry: dict[str, Any], library: dict[str, set[int]]) -> set[int]:
-    return library.get(f"tmdb:{entry['tmdb']}", set()) | library.get(plain(entry["title"]), set())
+    return set().union(*(library.get(key, set()) for key in library_keys(entry)))
 
 
 def _seasons(media: Any, tmdb: str) -> dict[int, dict[str, Any]]:
