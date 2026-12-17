@@ -35,6 +35,7 @@ EVENTS = (
     "cross-review",
     "cross-orphan",
     "disk",
+    "report-handled",
 )
 OWNER_EVENTS = {
     "disk",

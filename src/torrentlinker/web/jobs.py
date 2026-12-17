@@ -263,6 +263,14 @@ class Jobs:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def journal_rows(self) -> list[dict[str, Any]]:
+        """The Journal's job entries: what ran, how it ended, when; the newest 100."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT id,kind,status,created,error FROM jobs ORDER BY created DESC LIMIT 100"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list(self) -> list[dict[str, Any]]:
         # One statement step hands back every row as a JSON array. The sqlite module lets go
         # of the interpreter on each step and has to win it back, which behind a busy

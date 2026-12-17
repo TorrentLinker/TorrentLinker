@@ -55,6 +55,17 @@ class ServerSecrets:
                 else self.values.get(name, "")
             )
 
+    def known_values(self) -> list[str]:
+        """Every secret the app holds, for removing them from text that leaves it."""
+        with self.lock:
+            values = list(self.values.values())
+            for path in self.files.values():
+                try:
+                    values.append(path.read_text().strip())
+                except OSError:
+                    pass
+        return [v for v in values if isinstance(v, str) and v]
+
     def redact(self, text: str, *, public_urls: bool = False) -> str:
         from torrentlinker.torrent_management import safe_error
 

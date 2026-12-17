@@ -417,7 +417,7 @@ const viewTabs = {
   torrents: [], zen: ["profile", "seeding", "plan", "catalogue", "community"], search: [],
   feeds: [], queue: [], files: [], reading: [], media: ["video", "music"], library: ["reseed", "cross", "items", "review", "folders", "activity"],
   upload: ["local", "remote", "sources", "c411"], assistant: [], jobs: [], documentation: [], requests: [],
-  setup: ["connections", "clients", "general", "library", "downloads", "paths", "matching", "release_score", "indexers", "zen", "interface", "companion", "assistant", "agents", "users", "account", "notifications", "community_site", "features"],
+  setup: ["connections", "clients", "general", "library", "downloads", "paths", "matching", "release_score", "indexers", "zen", "interface", "companion", "assistant", "agents", "users", "account", "notifications", "community_site", "features", "journal"],
 };
 const agentTabs = ["connections", "new", "activity"];
 const mediaViewsByKind = {

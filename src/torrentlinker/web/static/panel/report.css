@@ -1,0 +1,45 @@
+/* The report builder dialog (Settings frame and Medias frame). */
+dialog.rp-box { width: min(860px, 96vw); max-height: 92vh; padding: 0; display: none; flex-direction: column; overflow: hidden; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+dialog.rp-box::backdrop { background: #0008; }
+dialog.rp-box[open] { display: flex; }
+dialog.rp-box.rp-tall { height: min(720px, 92vh); }
+.rp-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.rp-head h2 { margin: 0; font-size: 20px; }
+.rp-x { border: 0; background: transparent; }
+.rp-steps { list-style: none; display: flex; gap: 10px; margin: 12px 20px 0; padding: 6px; }
+.rp-steps li { display: flex; align-items: center; gap: 8px; flex: 1; padding: 6px 10px; border-radius: 8px; color: var(--muted); }
+.rp-steps li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-size: 12px; }
+.rp-steps li[aria-current=step] { background: var(--tint); color: var(--text); font-weight: 700; }
+.rp-steps li[aria-current=step] span { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.rp-steps li.done span { background: var(--success); color: #fff; border-color: var(--success); }
+.rp-body { padding: 16px 20px; overflow: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.rp-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.rp-form label { display: grid; gap: 6px; font-weight: 600; }
+.rp-form textarea, .rp-form input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font-weight: 400; resize: vertical; }
+.rp-form input[type=datetime-local] { justify-self: start; }
+.rp-form .invalid { border-color: var(--danger); }
+.rp-actions-list { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.rp-actions-list ul { margin: 6px 0 0; padding-left: 18px; }
+.rp-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 8px; }
+.rp-tools button[aria-pressed=true] { background: var(--tint); border-color: var(--accent); }
+.rp-legend, .rp-count { font-size: 12.5px; }
+.rp-lines { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+.rp-section { position: sticky; top: 0; padding: 4px 10px; background: var(--raised); color: var(--muted); font: 700 12px system-ui, sans-serif; border-bottom: 1px solid var(--line); z-index: 1; }
+.rp-line { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.rp-line .rp-text { overflow-wrap: anywhere; min-width: 0; }
+.rp-line.struck .rp-text { text-decoration: line-through; opacity: .45; }
+.rp-strike { padding: 0 6px; line-height: 18px; font-size: 11px; border-radius: 6px; flex: none; opacity: .55; }
+.rp-line:hover .rp-strike { opacity: 1; }
+.rp-rep { background: color-mix(in srgb, var(--muted) 25%, transparent); border-radius: 4px; padding: 0 4px; font-style: italic; }
+mark.rp-title { background: color-mix(in srgb, var(--warning) 38%, transparent); color: inherit; border-radius: 4px; padding: 0 2px; }
+.rp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rp-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--panel); display: grid; gap: 12px; align-content: start; }
+.rp-card h3 { margin: 0; font-size: 16px; display: flex; gap: 8px; align-items: center; }
+.rp-ok { color: var(--success); }
+.rp-sent { align-items: center; justify-content: center; text-align: center; margin: 24px; }
+@media (max-width: 640px) {
+  dialog.rp-box { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; border-radius: 0; }
+  .rp-cards { grid-template-columns: 1fr; }
+  .rp-steps { margin: 10px 12px 0; gap: 4px; } .rp-steps li { padding: 4px 6px; font-size: 13px; }
+  .rp-body, .rp-foot { padding-left: 12px; padding-right: 12px; }
+}

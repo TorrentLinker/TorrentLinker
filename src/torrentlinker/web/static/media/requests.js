@@ -92,6 +92,12 @@ function requestsDrawer() {
     const actions = element("div", undefined, "media-feature-actions");
     actions.append(button(say("Make a wish", "Faire un vœu"), requestWishDialog, "media-secondary")); root.append(actions);
   }
+  // A Member tells the owner about a problem: Décrire only, the owner adds the logs (ADR-0038).
+  if (state.setup?.owner === false && state.setup.web && !state.setup.viewer) {
+    const report = element("div", undefined, "media-feature-actions");
+    report.append(button(say("Report a problem", "Signaler un problème"), () => TLReport.open({member: true, call: api, save() {}, open() {}, fail: error => toast(error.message, "bad")}), "media-secondary"));
+    root.append(report);
+  }
 }
 // "Household asks": what a Viewer on a Shared Screen asks for, above the holder's own Requests.
 function householdSection() {

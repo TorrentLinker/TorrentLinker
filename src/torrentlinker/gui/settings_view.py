@@ -73,6 +73,29 @@ class SettingsBridge(ViewBridge):
                 view.diagnostics_requested.emit()
                 done(None)
                 return
+            if action == "save-text":
+                from PySide6.QtWidgets import QFileDialog
+
+                from torrentlinker.web.security import atomic_private
+
+                name = Path(str(body.get("name", "torrentlinker.txt"))).name
+                path, _ = QFileDialog.getSaveFileName(
+                    view, QCoreApplication.translate("SettingsView", "Save"), name, "Text (*.txt)"
+                )
+                if path:
+                    atomic_private(Path(path), str(body.get("text", "")).encode("utf-8"))
+                done(None)
+                return
+            if action == "open-url":
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+
+                url = str(body.get("url", ""))
+                if not url.startswith("https://github.com/TorrentLinker/TorrentLinker/issues/new"):
+                    raise ValueError("This address cannot be opened from here.")
+                QDesktopServices.openUrl(QUrl(url))
+                done(None)
+                return
             if action == "choose-folder":
                 from torrentlinker.gui.settings_common import choose_directory
 
@@ -98,7 +121,16 @@ class SettingsBridge(ViewBridge):
                     atomic_private(Path(path), (str(body["token"]) + "\n").encode("utf-8"))
                 done(None)
                 return
-            if action == "agents":
+            elif action == "journal":
+                if view.journal is None:
+                    raise ValueError("The Journal is unavailable.")
+                journal = view.journal()
+
+                def work():
+                    return journal.request(
+                        body["path"], body.get("body"), body.get("method", "GET")
+                    )
+            elif action == "agents":
                 from torrentlinker.agent.settings_panel import AgentSettingsService
 
                 if view.agent_service is None:
@@ -350,7 +382,9 @@ class SettingsView(BundledView):
         arr_importer=None,
         community_service=None,
         agent_endpoint="",
+        journal=None,
     ):
+        self.journal = journal
         self.workspace = workspace
         self.pending = 0
         self._arr_importer = arr_importer
@@ -463,6 +497,7 @@ class SettingsPage(QWidget):
             arr_importer=importer,
             community_service=community,
             companion_action=companion,
+            journal=getattr(owner, "journal", None),
         )
         view.diagnostics_requested.connect(lambda: owner._export_diagnostics(page))
         self.view = view

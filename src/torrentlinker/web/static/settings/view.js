@@ -46,6 +46,7 @@ const ownerSections = () => ({
   release_score: "ReleaseScore",
   zen: "Zen",
   features: say("Features", "Fonctionnalités"),
+  journal: say("Journal", "Journal"),
   // Members share only a Web or Docker server; the desktop stays the Owner's.
   ...(environment.mode === "web" && environment.members_enabled
     ? { users: say("Users", "Utilisateurs"), account: say("My account", "Mon compte"), notifications: "Notifications" }
@@ -1485,7 +1486,7 @@ function render() {
   );
   if (!snapshot) return;
   const form = element(
-    ["agents", "assistant", "users", "account", "notifications", "community_site", "features"].includes(section) ||
+    ["agents", "assistant", "users", "account", "notifications", "community_site", "features", "journal"].includes(section) ||
       (section === "connections" && ["indexers", "companion", "arr", "usenet", "subtitles", "mediaservers"].includes(connectionTab))
       ? "section"
       : "form",
@@ -1505,6 +1506,10 @@ function render() {
     const root = element("div");
     form.append(root);
     queueMicrotask(() => guard(() => settingsFeatures(root)));
+  } else if (section === "journal") {
+    const root = element("div");
+    form.append(root);
+    queueMicrotask(() => guard(() => settingsJournal(root)));
   } else if (section === "release_score") {
     settingsReleaseScore(form);
   } else if (section === "agents") {

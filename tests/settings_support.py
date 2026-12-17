@@ -46,6 +46,11 @@ def settings_page(qtbot, tmp_path, settings=None, *, section="connections", show
 
             self.managed_companion = ManagedCompanion(tmp_path / "companion")
 
+        def journal(self):
+            from torrentlinker.journal import Journal
+
+            return Journal(tmp_path)
+
         def _export_diagnostics(self, parent):
             self.exports.append(parent)
 

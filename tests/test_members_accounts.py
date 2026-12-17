@@ -253,6 +253,9 @@ def test_every_existing_route_without_a_declaration_is_the_owners(server):
         "/api/files/trash",
         "/api/files/trash/{identifier}/restore",
         "/api/notifications/push-key",
+        # A Member's report to the Owner (ADR-0038); the Journal's own routes stay the Owner's.
+        "/api/reports",
+        "/api/reports/recent-actions",
         "/api/notifications/subscription",
         "/api/members/{account}/email-link",
         # Viewers, PINs and Shared Screens, and Mon compte (#135).

@@ -48,6 +48,7 @@ from torrentlinker.login_guard import LoginRefused
 from torrentlinker.media_server_watch import Kind as ServerKind
 from torrentlinker.media_server_watch import MediaServers, MediaServersWatch, ServerConnection
 from torrentlinker.member_requests import Requests
+from torrentlinker.slow_watch import SlowWatch
 from torrentlinker.torrent_management import peer_count_order, tracker_group
 from torrentlinker.updates import check_for_update, installed_version
 from torrentlinker.usenet_clients import UsenetClientEntry, UsenetClients
@@ -287,6 +288,8 @@ def create_app(
         )
 
     jobs = Jobs(directory, error_message)
+    # One snapshot of what each thread does when a page passes SLOW_REQUEST, while it runs.
+    slow_watch = SlowWatch(SLOW_REQUEST)
     operations = operation_factory(service)
     confirmations = Confirmations(service)
     client_operations: dict[str, Operations] = {}
@@ -673,6 +676,8 @@ def create_app(
             agent_service.media.close()
             agent_service.torrents_workspace.close()
             accounts.close()
+            slow_watch.close()
+            app.state.journal.close()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     from torrentlinker.web.webhooks import webhook_routes
@@ -1207,6 +1212,23 @@ def create_app(
 
         notification_routes(app, accounts, service.secrets, requests, app.state.request_approval)
         app.state.notifications.owner_hook = webhooks.notice
+        from torrentlinker.member_reports import MemberReports
+        from torrentlinker.web.journal import member_report_routes
+
+        member_reports = app.state.member_reports = MemberReports(accounts, app.state.notifications)
+
+        def recent_actions(account: str) -> list[dict]:
+            return [
+                {
+                    "title": row["title"],
+                    "year": row["year"] or "",
+                    "state": "available" if row["state"] == "available" else "waiting",
+                    "created": row["created"],
+                }
+                for row in requests.mine(account)[:5]
+            ]
+
+        member_report_routes(app, member_reports, recent_actions)
         household_routes(
             app,
             accounts,
@@ -1215,6 +1237,32 @@ def create_app(
             owner_password=lambda password: sessions is not None and sessions.verify(password),
             signed_in=signed_in,
         )
+    from torrentlinker.journal import Journal
+    from torrentlinker.web.journal import journal_routes
+
+    def diagnostic_report() -> dict:
+        with service.lock:
+            return build_report(service.settings, service.store, jobs)
+
+    def library_titles() -> list[str]:
+        try:
+            with agent_service.media.reading() as db:
+                rows = db.execute(
+                    "SELECT DISTINCT json_extract(body,'$.title') FROM media_items LIMIT 5000"
+                ).fetchall()
+        except Exception:  # noqa: BLE001 - titles only highlight; the report goes on without
+            return []
+        return [r[0] for r in rows if r[0]]
+
+    journal = app.state.journal = Journal(
+        directory,
+        diagnostics=diagnostic_report,
+        jobs=jobs.journal_rows,
+        titles=library_titles,
+        secrets=service.secrets.known_values,
+        reports=getattr(app.state, "member_reports", None),
+    )
+    journal_routes(app, journal)
     app.state.requests = requests
     app.state.reset_clients = reset_clients
     app.state.accounts = accounts
@@ -1302,6 +1350,7 @@ def create_app(
                     "/api/member-workspace",
                     "/api/member-assistant",
                     "/api/notifications",
+                    "/api/reports",
                 )
             )
         ):
@@ -1341,6 +1390,7 @@ def create_app(
                     )
                 request.state.actor = actor
         started = time.monotonic()
+        watch_id = slow_watch.begin(request.method, route)
         try:
             # Updating the legacy Cross-seed rules takes the exclusive side in the handler.
             gate = activities[feature] if feature else None
@@ -1351,12 +1401,24 @@ def create_app(
         except Exception as error:
             # Do not let ASGI log a raw HTTP exception containing private URLs.
             response = JSONResponse(crash_response(request, error), status_code=502)
+        except BaseException:
+            slow_watch.end(watch_id)
+            raise
         # Uvicorn's own access log stays off, because a Torznab URL carries the API key. This
         # names the route and how long it took and nothing else — no query, no body — so a
         # page that waits says which request it waited for.
         elapsed = time.monotonic() - started
+        snapshotted = slow_watch.end(watch_id)
         if elapsed >= SLOW_REQUEST:
-            logger.warning("%s %s answered in %.1f s", request.method, route, elapsed)
+            logger.warning(
+                "%s %s answered in %.1f s%s",
+                request.method,
+                route,
+                elapsed,
+                f" [{watch_id}]" if snapshotted else "",
+            )
+        else:  # only in the detailed Journal; the route again, never the query
+            logger.debug("%s %s %s %.2f s", request.method, route, response.status_code, elapsed)
         renewed = getattr(request.state, "renew_session", None)
         if renewed and route != "/api/logout":
             # A Member's session lasts 30 days of disuse, a Shared Screen 90: each use

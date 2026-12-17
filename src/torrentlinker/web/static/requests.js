@@ -9,7 +9,7 @@ function requestNode(tag, text, cls) {
 function requestBytes(value) { return value == null ? say("Unavailable", "Indisponible") : (value / (value >= 2 ** 40 ? 2 ** 40 : 2 ** 30)).toLocaleString(say("en","fr"),{minimumFractionDigits:3,maximumFractionDigits:3}) + (value >= 2 ** 40 ? say(" TiB"," To") : say(" GiB"," Go")); }
 function requestState(value) {
   return ({complete: say("Complete", "Terminé"), pending: say("Pending", "En attente"), accepted: say("Sending", "Envoi"),
-    sent: say("Sent", "Envoyée"), downloading: say("Downloading", "Téléchargement"),
+    handled: say("Handled", "Traité"), sent: say("Sent", "Envoyée"), downloading: say("Downloading", "Téléchargement"),
     available: say("Available", "Disponible"), refused: say("Refused", "Refusée"),
     send_failed: say("Waiting to send", "En attente d’envoi"), cancelled: say("Cancelled", "Annulée"),
     expired: say("Expired", "Expirée")})[value] || value;

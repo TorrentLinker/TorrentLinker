@@ -103,6 +103,10 @@ window.addEventListener("message", async (event) => {
         shellEnvironment();
         zenTabsVisibility();
       }
+    } else if (message.path === "journal") {
+      if (!/^journal(?:\?[^#]*|\/(?:verbose|clear|download|report|reports\/[a-zA-Z0-9_-]+\/done))?$/.test(body.path))
+        throw Error("Unknown Journal operation.");
+      value = await api(body.path, body.body, body.method);
     } else if (message.path === "members") {
       if (!/^members(?:\/[a-zA-Z0-9_-]+){0,4}$/.test(body.path))
         throw Error("Unknown Users operation.");

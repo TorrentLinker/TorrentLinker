@@ -25,6 +25,7 @@ SECTIONS = (
     "release_score",
     "zen",
     "features",
+    "journal",
 )
 
 
@@ -46,6 +47,7 @@ def test_settings_native_keyboard_and_zoom(qtbot, tmp_path, language, theme, zoo
     from PySide6.QtCore import Qt
 
     from torrentlinker.gui.settings_view import SettingsView
+    from torrentlinker.journal import Journal
     from torrentlinker.settings_workspace import SettingsWorkspace
     from torrentlinker.web.app import create_app
 
@@ -59,12 +61,13 @@ def test_settings_native_keyboard_and_zoom(qtbot, tmp_path, language, theme, zoo
         assistant_service=lambda: app.state.assistant,
         agent_service=lambda: app.state.agent_service,
         companion_action=lambda body: {"paired": False, "downloads": {}},
+        journal=(lambda journal=Journal(tmp_path / "journal"): journal),
     )
     qtbot.addWidget(view)
     view.resize(1100, 800)
     view.show()
     view.web.setZoomFactor(zoom)
-    wait_js(qtbot, view, "document.querySelectorAll('#settings-navigation button').length===12")
+    wait_js(qtbot, view, "document.querySelectorAll('#settings-navigation button').length===13")
     for index, section in enumerate(SECTIONS):
         js(
             qtbot,

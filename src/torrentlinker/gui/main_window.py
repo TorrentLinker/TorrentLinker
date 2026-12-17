@@ -2377,6 +2377,30 @@ class MainWindow(QMainWindow):
             self.set_media_center(True)
         self._settings_applied(page, self._settings_folders)
 
+    def journal(self):
+        """The Journal of the desktop app: its daily log files and its jobs."""
+        if getattr(self, "_journal", None) is None:
+            from torrentlinker.diagnostics import build_report
+            from torrentlinker.journal import Journal
+
+            def jobs() -> list[dict]:
+                runtime = self.agent_runtime
+                return runtime.service.jobs.journal_rows() if runtime else []
+
+            def diagnostics() -> dict:
+                runtime = self.agent_runtime
+                return build_report(
+                    self.settings, self.store, runtime.service.jobs if runtime else None
+                )
+
+            self._journal = Journal(
+                self.settings_path.parent,
+                logs=self.settings_path.parent / "logs",
+                diagnostics=diagnostics,
+                jobs=jobs,
+            )
+        return self._journal
+
     def _export_diagnostics(self, parent: QWidget) -> None:
         from torrentlinker.diagnostics import build_report
         from torrentlinker.gui.diagnostics import export_report
