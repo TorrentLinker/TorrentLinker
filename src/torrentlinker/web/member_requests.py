@@ -15,10 +15,14 @@ from pydantic import BaseModel, Field
 from torrentlinker.accounts import OWNER_ACTOR, PICKING, Actor, Permission
 from torrentlinker.member_requests import CapReached, FilmAsk, Release, Requests
 from torrentlinker.request_approval import RequestApproval
-from torrentlinker.request_catalogue import catalogue_card, compare_release, reservations
+from torrentlinker.request_catalogue import reservations
 from torrentlinker.web.permissions import Audience, needs
 
 NOT_FOUND = "This Request no longer exists."
+GONE = (
+    "This release is no longer available. Search again for this ask, then choose a release "
+    "(nothing was sent)."
+)  # what Accept answers when what the snapshot showed has gone (ADR-0037)
 
 
 class TrackerRequest(BaseModel):
@@ -71,6 +75,11 @@ class AskFollow(BaseModel):
     )  # the waiting seasons it covers
 
 
+class AskRefresh(BaseModel):
+    ask: list[str] = Field(min_length=1, max_length=100)  # the pending rows of one ask
+    client_id: str = Field(default="", max_length=128)
+
+
 class AskAnswer(BaseModel):
     """What the Approver decided for one ask: only the checked rows are sent."""
 
@@ -88,6 +97,11 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
     approval = RequestApproval(media)
     app.state.request_approval = approval
     approval.follows = lambda: app.state.agent_service.feed_control.follows
+    from torrentlinker.request_snapshots import RequestSnapshots
+
+    snapshots = app.state.request_snapshots = RequestSnapshots(requests, media, approval)
+    if getattr(app.state, "series_follows", None) is not None:
+        app.state.series_follows.snapshots = snapshots
     from torrentlinker.title_requests import TitleRequests
 
     titles = app.state.title_requests = TitleRequests(requests, media)
@@ -132,7 +146,9 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
     def ask(body: TrackerRequest, request: Request):
         """A Request for a Tracker Film the Member sees; the Approver chooses the release."""
         try:
-            return app.state.member_workspace.ask(actor(request), body.film)
+            asked = app.state.member_workspace.ask(actor(request), body.film)
+            snapshots.take([asked["id"]])
+            return asked
         except KeyError:
             raise HTTPException(404, "This film is not on the tracker.") from None
         except CapReached as error:
@@ -168,7 +184,9 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
         """A Request for any TMDb film, or chosen seasons of any TMDb series, whatever the
         Catalogues hold. The Approver finds the release on any Indexer."""
         try:
-            return {"requests": titles.ask(actor(request), body.tmdb_id, body.type, body.seasons)}
+            made = titles.ask(actor(request), body.tmdb_id, body.type, body.seasons)
+            snapshots.take([r["id"] for r in made])
+            return {"requests": made}
         except PermissionError as error:
             raise HTTPException(403, str(error)) from error
         except KeyError:
@@ -237,6 +255,7 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
             raise HTTPException(409, failed)
         if body.follow:
             app.state.series_follows.follow(found.account, body.series)
+        snapshots.take([r["id"] for r in made])
         return {"requests": made}
 
     @app.post("/api/requests/series/follow")
@@ -369,155 +388,57 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
             raise HTTPException(400, "Unknown or disabled Torrent Client.") from error
         return client
 
-    def annotate_asks(rows: list[dict], client: str) -> None:
-        """What Demandes needs of a season row: its ask, the ask's scope, and for a season with
-        no pack whether it is airing, not aired, impossible or has nothing (`series_airing`)."""
+    def annotate_asks(rows: list[dict], snaps: dict[str, dict]) -> None:
+        """What Demandes needs of a season row: its ask and the ask's scope. The scope of an ask
+        made before it was stored is inferred from the seasons the snapshot says exist."""
         from collections import defaultdict
 
         from torrentlinker import series_airing as airing
         from torrentlinker import tracker_series_view as view
 
-        def series_of(row: dict) -> str | None:
-            found = view.split_key(row["film"])
-            return found[0] if found else None
-
-        keys = airing.ask_keys(rows, series_of)
-        index = {e["id"]: e for e in media.series_index()}
-        by_series: dict[str, list[dict]] = defaultdict(list)
+        keys = airing.ask_keys(rows, lambda r: (view.split_key(r["film"]) or (None,))[0])
+        asked: dict[str, set[int]] = defaultdict(set)
         for row in rows:
             row["ask_id"] = keys.get(row["id"], "")
             row["follow_requested"] = bool(row.pop("follow_asked", False))
-            if (series := series_of(row)) is not None:
-                by_series[series].append(row)
-        for series, group in by_series.items():
-            entry = index.get(series)
-            if entry is None:
-                continue
-            known = airing.known_seasons(entry["releases"])
-            asked: dict[str, set[int]] = defaultdict(set)
-            season_of = {r["id"]: view.split_key(r["film"]) for r in group}
-            for row in group:
-                asked[row["ask_id"]].add(season_of[row["id"]][1])  # type: ignore[index]
-            pending = {
-                r["id"]: season_of[r["id"]][1]  # type: ignore[index]
-                for r in group
-                if r["state"] == "pending"
-            }
-            states = airing.entry_states(media, client, entry, set(pending.values()))
-            for row in group:
+            if key := view.split_key(row["film"]):
+                asked[row["ask_id"]].add(key[1])
+        for row in rows:
+            if view.split_key(row["film"]):
+                known = (snaps.get(row["id"]) or {}).get("known", [])
                 row["scope"] = row["scope"] or airing.infer_scope(asked[row["ask_id"]], known)
-                row["tmdb"] = str(entry["tmdb"] or "")
-                if row["id"] in pending:
-                    state = states[pending[row["id"]]]
-                    if state["kind"] != "pack":
-                        row["airing"] = state["kind"]
-                    if state["episodes"]:
-                        row["episodes"] = state["episodes"]
 
     @app.get("/api/requests/review")
     @needs(Permission.APPROVE)
     def review(client_id: str = "") -> dict:
-        approval.refresh(requests)
+        """The page reads what each ask kept (ADR-0037): no Tracker, Indexer or catalogue call.
+        An ask made before snapshots existed is built once here, then kept."""
+        from torrentlinker import tracker_series_view as view
+
         rows = requests.review()
         client = target(client_id)
         profile = media.setup(client).settings.zen
+        snaps = requests.snapshots([r["id"] for r in rows if r["film"]])
+        owed = [r for r in rows if r["film"] and r["state"] == "pending" and r["id"] not in snaps]
+        if owed:
+            try:
+                snaps.update(snapshots.build(owed, client))
+            except Exception:  # noqa: BLE001 - the page opens without it, the next opening retries
+                pass
+        series_of = {r["id"]: view.split_key(r["film"]) for r in rows}
+        pending = [r for r in rows if r["state"] == "pending"]
         for row in rows:
-            row["score"] = None
-            row["releases"] = []
-            from torrentlinker import tracker_series_view as view
-
-            if view.split_key(row["film"]):
-                pending = [
-                    p[1]
-                    for r in rows
-                    if r["state"] == "pending"
-                    and (p := view.split_key(r["film"]))
-                    and p[0] == view.split_key(row["film"])[0]  # type: ignore[index]
-                ]
-                found = view.approver_choices(
-                    media, client, row["film"], pending, media.series_score(client),
-                    media.series_order(client),
-                )  # fmt: skip
-                if found:
-                    found["catalogue"] = catalogue_card(found["catalogue"], client)
-                    for release in found["releases"]:
-                        release["covered_request_ids"] = [
-                            r["id"]
-                            for r in rows
-                            if r["state"] == "pending"
-                            and (key := view.split_key(r["film"]))
-                            and key[0] == found["series_id"]
-                            and key[1] in release["covers"]
-                        ]
-                    row.update(
-                        found, below_threshold=False, in_library=False, film_id=found["series_id"]
-                    )
-                elif row["state"] == "pending":
-                    # A series no Catalogue holds: the releases come from every Indexer.
-                    pending_seasons = [
-                        p
-                        for r in rows
-                        if r["state"] == "pending"
-                        and (k := view.split_key(r["film"]))
-                        and k[0] == view.split_key(row["film"])[0]  # type: ignore[index]
-                        for p in (k[1],)
+            snapshots.serve(row, snaps.get(row["id"]), client, profile)
+            if (key := series_of[row["id"]]) and row["state"] == "pending":
+                for release in row["releases"]:  # the seasons asked together that it would fill
+                    release["covered_request_ids"] = [
+                        r["id"]
+                        for r in pending
+                        if (other := series_of[r["id"]])
+                        and other[0] == key[0]
+                        and other[1] in (release.get("covers") or ())
                     ]
-                    live = approval.live_choices(row, client, pending_seasons)
-                    if live:
-                        series_id = view.split_key(row["film"])[0]  # type: ignore[index]
-                        for release in live["releases"]:
-                            release["covered_request_ids"] = [
-                                r["id"]
-                                for r in rows
-                                if r["state"] == "pending"
-                                and (k := view.split_key(r["film"]))
-                                and k[0] == series_id
-                                and k[1] in release["covers"]
-                            ]
-                        row.update(live, below_threshold=False, in_library=False)
-            elif row["film"]:
-                # The film's grouped releases, the pre-selected first: the Approver chooses.
-                try:
-                    film = media.tracker_film_detail(
-                        client, media.setup(client), OWNER_ACTOR, row["film"]
-                    )
-                except KeyError:
-                    film = None
-                if film:
-                    row["catalogue"] = catalogue_card(film, client)
-                    row["releases"] = film["releases"]
-                    row["preselected"] = film["tracker"]["hash"]
-                    row["below_threshold"] = film["below_threshold"]
-                    row["in_library"] = film["in_library"]
-                    row["film_id"] = film["id"]
-                if row["state"] == "pending":
-                    # Every other Indexer, searched live: one list, the best score pre-selected.
-                    have = {r["hash"] for r in row["releases"]}
-                    extra = [
-                        r for r in approval.live_releases(row, client) if r["hash"] not in have
-                    ]
-                    if extra:
-                        row["releases"] = [*row["releases"], *extra]
-                        row["preselected"] = approval.preselect(row["releases"], client)
-                    if not film:
-                        row.setdefault("below_threshold", False)
-                        row.setdefault("in_library", False)
-            if row["infohash"]:
-                try:
-                    entry = media.tracker_entry(client, row["infohash"])
-                    row["score"] = media._score(
-                        media.agent.setup.settings.release_score,
-                        row["release"],
-                        row["chosen_size"] or row["size"],
-                        entry.get("facts") or {},
-                    ).get("score")
-                    if not any(r["hash"] == row["infohash"] for r in row["releases"]):
-                        row["releases"].append({**entry["release"], "score": row["score"]})
-                except ValueError:
-                    pass
-            row["artwork_url"] = (row.get("catalogue") or {}).get("artwork_url", "")
-            row["releases"] = [compare_release(r, profile) for r in row["releases"]]
-        annotate_asks(rows, client)
+        annotate_asks(rows, snaps)
         from torrentlinker.download_queue import entries
 
         queued = [
@@ -545,6 +466,20 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
             "members": requests.review_members(),
             "margin": margin,
         }
+
+    @app.post("/api/requests/asks/refresh")
+    @needs(Permission.APPROVE)
+    def refresh_ask(body: AskRefresh) -> dict:
+        """Search again for an ask: its snapshot is taken afresh from the Catalogues and every
+        Indexer. The review then shows what is there now (ADR-0037)."""
+        client = target(body.client_id)
+        try:
+            pending = [requests.get(i) for i in body.ask]
+        except KeyError:
+            raise HTTPException(404, NOT_FOUND) from None
+        if not any(r["state"] == "pending" and r["film"] for r in pending):
+            raise HTTPException(409, "Only a pending ask can be searched again.")
+        return {"refreshed": snapshots.refresh(body.ask, client)}
 
     @app.get("/api/requests/releases")
     @needs(Permission.APPROVE)
@@ -609,11 +544,13 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
                     media.series_order(client),
                 ) or approval.live_choices(old, client, list(siblings.values()))
                 if not found:
-                    raise ValueError("This series has no release on any Indexer yet.")
+                    raise ValueError(GONE)
                 infohash = infohash or found["preselected"]
                 choice = next((r for r in found["releases"] if r["hash"] == infohash), None)
                 if not choice:
-                    raise ValueError("Choose a pack covering the requested season.")
+                    raise ValueError(
+                        GONE if infohash else "Choose a pack covering the requested season."
+                    )
                 live = choice if choice.get("source") == "search" else None
                 covered = tuple(
                     key for key, season in siblings.items() if season in choice["covers"]
@@ -645,7 +582,7 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
                         try:  # a Catalogue release the Approver found by searching (a Wish)
                             approval.release(infohash, client)
                         except ValueError:
-                            raise ValueError("Choose a release of the requested film.") from None
+                            raise ValueError(GONE) from None
             release: Release | None
             if live is not None:
                 release = Release(
@@ -656,9 +593,14 @@ def request_routes(app: FastAPI, requests: Requests, media, household_asks) -> N
                     old["year"],
                 )
             else:
-                release = (
-                    approval.release(infohash, client) if infohash and action == "accept" else None
-                )
+                try:
+                    release = (
+                        approval.release(infohash, client)
+                        if infohash and action == "accept"
+                        else None
+                    )
+                except ValueError:
+                    raise ValueError(GONE) from None
             received = False
             if action != "refuse":
                 destination, received = approval.placement(

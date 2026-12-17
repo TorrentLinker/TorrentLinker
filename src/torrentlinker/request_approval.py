@@ -76,6 +76,10 @@ class RequestApproval:
             found = {}
         return {**release, "score": found.get("score"), "color": found.get("color", "")}
 
+    def forget(self, film: str, client: str) -> None:
+        """Drop the kept live search of a title, so the next one asks the Indexers again."""
+        self._live.pop((client, film), None)
+
     def live_releases(self, row: dict, client: str, *, fresh: bool = False) -> list[dict]:
         """A title's releases on every Indexer, by live search, scored; kept for a few minutes
         so reading the review does not search again. An Indexer that cannot answer is left out."""

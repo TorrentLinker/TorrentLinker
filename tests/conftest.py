@@ -106,6 +106,14 @@ NOWHERE = "http://127.0.0.1:9"  # discard port: refused at once
 
 
 @pytest.fixture(autouse=True)
+def snapshots_are_taken_before_the_ask_returns(monkeypatch):  # type: ignore[no-untyped-def]
+    """A Request's snapshot is taken on a thread in the app; tests read it at once."""
+    from torrentlinker.request_snapshots import RequestSnapshots
+
+    monkeypatch.setattr(RequestSnapshots, "background", False)
+
+
+@pytest.fixture(autouse=True)
 def never_take_the_running_apps_assistant_port(monkeypatch):  # type: ignore[no-untyped-def]
     """The desktop Assistant listens on 8790. A test server there kept the user's own
     running TorrentLinker from opening its Assistant and Media center, so a test gets a

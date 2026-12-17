@@ -232,6 +232,7 @@ def test_every_existing_route_without_a_declaration_is_the_owners(server):
         "/api/requests/releases",
         "/api/requests/{identifier}/accept",
         "/api/requests/asks/answer",
+        "/api/requests/asks/refresh",
         "/api/requests/{identifier}/resolve",
         "/api/requests/{identifier}/retry",
         "/api/requests/{identifier}/refuse",

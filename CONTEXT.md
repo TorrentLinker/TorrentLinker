@@ -197,7 +197,7 @@ A browser an account holder marked as shared when signing in, named ("Télé du 
 _Avoid_: Device (a browser is all the server can tell apart), TV
 
 **Request**:
-A Member's ask for a TMDb film, or a TMDb series and its seasons, waiting for an Approver who picks the release from c411's Catalogue and a live search of every Indexer; once accepted it is sent to the Torrent Client at once. A title no Indexer holds yet is still a Request (ADR-0033). Members asking for the same film while it is pending share one Request, charged an equal share of the smaller of the quoted and the chosen size. An Owner's own Request names its release.
+A Member's ask for a TMDb film, or a TMDb series and its seasons, waiting for an Approver who picks the release from c411's Catalogue and a live search of every Indexer, both read when the Member asked and kept with the Request (ADR-0037; Accept checks the release still exists); once accepted it is sent to the Torrent Client at once. A title no Indexer holds yet is still a Request (ADR-0033). Members asking for the same film while it is pending share one Request, charged an equal share of the smaller of the quoted and the chosen size. An Owner's own Request names its release.
 _Avoid_: Proposal (an agent's), order, download request, Wish (merged into Request)
 
 **Tracker Film**:

@@ -21,6 +21,7 @@ class SeriesFollows:
     def __init__(self, requests, media) -> None:
         self.requests, self.media = requests, media
         self.db, self.lock = requests.db, requests.lock
+        self.snapshots: Any = None  # set by the app: what Demandes shows of an ask (ADR-0037)
         with self.lock, self.db:
             self.db.executescript(
                 """
@@ -81,6 +82,7 @@ class SeriesFollows:
                 continue
             owned = view._owned(entry, library)
             ask_id = uuid4().hex
+            asked: list[str] = []
             for n in fresh:
                 if n in owned:
                     continue
@@ -97,7 +99,10 @@ class SeriesFollows:
                     continue  # over a cap or already asked: the Member can ask by hand
                 with self.lock, self.db:
                     self.db.execute("UPDATE requests SET seen=0 WHERE id=?", (created["id"],))
+                asked.append(created["id"])
                 made += 1
+            if asked and self.snapshots is not None:
+                self.snapshots.take(asked, wait=True)  # already on the notification thread
             with self.lock, self.db:
                 self.db.execute(
                     "UPDATE series_follow SET known=? WHERE account=? AND series=?",

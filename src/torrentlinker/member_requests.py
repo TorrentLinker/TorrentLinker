@@ -128,6 +128,7 @@ class Requests:
                 ("ask_id", "TEXT"),
                 ("scope", "TEXT"),
                 ("follow_asked", "INTEGER"),
+                ("snapshot", "TEXT"),
             ):
                 if name not in columns:
                     self.db.execute(f"ALTER TABLE requests ADD COLUMN {name} {kind}")
@@ -152,6 +153,50 @@ class Requests:
             keys.add(key)
         for key in keys:
             self._rebalance(key)
+
+    # -- What Demandes needs to show a pending ask, kept with it (ADR-0037) -----------------------
+
+    def snapshots(self, ids: list[str]) -> dict[str, dict]:
+        """The stored snapshot of each of these Requests that has a readable one."""
+        found: dict[str, dict] = {}
+        with self.lock:
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                for row in self.db.execute(
+                    f"SELECT id, snapshot FROM requests WHERE snapshot IS NOT NULL "
+                    f"AND id IN ({','.join('?' * len(chunk))})",
+                    chunk,
+                ):
+                    try:
+                        value = json.loads(row["snapshot"])
+                    except ValueError:
+                        continue
+                    if isinstance(value, dict):
+                        found[row["id"]] = value
+        return found
+
+    def set_snapshot(self, film: str, snapshot: dict) -> None:
+        """Keep one snapshot on every pending Request for this film key: Members asking for the
+        same film share one card, so they share what was found for it."""
+        text = json.dumps(snapshot, default=str)
+        with self.lock, self.db:
+            self.db.execute(
+                "UPDATE requests SET snapshot=? WHERE film=? AND state='pending'", (text, film)
+            )
+
+    def pending_seasons(self, series: str) -> list[int]:
+        """The seasons of this series (a `view.split_key` series id) asked for and still pending."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT film FROM requests WHERE state='pending' AND film LIKE ?",
+                (series.replace("%", "").replace("_", "") + ":%",),
+            ).fetchall()
+        seasons = set()
+        for row in rows:
+            tail = row["film"].rsplit(":", 1)[-1]
+            if tail.isdigit() and row["film"].rsplit(":", 1)[0] == series:
+                seasons.add(int(tail))
+        return sorted(seasons)
 
     def recover_sends(self) -> None:
         """A restart cannot prove whether a claimed send reached the client; require Retry."""
