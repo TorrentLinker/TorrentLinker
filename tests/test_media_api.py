@@ -492,6 +492,38 @@ def test_series_details_read_only_their_series_with_each_episode_watched_state(
         assert [row["watched"] for row in again] == [False, True, False]
 
 
+def test_a_dated_series_edition_opens_with_all_its_seasons(tmp_path):
+    # Doctor Who (1963) and Doctor Who (2005): each folder is its own card, named with its year,
+    # while the files keep the plain series name.
+    app, root = media_app(tmp_path)
+    for folder, seasons in (("Show (1963)", {1: 2}), ("Show (2005)", {1: 3, 2: 1})):
+        for season, count in seasons.items():
+            directory = root / folder / f"Saison {season:02}"
+            directory.mkdir(parents=True)
+            for episode in range(1, count + 1):
+                path = directory / f"Show S{season:02}E{episode:02}.mkv"
+                path.write_bytes(b"generated-test-video")
+    with TestClient(app) as browser:
+        login(browser)
+        scan(browser)
+        rows = browser.get("/api/media?client_id=default&kind=video&view=series").json()["rows"]
+        card = next(row for row in rows if row["series"] == "Show (2005)")
+        endpoint = "/api/media/items/{}?client_id=default&indexed=true"
+        episodes = browser.get(endpoint.format(card["id"])).json()["episodes"]
+        assert [(row["season"], row["episode"]) for row in episodes] == [
+            (1, 1), (1, 2), (1, 3), (2, 1)
+        ]  # fmt: skip
+        # Marking its season 1 leaves the other edition's season 1 alone.
+        browser.post(
+            f"/api/media/items/{card['id']}/season-watched",
+            json={"client_id": "default", "season": 1, "watched": True},
+        ).raise_for_status()
+        old = next(row for row in rows if row["series"] == "Show (1963)")
+        for shown, watched in ((card, [True, True, True, False]), (old, [False, False])):
+            again = browser.get(endpoint.format(shown["id"])).json()["episodes"]
+            assert [row["watched"] for row in again] == watched
+
+
 def test_invalid_player_command_does_not_poison_later_commands(tmp_path):
     app, _ = media_app(tmp_path)
     with TestClient(app) as browser:

@@ -3171,21 +3171,20 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         """The item and every row of its title (its episodes, or its other copies) the actor
         sees."""
         who = {"account": actor.account, "viewer": actor.viewer}
-        item = self.row(self.record(client_id, identifier), check=not indexed, **who)
+        record = self.record(client_id, identifier)
+        item = self.row(record, check=not indexed, **who)
         # Only this title's rows (its episodes, or its other copies), read through the
         # series and content indexes, with their progress and ratings in one query each:
         # reading the whole library and one progress row per record took seconds a page.
+        # The stored series name, not the shown one: "Doctor Who (2005)" is stored as
+        # "Doctor Who", and `_editions` keeps that edition's rows.
+        series = record["c_series"] if item["series"] else ""
         with self.reading() as db:
             records = db.execute(
                 "SELECT * FROM media_items WHERE client=? AND (id=? OR c_content_id=?"
-                + (" OR c_series=?" if item["series"] else "")
+                + (" OR c_series=?" if series else "")
                 + ")",
-                (
-                    client_id,
-                    item["id"],
-                    item["content_id"],
-                    *([item["series"]] if item["series"] else []),
-                ),
+                (client_id, item["id"], item["content_id"], *([series] if series else [])),
             ).fetchall()
             ids = [r["id"] for r in records]
             progress, ratings = {}, {}
