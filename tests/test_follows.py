@@ -398,9 +398,9 @@ def test_the_catalogue_index_gives_a_verified_release_without_any_search(world):
     films = world.service.media
     with films.db:
         films.db.execute(
-            "INSERT INTO film_meta VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO film_meta VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (DUNE, "Dune : Deuxième partie", "Dune: Part Two", "2024", "", json.dumps([]), 166,
-             None, "", None, "", None, 0),
+             None, "", None, "", None, 0, None),
         )  # fmt: skip
         films.db.execute(
             "INSERT INTO film_release (tracker, infohash, name, size, seeders, category,"
