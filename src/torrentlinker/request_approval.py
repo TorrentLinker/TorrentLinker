@@ -487,30 +487,39 @@ class RequestApproval:
         rows = [r for r in requests.review(group=False) if r["state"] in {"sent", "downloading"}]
         if not rows:
             return
-        clients: dict[str, tuple[dict, dict] | None] = {}
+        from torrentlinker.tracker_series_view import split_key
+
+        torrents_of: dict[str, dict | None] = {}
+        films_of: dict[str, dict] = {}
         for row in rows:
             client = row.get("client_id") or self.client_id
-            if client not in clients:
+            if client not in torrents_of:
                 try:
-                    torrents = {
+                    torrents_of[client] = {
                         t.hash.lower(): t
                         for t in self.media.setup(client).client().torrents(with_files=False)
                     }
-                    clients[client] = torrents, self.media._library_films(client)
                 except Exception:
-                    clients[client] = None
-            observed = clients[client]
-            if observed is None:
+                    torrents_of[client] = None
+            torrents = torrents_of[client]
+            if torrents is None:
                 continue
-            torrents, films = observed
             torrent = torrents.get(row["infohash"])
             if torrent is None:
                 continue
-            state = (
-                "available"
-                if torrent.progress >= 1
-                and (row["origin"] == "follow" or film_key(row["title"], row["year"]) in films)
-                else "downloading"
-            )
+            if torrent.progress < 1:
+                state = "downloading"
+            elif row["origin"] == "follow" or split_key(row.get("film")) is not None:
+                state = "available"  # a followed release or a season: its complete torrent
+            else:
+                # A film is available once the Library holds it. Read the library only now:
+                # a full read every 15 s held the media lock for every page.
+                if client not in films_of:
+                    try:
+                        films_of[client] = self.media._library_films(client)
+                    except Exception:
+                        films_of[client] = {}
+                known = film_key(row["title"], row["year"]) in films_of[client]
+                state = "available" if known else "downloading"
             if state != row["state"]:
                 requests.move(row["id"], state, "")

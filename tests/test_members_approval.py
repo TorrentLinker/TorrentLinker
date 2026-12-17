@@ -229,6 +229,49 @@ def test_restart_requires_retry_and_completed_media_becomes_available(tmp_path):
     accounts.close()
 
 
+def test_a_season_becomes_available_when_its_torrent_completes_and_the_library_is_left_alone(
+    tmp_path,
+):
+    # Every 15 s: a season pack never matched a library film by its name, so it stayed
+    # "downloading" and the whole library was read again each time.
+    from types import SimpleNamespace
+
+    from torrentlinker.accounts import Accounts
+    from torrentlinker.member_requests import FilmAsk
+    from torrentlinker.request_approval import RequestApproval
+
+    accounts = Accounts(tmp_path)
+    requests = Requests(accounts)
+    season = requests.ask_film(OWNER, FilmAsk("tv-1:1", "Show · saison 1", "2020", 100))
+    film = requests.ask(OWNER, RELEASE)
+    for row, infohash in ((season, "b" * 40), (film, RELEASE.infohash)):
+        requests.answer(row["id"], OWNER, release=Release(infohash, "x", 100, "x", ""))
+        requests.move(row["id"], "sent", "")
+    torrents = {h: SimpleNamespace(hash=h, progress=0.5) for h in ("b" * 40, RELEASE.infohash)}
+    setup = SimpleNamespace(
+        client=lambda: SimpleNamespace(torrents=lambda **kwargs: list(torrents.values())),
+        settings=SimpleNamespace(default_client_id="default"),
+    )
+    reads = []
+    media = SimpleNamespace(
+        setup=lambda _client: setup,
+        agent=SimpleNamespace(setup=setup),
+        _library_films=lambda client: reads.append(client) or {},
+        film_of_release=lambda infohash: "",
+    )
+    approval = RequestApproval(media)
+    approval.refresh(requests)
+    assert reads == []  # nothing complete: no reason to look at the library
+    torrents["b" * 40].progress = 1
+    approval.refresh(requests)
+    assert requests.get(season["id"])["state"] == "available"
+    assert reads == []
+    torrents[RELEASE.infohash].progress = 1
+    approval.refresh(requests)
+    assert reads == ["default"]
+    accounts.close()
+
+
 def test_c411_margin_across_clients_distinguishes_unknown_and_zero():
     from types import SimpleNamespace
 

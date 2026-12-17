@@ -153,12 +153,20 @@ async function mediaRenderEpisodes(row) {
   const detail = await api(`media/items/${encodeURIComponent(row.id)}?${mediaQuery({indexed: true})}`);
   if (revision !== episodeRenderRevision || media.featureId !== row.id || version!==media.request) return;
   const episodes = detail.episodes || [];
-  // A long series comes in pages (The X Files: 218 episodes): its last seasons too.
+  mediaDrawEpisodes(row, detail, episodes);
+  // A long series comes in pages (Doctor Who: 802 episodes). The first page is drawn at once
+  // and each next one as it comes: waiting for all of them showed nothing for a minute.
   for (let next = detail.episodes_next_offset, more = detail.episodes_has_more; more;) {
     const page = await api(`media/items/${encodeURIComponent(row.id)}?${mediaQuery({indexed: true, episodes_offset: next, limit: 200})}`);
-    if (revision !== episodeRenderRevision || media.featureId !== row.id || version!==media.request) return;
+    // Only another title (or a new draw of this one) stops the pages: a refresh of the rows
+    // around it used to throw away the pages read so far, and start again.
+    if (revision !== episodeRenderRevision || media.featureId !== row.id) return;
     episodes.push(...(page.episodes || [])); next = page.episodes_next_offset; more = page.episodes_has_more && (page.episodes || []).length > 0;
+    mediaDrawEpisodes(row, detail, episodes);
   }
+}
+function mediaDrawEpisodes(row, detail, episodes) {
+  const root = $("media-episodes");
   const owner = JSON.stringify([mediaClient(), row.series, !!row.oav]);
   const sameSeries = root.dataset.owner === owner;
   const signature = JSON.stringify([owner, language, row.id, row.artwork_url, episodes.map(e => [
@@ -177,7 +185,7 @@ async function mediaRenderEpisodes(row) {
   if (!episodes.length) return;
   const header = element("div", undefined, "media-episodes-header"), list = previousList || element("div", undefined, "media-row-track media-episode-track");
   header.append(element("h2", detail.series));
-  const seasons = [...new Set(episodes.map(e => e.season).filter(s => s !== null && s !== undefined))].sort((a, b) => a - b);
+  const seasons = [...new Set([...episodes.map(e => e.season), ...Object.keys(detail.season_progress || {}).map(Number)].filter(s => s !== null && s !== undefined))].sort((a, b) => a - b);
   // The series OAV, sent with it (oav_episodes), are placed in the timeline when "Afficher les OAV" is on.
   const oavs = detail.oav_episodes || [];
   const inSeason = season => episodes.filter(e => e.season === season);

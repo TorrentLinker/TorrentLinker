@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -64,7 +65,9 @@ def media():
     ]
     # Japanese animation, as TMDb describes it: Animation, original language Japanese.
     series[1]["meta"].update(genres=json.dumps(["Animation"]), original_language="ja")
-    return SimpleNamespace(db=db, lock=threading.RLock(), series_index=lambda: series)
+    return SimpleNamespace(
+        db=db, lock=threading.RLock(), reading=lambda: nullcontext(db), series_index=lambda: series
+    )
 
 
 def member(limit=None):
@@ -232,7 +235,7 @@ def simpsons_media(library_title="The Simpsons"):
             db.execute(
                 "INSERT INTO media_items VALUES (?, 'c', '/x', ?)", (f"m{season}{episode}", body)
             )
-    return SimpleNamespace(db=db, lock=threading.RLock())
+    return SimpleNamespace(db=db, lock=threading.RLock(), reading=lambda: nullcontext(db))
 
 
 def french_entry(title, original, year, releases=()):

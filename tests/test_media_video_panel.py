@@ -306,3 +306,78 @@ def test_web_video_library_uses_the_shared_panel(tmp_path):
         server.should_exit = True
         thread.join(10)
         listener.close()
+
+
+def test_a_long_series_shows_its_first_episodes_before_the_next_pages_come(tmp_path):
+    # Doctor Who: 802 episodes in pages of 200. Nothing was drawn until every page had come,
+    # which took a minute on a busy server.
+    import socket
+    import threading
+    import time
+
+    import pytest
+
+    if os.getenv("TL_WEB_BROWSER") != "1":
+        pytest.skip("opt-in browser test")
+    import uvicorn
+    from playwright.sync_api import expect, sync_playwright
+
+    from torrentlinker.media import MediaLibrary
+
+    app, root = media_app(tmp_path)
+    for season in range(1, 9):
+        for episode in range(1, 31):
+            (root / f"Long.Show.S{season:02}E{episode:02}.mkv").write_bytes(b"\0" * 64)
+    library = app.state.agent_service.media
+    library.scan("default", threading.Event(), lambda _: None)
+    held, detail = threading.Event(), MediaLibrary.detail
+
+    def slow_next_pages(self, *args, episodes_offset=0, **options):
+        if episodes_offset:
+            held.wait(20)
+        return detail(self, *args, episodes_offset=episodes_offset, **options)
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", log_config=None))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+    thread.start()
+    try:
+        for _ in range(100):
+            if server.started:
+                break
+            time.sleep(0.02)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900}, locale="en-US")
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{port}")
+            page.locator("#login-password").fill("test-password-long")
+            page.locator("#login-form button").click()
+            shell_navigate(page, "media")
+            panel = page.frame_locator("#media-frame")
+            series = panel.locator('[data-media-view="series"]')
+            series.click()
+            expect(series).to_have_attribute("aria-current", "page")
+            MediaLibrary.detail = slow_next_pages  # type: ignore[method-assign]
+            panel.locator("#media-home-rows").get_by_role("button", name="Long Show").first.click()
+            episodes = panel.locator("#media-episodes")
+            # The first page is on screen while the next one is held, and the season list
+            # already names all 8 seasons.
+            expect(episodes.locator(".media-episode-card").first).to_be_visible()
+            episodes.locator(".media-season-current-button").click()
+            expect(episodes.get_by_role("option")).to_have_count(8)
+            held.set()
+            episodes.get_by_role("option", name=re.compile(r"^Season 8 ")).click()
+            expect(episodes.locator(".media-episode-card")).to_have_count(30)
+            assert not errors, errors
+            browser.close()
+    finally:
+        MediaLibrary.detail = detail  # type: ignore[method-assign]
+        held.set()
+        server.should_exit = True
+        thread.join(10)
+        listener.close()

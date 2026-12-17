@@ -31,8 +31,10 @@ def _library_series(media: Any, client_id: str, with_episodes: bool) -> tuple[di
     whose anime-ness the Library has decided: c411's details, or a folder named Anime)."""
     from torrentlinker.media import is_anime
 
-    with media.lock:
-        rows = media.db.execute(
+    # The reader connection, not the lock: this reads every series file of the library, and the
+    # lock kept the pages' own small reads (ratings, cards) waiting behind it.
+    with media.reading() as db:
+        rows = db.execute(
             "SELECT body, path FROM media_items WHERE client=?"
             " AND json_extract(body, '$.series') <> ''"
             " AND json_extract(body, '$.kind')='video'",
