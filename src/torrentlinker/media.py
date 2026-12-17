@@ -3148,12 +3148,52 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
     ):
         who = {"account": actor.account, "viewer": actor.viewer}
         item = self.row(self.record(client_id, identifier), check=not indexed, **who)
-        sees = self.visibility(client_id, actor)
+        # Only this title's rows (its episodes, or its other copies), read through the
+        # series and content indexes, with their progress and ratings in one query each:
+        # reading the whole library and one progress row per record took seconds a page.
         with self.reading() as db:
             records = db.execute(
-                "SELECT * FROM media_items WHERE client=?", (client_id,)
+                "SELECT * FROM media_items WHERE client=? AND (id=? OR c_content_id=?"
+                + (" OR c_series=?" if item["series"] else "")
+                + ")",
+                (
+                    client_id,
+                    item["id"],
+                    item["content_id"],
+                    *([item["series"]] if item["series"] else []),
+                ),
             ).fetchall()
-        others = [self.row(r, check=False, **who) for r in records if sees(r)]
+            ids = [r["id"] for r in records]
+            progress, ratings = {}, {}
+            for part in _parts(ids):
+                marks = ",".join("?" for _ in part)
+                progress.update(
+                    (saved["item"], saved)
+                    for saved in db.execute(
+                        "SELECT * FROM media_progress WHERE client=? AND account=? AND viewer=?"
+                        f" AND item IN ({marks})",
+                        (client_id, who["account"], who["viewer"], *part),
+                    )
+                )
+                ratings.update(
+                    (rated["item"], rated)
+                    for rated in db.execute(
+                        f"SELECT * FROM media_ratings WHERE client=? AND item IN ({marks})",
+                        (client_id, *part),
+                    )
+                )
+        sees = self.visibility(client_id, actor, ids)
+        others = [
+            self.row(
+                r,
+                check=False,
+                progress=progress.get(r["id"]),
+                rating=ratings.get(r["id"]),
+                **who,
+            )
+            for r in records
+            if sees(r)
+        ]
         releases = [r for r in others if r["content_id"] == item["content_id"]]
         editions: dict[tuple, list[dict]] = {}
         if item["series"]:

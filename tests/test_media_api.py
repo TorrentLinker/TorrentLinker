@@ -455,6 +455,43 @@ def test_episode_details_have_explicit_pagination(tmp_path):
         assert second["episodes"][0]["episode"] == 3
 
 
+def test_series_details_read_only_their_series_with_each_episode_watched_state(
+    tmp_path, monkeypatch
+):
+    from torrentlinker.media import MediaLibrary
+
+    built = []
+    row = MediaLibrary.row
+
+    def counted(self, record, **options):
+        built.append(record["path"])
+        return row(self, record, **options)
+
+    app, root = media_app(tmp_path)
+    for episode in range(1, 4):
+        (root / f"Show.S01E{episode:02}.mp4").write_bytes(b"generated-test-video")
+        (root / f"Other.S01E{episode:02}.mp4").write_bytes(b"generated-test-video")
+    (root / "Film.2020.mp4").write_bytes(b"generated-test-video")
+    with TestClient(app) as browser:
+        login(browser)
+        scan(browser)
+        rows = browser.get("/api/media?client_id=default&kind=video&view=series").json()["rows"]
+        card = next(row for row in rows if row["series"] == "Show")
+        endpoint = "/api/media/items/{}?client_id=default&indexed=true"
+        monkeypatch.setattr(MediaLibrary, "row", counted)
+        episodes = browser.get(endpoint.format(card["id"])).json()["episodes"]
+        assert {row["series"] for row in episodes} == {"Show"}
+        # Opening a series builds its own episodes only, never the rest of the library.
+        assert built and all("Show." in path for path in built)
+        second = next(row for row in episodes if row["episode"] == 2)
+        browser.post(
+            f"/api/media/items/{second['id']}/watched",
+            json={"client_id": "default", "watched": True},
+        ).raise_for_status()
+        again = browser.get(endpoint.format(card["id"])).json()["episodes"]
+        assert [row["watched"] for row in again] == [False, True, False]
+
+
 def test_invalid_player_command_does_not_poison_later_commands(tmp_path):
     app, _ = media_app(tmp_path)
     with TestClient(app) as browser:
