@@ -290,7 +290,7 @@ To offer **Sign in with Jellyfin**, connect the server in **Settings → Connect
 - **Viewers and Shared Screens.** A Viewer watches under an account without signing in, with their own progress and playlists. A browser marked as a Shared Screen asks who is watching; a less restricted Viewer needs a PIN.
 - **Age Ratings.** Films and series carry a minimum age (All audiences, −10, −12, −16, −18). A Member's age limit hides anything above it, and unrated titles under any limit.
 - **Title requests.** In **Media → My Requests**, search for a film or series. For a series, choose the seasons you want. An Approver reviews the request, selects a release or gives a reason for declining. You can also ask for a film from **On the tracker**. [Title requests and series follows](media.md).
-- **Household Asks.** In **My account**, an account holder (or the Owner) can turn on **Can ask for films** for a Viewer, off by default. That Viewer can then ask for a film from a Shared Screen; the ask waits in the holder's Media bell under **My household's asks**, where the holder accepts it into a Request of their own, on their own quota, or refuses it with a word. On the Owner's own account, accepting opens the release choice and downloads directly.
+- **Household Asks.** In **My account**, an account holder (or the Owner) can turn on **Can ask for films** for a Viewer, off by default. That Viewer can then ask for a film from a Shared Screen; the ask waits in the holder's **My requests** (the bell → **My requests**, in Media) under **My household's asks**, where the holder accepts it into a Request of their own, on their own quota, or refuses it with a word. On the Owner's own account, accepting opens the release choice and downloads directly.
 - **Member Assistant.** Each Member has a private Assistant with daily caps set by the Owner.
 
 ### Send Owner notifications to a webhook
@@ -301,7 +301,11 @@ Only the host is shown after saving. Use **Replace the address** to change the d
 
 ### Member notifications
 
-With Members enabled, Notifications lists events for your account and shows an unread badge. Approvers receive new Requests and Wishes; requesters receive decisions and availability updates. The Owner also receives invitation, Shared Screen, sign-in lockout and configured download-margin alerts.
+With Members enabled, a bell in the top bar of every page, Media's included, shows how many lines of your notifications are new. Select it for the latest six lines, **See all** (the Notifications page) and, for a Member who asks, **My requests** (Media's requests drawer, with the quota, follows and household asks). Opening the panel or the page marks the lines it shows as read; their dots stay until you leave. On a phone the bell is an entry of the ☰ menu with its count, and ☰ shows a dot while anything is new. Viewers on a Shared Screen have no bell.
+
+The Notifications page has one line per ask (a series with its seasons is one line) or per batch (the Cross-seeds added in the same minute), with who, the current state, the time and, under the caret, each item. Select a line to act where it leads: Requests on that ask, Settings → Users, or Torrents. Chips filter by Requests, Members, Torrents and System. Read notifications are deleted after 90 days; unread ones stay until read.
+
+Approvers receive new Requests and Wishes; requesters receive decisions, availability updates and the cancellation of a Request that the server or an approver cancelled for them (a Member's own cancel notifies the approvers instead). The Owner also receives invitation, Shared Screen, sign-in lockout and configured download-margin alerts.
 
 In Settings → Notifications, the Owner can enable SMTP email and browser push, choose event defaults, and set the public app address. The OVHcloud MX Plan preset uses `ssl0.ovh.net`, port 465 and SSL/TLS. Use your full email address as the login. Each account chooses its own delivery preferences. Email and browser delivery start disabled; in-app notices remain available. Emails contain the title, state and app link. Refusal notes stay in the app.
 
