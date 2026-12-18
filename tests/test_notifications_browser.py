@@ -104,7 +104,7 @@ def test_the_owner_page_groups_asks_filters_expands_and_leads_to_the_ask(served)
             expect(view.get_by_role("heading", name="Aujourd’hui")).to_be_visible()
             ask_line = view.locator(".nf-entry", has_text="Invincible")
             expect(ask_line).to_contain_text("Léa demande Invincible · saisons 1–4")
-            expect(ask_line.locator(".nf-state")).to_have_text("Acceptée")
+            expect(ask_line.locator(".nf-state")).to_have_text("acceptée")
             expect(ask_line.locator(".nf-dot.on")).to_have_count(1)
             expect(
                 view.locator(".nf-entry", has_text="3 torrents ajoutés en cross-seed")

@@ -22,7 +22,8 @@
     "The Torrent Client reports an error on this torrent": "Le client torrent signale une erreur sur ce torrent",
     "The torrent left the Torrent Client": "Le torrent a quitté le client torrent",
   };
-  const stateLabel = (lang, code) => (STATES[code] ? STATES[code][fr(lang) ? 0 : 1] : "");
+  // Pills read lower case, like "vérifiés" and the approved preview.
+  const stateLabel = (lang, code) => (STATES[code] ? STATES[code][fr(lang) ? 0 : 1].toLowerCase() : "");
   const noteLabel = (lang, note) => (fr(lang) && NOTES[note]) || note || "";
   function seasons(lang, list) {
     if (!list || !list.length) return "";
