@@ -77,7 +77,13 @@ def test_desktop_shared_search_navigation(qtbot, tmp_path, monkeypatch, request)
         qtbot, board, "document.body.innerText"
     )
     wait_js(qtbot, board, "document.querySelectorAll('.release-score-pill').length===2")
-    wait_js(qtbot, board, "document.querySelector('#release-score-profile').options.length===6")
+    from torrentlinker.release_score import PROFILES
+
+    wait_js(
+        qtbot,
+        board,
+        f"document.querySelector('#release-score-profile').options.length==={len(PROFILES)}",
+    )
     js(
         qtbot,
         board,
