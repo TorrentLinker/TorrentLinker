@@ -52,6 +52,9 @@ function shellSnapshot(region) {
     page: state.view,
     pages: state.pages || shellPages.filter(p => !["requests", "notifications"].includes(p) || state.setup?.members_enabled),
     client_id: state.clientId,
+    // On a phone the notifications bell is an entry of this menu, with its count.
+    phone: innerWidth < 768,
+    unread_notices: noticeShown() ? noticeState.unread : 0,
     allow_all: state.view === "torrents",
     clients: (state.setup?.clients || []).filter((row) => row.enabled),
     client_busy: shellState.clientBusy,

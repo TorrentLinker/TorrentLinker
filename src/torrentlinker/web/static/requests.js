@@ -1,5 +1,5 @@
 "use strict";
-const requestReview = {rows: [], selected: "", query: "", member: "", history: false, margin: {}, members: [], picks: new Map(), wishResults: new Map(), generation: 0, client: "", storage: null, destination: "", destinationId: "", storageKey: "", storageVersion: 0, updateImpact: null, checks: new Map(), changing: "", follow: new Map(), leftover: "wait"};
+const requestReview = {rows: [], selected: "", query: "", member: "", history: false, margin: {}, members: [], picks: new Map(), wishResults: new Map(), generation: 0, client: "", storage: null, destination: "", destinationId: "", storageKey: "", storageVersion: 0, updateImpact: null, checks: new Map(), changing: "", follow: new Map(), leftover: "wait", focus: null, landed: ""};
 function requestNode(tag, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -104,6 +104,10 @@ async function loadRequests() {
   requestReview.follows = follows;
   requestReview.queue = result.queue || []; requestReview.rows = result.requests; requestReview.members = result.members;
   requestReview.margin = result.margin; requestReview.client = client;
+  // A notification line leads to its ask: show the list it is in, select it, and light it up once drawn.
+  const landing = requestReview.focus; requestReview.focus = null;
+  const landed = landing && result.requests.find(row => (landing.ask && row.ask_id === landing.ask) || row.id === landing.request);
+  if (landed) { requestReview.history = !requestOpen(landed); requestReview.selected = landed.id; requestReview.landed = landed.id; }
   requestReview.picks.clear(); requestReview.wishResults.clear(); requestReview.checks.clear(); requestReview.follow.clear(); requestReview.changing = ""; requestReview.storage = null; requestReview.storageKey = "";
   renderRequests();
 }
@@ -173,6 +177,7 @@ function renderRequests() {
       const row = ask.row, open = ask.rows.some(r => r.id === requestReview.selected);
       const button = requestButton(undefined, () => {requestReview.selected = ask.id; requestReview.changing = ""; drawQueue();}, "request-row");
       button.setAttribute("aria-pressed", String(open));
+      if (requestReview.landed && ask.rows.some(r => r.id === requestReview.landed)) button.dataset.landed = "true";
       const image = requestCover(row); if (image) button.append(image);
       const title = requestNode("span");
       if (ask.series) title.append(requestNode("strong", row.year ? `${requestAskTitle(row)} (${row.year})` : requestAskTitle(row)),
@@ -180,6 +185,8 @@ function renderRequests() {
       else title.append(requestNode("strong", requestAskTitle(row)), requestNode("small", row.requester), requestNode("small", requestState(row.state)));
       button.append(title); list.append(button);
     }
+    list.querySelector("[data-landed]")?.scrollIntoView({block: "nearest"});
+    requestReview.landed = "";
     const ask = asks.find(a => a.rows.some(r => r.id === requestReview.selected));
     inspector.hidden = !ask;
     if (ask) { if (ask.row.state === "pending") requestAskInspector(inspector, ask); else requestInspector(inspector, ask.row); }

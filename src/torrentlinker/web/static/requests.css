@@ -118,3 +118,5 @@
 .request-follow-block label {display:flex;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:.15rem .5rem;cursor:pointer;}
 .request-follow-block input {width:auto;margin:0;}
 .request-follow-block small {color:var(--muted);}
+/* The ask a notification line led to. */
+.request-row[data-landed] {box-shadow:0 0 0 2px var(--accent);}

@@ -65,8 +65,9 @@ async function applyEnvironment(){
   $("media-live-players").hidden = env.mode !== "web" || !!env.viewer;
   $("media-live-players").onclick = () => guard(() => host("live-players"));
   state.setup={adult_content:!!env.adult_content,owner:env.owner!==false,permissions:env.permissions||[],web:env.mode==="web",viewer:!!env.viewer,asks:!!env.asks};
+  if(typeof noticesApply==="function")noticesApply();
   // requests.js is the Web's alone: the desktop stays the Owner's.
-  if(typeof requestsBell==="function"){requestsBell();if(requestsShown()&&!requests.loaded)guard(()=>requestsLoad());if(typeof householdLoad==="function")guard(householdLoad)}
+  if(typeof requestsWatch==="function"){requestsWatch();if(requestsShown()&&!requests.loaded)guard(()=>requestsLoad());if(typeof householdLoad==="function")guard(householdLoad)}
   for(const id of ["media-toolbar-refresh","media-refresh","media-toolbar-chat"])$(id).hidden=!state.setup.owner;
   for(const node of document.querySelectorAll("[data-view=setup]"))node.hidden=!state.setup.owner;
   document.documentElement.lang=language;document.documentElement.dataset.theme=env.theme||"dark";

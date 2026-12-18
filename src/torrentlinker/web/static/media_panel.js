@@ -17,7 +17,7 @@ function mediaEnvironment(){
   mediaPlaceStage();
   // Restored queues can contain uncached tracks; the server validates every saved item.
   const music=media.queue.every(id=>{const row=mediaItems.get(id);return !row||row.kind==="music"});
-  mediaFrame.contentWindow?.postMessage({type:"media-environment",value:{mode:"web",app_base:document.baseURI,active,kind:media.kind,view:media.view,queue:[...media.queue],queue_client:media.playerClient||mediaClient(),queue_music:music,player_clearance:$("media-player-shell").hidden||$("media-player-shell").dataset.kind==="video"?0:$("media-player-shell").getBoundingClientRect().height,playback:mediaPlaybackSnapshot(),chat_open:media.chat,center_mode:document.body.classList.contains("media-center-mode"),clients:(state.setup?.clients||[]).filter(row=>row.enabled).map(row=>({id:row.id,name:row.name})),client_busy:!!shellState.clientBusy,revision:mediaRevision,navigation:media.navigation,language,theme:document.documentElement.dataset.theme||"dark",client_id:mediaClient(),adult_content:state.setup?.adult_content,owner:!signedInMember(),viewer:!!state.actor?.viewer,asks:!!state.actor?.asks,permissions:state.actor?.permissions||[]}},location.origin);
+  mediaFrame.contentWindow?.postMessage({type:"media-environment",value:{mode:"web",app_base:document.baseURI,active,kind:media.kind,view:media.view,queue:[...media.queue],queue_client:media.playerClient||mediaClient(),queue_music:music,player_clearance:$("media-player-shell").hidden||$("media-player-shell").dataset.kind==="video"?0:$("media-player-shell").getBoundingClientRect().height,playback:mediaPlaybackSnapshot(),chat_open:media.chat,center_mode:document.body.classList.contains("media-center-mode"),clients:(state.setup?.clients||[]).filter(row=>row.enabled).map(row=>({id:row.id,name:row.name})),client_busy:!!shellState.clientBusy,revision:mediaRevision,navigation:media.navigation,language,theme:document.documentElement.dataset.theme||"dark",client_id:mediaClient(),adult_content:state.setup?.adult_content,owner:!signedInMember(),viewer:!!state.actor?.viewer,asks:!!state.actor?.asks,notices:noticeShown(),unread_notices:noticeState.unread,permissions:state.actor?.permissions||[]}},location.origin);
 }
 // A playing video's picture sits behind the view's transparent slot, where the view says it is (media.css).
 function mediaPlaceStage(){
@@ -36,6 +36,11 @@ addEventListener("scroll",mediaPlaceStage,{passive:true});
 // Media Center and the sidebar move the view without scrolling: place the picture again when it moves.
 addEventListener("resize",mediaPlaceStage);
 new ResizeObserver(mediaPlaceStage).observe(mediaFrame);
+// The pages a notification line may lead to from Médias: a Member's own are Médias and the notifications page.
+function mediaNoticeTarget(target){
+  const pages=signedInMember()?["media","notifications"]:["media","notifications","requests","torrents","setup"];
+  return !!target&&pages.includes(target.page)&&(target.page!=="setup"||target.section==="users");
+}
 window.addEventListener("message",async event=>{
   if(event.source!==mediaFrame.contentWindow||event.origin!==location.origin)return;
   const message=event.data;
@@ -72,6 +77,8 @@ window.addEventListener("message",async event=>{
       else if(action==="client")await shellSelectClient(values.client_id);
       else if(action==="live-players" && !state.actor?.viewer)await livePlayers.open();
       else if(action==="settings")await navigate("setup");
+      else if(action==="notices")await refreshNotices();
+      else if(action==="notice-go"&&mediaNoticeTarget(values.target))await noticeGo(values.target);
       else if(action==="go"&&!signedInMember()&&["torrents","files"].includes(values.view))await navigate(values.view,values.section);
       else throw Error("Unknown Media action");
     }else if(message.path==="preferences"){
@@ -82,7 +89,7 @@ window.addEventListener("message",async event=>{
       if(mediaHorizonViews.includes(message.body.horizon)){media.horizon=message.body.horizon;try{localStorage.setItem("tl-media-horizon",media.horizon)}catch{}}
       value={layout:mediaLayoutValue(media.layout),horizon:mediaHorizonValue(media.horizon)};
     }else{
-      if(!/^(prerolls(?:\/[a-z-]+)?$|media(?:\?|\/home\?|\/items\/[^/]+(?:\?|\/(?:watched|season-watched|forget-progress|rating|subtitles\/search)$|\/artwork\?|\/embedded-subtitles(?:\?[^/]*$|\/\d+\/extract$))|\/ratings(?:\?|\/confirm$)|\/tracker-films(?:\?|\/landing\?|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/rematch$|\/releases\/[a-z0-9]+\/[0-9a-f]{40}\/rematch$)|\/playlists(?:$|\?|\/[^/?]+\?)|\/tracker-series(?:\?|\/landing\?|\/focus$|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/quote$)|\/tracker\/[0-9a-f]{40}\/(?:download$|replace\?)|\/replacements\?)|media\/(?:scan|video-processing)$|member-follows(?:$|\/[0-9a-f]{32}\/stop$)|requests(?:\?|\/titles\?|\/title$|\/seen$|\/series$|\/series\/follow$|\/[0-9a-f]{32}\/cancel$|$)|follows(?:$|\/tmdb-search\?|\/[0-9a-f]{12}$|\/series(?:$|\/[0-9a-f]{12}$))|reports(?:\/recent-actions)?$|wishes$|household-asks(?:$|\/[0-9a-f]{32}\/(?:accept|refuse|cancel)$)|jobs\/[^/]+(?:\/cancel)?$)/.test(message.path))throw Error("Unknown Media operation");
+      if(!/^(prerolls(?:\/[a-z-]+)?$|media(?:\?|\/home\?|\/items\/[^/]+(?:\?|\/(?:watched|season-watched|forget-progress|rating|subtitles\/search)$|\/artwork\?|\/embedded-subtitles(?:\?[^/]*$|\/\d+\/extract$))|\/ratings(?:\?|\/confirm$)|\/tracker-films(?:\?|\/landing\?|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/rematch$|\/releases\/[a-z0-9]+\/[0-9a-f]{40}\/rematch$)|\/playlists(?:$|\?|\/[^/?]+\?)|\/tracker-series(?:\?|\/landing\?|\/focus$|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/quote$)|\/tracker\/[0-9a-f]{40}\/(?:download$|replace\?)|\/replacements\?)|media\/(?:scan|video-processing)$|notifications(?:\/seen)?$|member-follows(?:$|\/[0-9a-f]{32}\/stop$)|requests(?:\?|\/titles\?|\/title$|\/seen$|\/series$|\/series\/follow$|\/[0-9a-f]{32}\/cancel$|$)|follows(?:$|\/tmdb-search\?|\/[0-9a-f]{12}$|\/series(?:$|\/[0-9a-f]{12}$))|reports(?:\/recent-actions)?$|wishes$|household-asks(?:$|\/[0-9a-f]{32}\/(?:accept|refuse|cancel)$)|jobs\/[^/]+(?:\/cancel)?$)/.test(message.path))throw Error("Unknown Media operation");
       let client=mediaClient();
       if(message.path==="media/playlists" && message.body.method==="POST"){
         const owner=media.playerClient||client;

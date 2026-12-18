@@ -128,7 +128,8 @@ function render() {
     $(id).hidden = state.region !== id;
   if (state.region === "navigation") {
     const keys = state.pages || [];
-    const signature = JSON.stringify([keys, state.language]);
+    const news = state.phone ? state.unread_notices || 0 : 0;
+    const signature = JSON.stringify([keys, state.language, news]);
     if ($("pages").dataset.signature !== signature) {
       $("pages").replaceChildren(
         ...keys.map((key) => {
@@ -136,6 +137,13 @@ function render() {
           button.type = "button";
           button.dataset.view = key;
           button.textContent = name(key);
+          if (key === "notifications" && news) {
+            const count = document.createElement("span");
+            count.className = "nf-menu-count";
+            count.textContent = String(news);
+            button.append(count);
+            button.setAttribute("aria-label", `${name(key)} (${news})`);
+          }
           button.onclick = () => send("navigate", { view: key });
           return button;
         }),

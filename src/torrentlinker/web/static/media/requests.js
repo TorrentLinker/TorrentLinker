@@ -1,7 +1,7 @@
 "use strict";
 /* Requests and Wishes, the Member's side (layout B of docs/specs/members-media): "Ask the
-   owner" instead of Download on a tracker film, "Make a wish", and a bell in the Media menu
-   whose drawer lists each Request and Wish with its state and the approver's note.
+   owner" instead of Download on a tracker film, "Make a wish", and a drawer ("Mes demandes", opened
+   from the notifications bell of Médias' bar) that lists each Request and Wish with its state and the approver's note.
    The server checks the Permissions and caps again; hiding is only presentation. */
 const requests = {rows: [], follows: [], following: [], household: [], quota: null, unread: 0, loaded: false, timer: 0, sequence: 0};
 const requestPermission = name => state.setup?.owner === false && (state.setup.permissions || []).includes(name);
@@ -52,16 +52,11 @@ async function requestsLoad(result) {
   Object.assign(requests, {follows: follows.follows, following: found.following || [], rows: found.requests, household: found.household || [], quota: found.quota, unread: found.unread, loaded: true});
   // A new answer shows a short notice, then waits in the drawer until it is seen.
   for (const row of fresh) toast(`${row.title} · ${requestState(row)[0]}${row.answer ? ` · « ${row.answer} »` : ""}`);
-  requestsBell();
+  requestsWatch();
   if (!$("media-requests").hidden) requestsDrawer();
   if (fresh.length) { mediaRenderFeature(); mediaRenderHome(); }
 }
-function requestsBell() {
-  const bell = $("media-requests-bell");
-  bell.hidden = !requestsShown();
-  const label = say("My Requests and notices", "Mes demandes et notifications");
-  bell.setAttribute("aria-label", requests.unread ? `${label} (${requests.unread})` : label); bell.title = label;
-  const badge = bell.querySelector("b"); badge.textContent = String(requests.unread); badge.hidden = !requests.unread;
+function requestsWatch() {
   if (!requestsShown()) $("media-requests").hidden = true;
   clearInterval(requests.timer);
   // Answers come from the approvers; look for them while Médias is open.
@@ -173,7 +168,8 @@ async function requestsOpen() {
   const root = $("media-requests");
   if (!root.hidden) { root.hidden = true; return; }
   root.hidden = false; requestsDrawer();
-  // Opening the drawer shows the new answers: they are seen.
+  // Opening the drawer shows the latest answers, and they are seen.
+  await requestsLoad();
   if (requests.unread) await requestsLoad(await api("requests/seen", {}));
   root.querySelector("button")?.focus();
 }
@@ -250,7 +246,6 @@ function requestWishDialog() {
   };
   dialog.replaceChildren(form); dialog.showModal(); fields.title.focus();
 }
-$("media-requests-bell").onclick = () => guard(requestsOpen);
 
 const titleSearch = {type: "", query: "", rows: [], pending: false, timer: 0, version: 0, selected: new Map()};
 function requestTitleTypes() {

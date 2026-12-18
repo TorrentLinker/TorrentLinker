@@ -47,9 +47,11 @@
     <script src="static/requests.js" defer></script>
     <script src="static/member-workspace.js" defer></script>
     <script src="static/member-assistant.js" defer></script>
+    <script src="static/panel/bell.js" defer></script>
     <script src="static/notifications.js" defer></script>
     <link rel="stylesheet" href="static/panel/profile-cards.css" />
     <link rel="stylesheet" href="static/requests.css" />
+    <link rel="stylesheet" href="static/panel/bell.css" />
     <script src="static/media_panel.js" defer></script>
     <script src="static/upload-workspace.js" defer></script>
   <link rel="stylesheet" href="static/panel/capacity-forecast.css" />
@@ -94,7 +96,7 @@
     <div id="workspace" hidden>
       <div id="navigation-backdrop" aria-hidden="true"></div><aside class="sidebar" id="app-sidebar"><iframe id="shell-navigation-frame" title="Navigation" src="static/shell/view.html"></iframe></aside>
       <main>
-        <header><button id="navigation-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true"><span aria-hidden="true">☰</span><span class="sr-only" data-i18n="navigation">Navigation</span></button><iframe id="shell-header-frame" title="Workspace" src="static/shell/view.html"></iframe><button id="notice-count" type="button" hidden>Notifications</button><button id="work-status" class="badge" type="button" aria-label="Jobs" aria-live="polite"></button></header>
+        <header><button id="navigation-toggle" class="nav-dot" type="button" aria-controls="app-sidebar" aria-expanded="true"><span aria-hidden="true">☰</span><span class="sr-only" data-i18n="navigation">Navigation</span></button><iframe id="shell-header-frame" title="Workspace" src="static/shell/view.html"></iframe><button id="notice-count" class="nf-bell" type="button" hidden>Notifications</button><button id="work-status" class="badge" type="button" aria-label="Jobs" aria-live="polite"></button></header>
         <div id="shell-update-host" hidden><iframe id="shell-update-frame" title="Update notice" src="static/shell/view.html"></iframe></div>
         <section id="media-player-shell" aria-label="Media player" hidden>
           <div class="toolbar media-player-heading"><h2 id="media-now-playing">Now playing</h2></div>
