@@ -249,8 +249,9 @@ def test_a_phone_has_no_bell_in_its_bars_and_finds_it_in_the_menu(served):
             frame = page.frame_locator("#media-frame")
             expect(frame.locator("#media-notice-bell")).to_be_hidden()
             for name in ("Accueil", "Films", "Séries", "Reprendre"):
-                expect(
-                    frame.locator(".media-browse-nav").get_by_role("button", name=name)
-                ).to_be_visible()
+                tab = frame.locator(".media-browse-nav").get_by_role("button", name=name)
+                tab.scroll_into_view_if_needed()  # the tabs that do not fit scroll sideways
+                expect(tab).to_be_in_viewport()
+            expect(frame.locator("#media-center-mode")).to_be_visible()
         finally:
             browser.close()

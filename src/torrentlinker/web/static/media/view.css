@@ -1106,9 +1106,10 @@ html[data-theme] #view-media .media-volume {background:transparent;border:0;box-
   .media-season-picker .media-season-pop .media-pop-body { left: 0; right: 0; }
   .media-season-list { width: auto; }
 }
-/* A phone has no bell in Médias' bar (it is in the ☰ menu): the freed room keeps Accueil, Films, Séries and Reprendre in view. Media Center mode is a TV mode. */
+/* A phone has no bell in Médias' bar (it is in the ☰ menu). The tabs that do not fit scroll
+   sideways; ⛶ stays (the owner's choice). */
 @media(max-width:767.98px) {
-  html[data-theme] #view-media[data-layout="cinematic"] .media-browse-nav button {font-size:13px;padding:9px 3px}
-  html[data-theme] #view-media[data-layout="cinematic"] .media-browse-nav {gap:8px}
-  #media-center-mode {display:none}
+  html[data-theme] #view-media .media-browse-nav {flex-wrap:nowrap;min-width:0;scrollbar-width:none}
+  html[data-theme] #view-media .media-browse-nav::-webkit-scrollbar {display:none}
+  html[data-theme] #view-media .media-browse-nav button {flex:0 0 auto}
 }
