@@ -39,9 +39,9 @@ def pending(case, hook, title):
 def wish(member, owner, title):
     response = member.post("/api/wishes", json={"title": title, "year": "1926"})
     assert response.status_code == 200 and response.json()["state"] == "pending"
-    (notice,) = [r for r in owner.get("/api/notifications")["notices"] if r["title"] == title]
+    (notice,) = [r for r in owner.get("/api/notifications")["groups"] if r.get("title") == title]
     assert notice["event"] == "new-wish"
-    return {"category": "requests", "title": title, "message": notice["state"]}
+    return {"category": "requests", "title": title, "message": "pending"}
 
 
 def read_all(receivers):

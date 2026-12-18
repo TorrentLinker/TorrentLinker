@@ -205,7 +205,7 @@ def test_settings_and_notices_are_account_scoped(server, monkeypatch):
     assert browser.get("/api/notifications").json()["unread"] == 1
     browser.cookies.clear()
     browser.post("/api/login", json={"login": "other", "password": PASSWORD})
-    assert browser.get("/api/notifications").json()["notices"] == []
+    assert browser.get("/api/notifications").json()["groups"] == []
 
 
 @pytest.mark.parametrize("security", ["ssl", "starttls"])
@@ -347,18 +347,19 @@ def test_replacement_batches_are_owner_only_incremental_and_seen_locally(server)
     replacements.read()
     observed = list(session.reads)
     result = browser.get("/api/notifications").json()
-    cards = [n for n in result["notices"] if n.get("kind") == "c411-replacements"]
-    assert [(n["removed"], n["superseded"]) for n in cards] == [(1, 0), (1, 1)]
-    assert result["unread"] == 2 and all(not n["seen"] for n in cards)
+    cards = [n for n in result["groups"] if n["event"] == "c411-replacements"]
+    assert sorted((n["removed"], n["superseded"]) for n in cards) == [(1, 0), (1, 1)]
+    assert result["unread"] == 2 and all(n["new"] for n in cards)
     sign_in(browser, "pat")
-    assert browser.get("/api/notifications").json() == {"notices": [], "unread": 0}
+    empty = {"groups": [], "unread": 0, "retention_days": 90}
+    assert browser.get("/api/notifications").json() == empty
     assert browser.post("/api/notifications/seen", json={}).is_success
     browser.cookies.clear()
     login(browser)
     assert browser.get("/api/notifications").json()["unread"] == 2
     assert browser.post("/api/notifications/seen", json={}).is_success
     result = browser.get("/api/notifications").json()
-    assert result["unread"] == 0 and all(n["seen"] for n in result["notices"])
+    assert result["unread"] == 0 and not any(n["new"] for n in result["groups"])
     assert session.reads == observed  # opening and dismissing these cards never contacts c411
     session.account = "another-account"
-    assert browser.get("/api/notifications").json() == {"notices": [], "unread": 0}
+    assert browser.get("/api/notifications").json() == empty

@@ -39,7 +39,7 @@ TIMEOUT = 10.0
 _CATEGORY_OF = {
     "new-request": "requests", "new-wish": "requests", "cancelled": "requests",
     "accepted": "requests", "refused": "requests", "available": "requests",
-    "wish-resolved": "requests",
+    "wish-resolved": "requests", "request-cancelled": "requests",
     "cross-added": "cross-seed", "cross-review": "cross-seed", "cross-orphan": "cross-seed",
     "cross-failed": "failures", "disk": "failures", "margin": "failures", "locked": "failures",
 }  # fmt: skip

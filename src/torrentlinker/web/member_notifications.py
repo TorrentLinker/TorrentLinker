@@ -3,12 +3,22 @@
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from torrentlinker.member_notifications import NoticeSettings, Notifications, Preferences, address
+from torrentlinker.member_notifications import (
+    RETENTION_DAYS,
+    NoticeSettings,
+    Notifications,
+    Preferences,
+    address,
+)
 from torrentlinker.web.permissions import Audience, needs
 
 
 class Settings(NoticeSettings):
     password: str = Field(default="", max_length=1024)
+
+
+class Seen(BaseModel):
+    ids: list[int | str] | None = Field(default=None, max_length=1000)
 
 
 class Recipient(BaseModel):
@@ -39,22 +49,42 @@ def notification_routes(app: FastAPI, accounts, secrets, requests, approval) -> 
     def listing(request: Request):
         notices.collect()
         actor = request.state.actor
-        result = notices.listing(actor.account)
+        result = notices.grouped(actor.account)
         if actor.owner:
             replacements = app.state.agent_service.torrents_workspace.replacements()
-            batches = replacements.store.c411_notice_inbox(replacements.account())
-            result["notices"] = sorted(
-                result["notices"] + batches["notices"], key=lambda n: n["created"], reverse=True
-            )[:100]
-            result["unread"] += batches["unread"]
+            for batch in replacements.store.c411_notice_inbox(replacements.account())["notices"]:
+                result["groups"].append(
+                    {
+                        "id": batch["id"],
+                        "kind": "replacements",
+                        "category": "torrents",
+                        "event": "c411-replacements",
+                        "who": "",
+                        "removed": batch["removed"],
+                        "superseded": batch["superseded"],
+                        "count": 1,
+                        "state": "",
+                        "created": batch["created"],
+                        "new": not batch["seen"],
+                        "ids": [batch["id"]],
+                        "target": {"page": "torrents", "replacements": True},
+                        "items": [],
+                    }
+                )
+            result["groups"].sort(key=lambda line: line["created"], reverse=True)
+        result["unread"] = sum(1 for line in result["groups"] if line["new"])
+        result["retention_days"] = RETENTION_DAYS
         return result
 
     @app.post("/api/notifications/seen")
     @needs(Audience.ACCOUNT_HOLDER)
-    def seen(request: Request):
+    def seen(request: Request, body: Seen | None = None):
+        """The lines shown (their notice ids) are read; no body marks everything."""
         actor = request.state.actor
-        notices.seen(actor.account)
-        if actor.owner:
+        ids = None if body is None else body.ids
+        numbers = None if ids is None else [i for i in ids if isinstance(i, int)]
+        notices.seen(actor.account, numbers)
+        if actor.owner and (ids is None or any(isinstance(i, str) for i in ids)):
             replacements = app.state.agent_service.torrents_workspace.replacements()
             replacements.store.see_c411_notice_batches(replacements.account())
         return {"ok": True}

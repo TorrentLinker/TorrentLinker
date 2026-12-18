@@ -26,6 +26,7 @@ EVENTS = (
     "refused",
     "available",
     "wish-resolved",
+    "request-cancelled",
     "margin",
     "invitation",
     "screen",
@@ -49,6 +50,7 @@ OWNER_EVENTS = {
     "cross-orphan",
 }
 APPROVER_EVENTS = {"new-request", "new-wish", "cancelled"}
+RETENTION_DAYS = 90  # a read notice is deleted after this long
 
 
 def address(value: str) -> str:
@@ -279,25 +281,55 @@ class Notifications:
             ).fetchone()[0]
         return {"notices": [dict(row) for row in rows], "unread": unread}
 
-    def seen(self, account: str) -> None:
+    def seen(self, account: str, ids: list[int] | None = None) -> None:
+        """Mark this account's notices read: the given ids (the lines shown), or all of them."""
         with self.lock, self.db:
-            self.db.execute("UPDATE notices SET seen=1 WHERE account=?", (account,))
+            if ids is None:
+                self.db.execute("UPDATE notices SET seen=1 WHERE account=?", (account,))
+                return
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                marks = ",".join("?" * len(chunk))
+                self.db.execute(
+                    f"UPDATE notices SET seen=1 WHERE account=? AND id IN ({marks})",
+                    (account, *chunk),
+                )
+
+    def grouped(self, account: str) -> dict:
+        """The account's notices as lines: one per ask or batch, with the current state."""
+        from torrentlinker.notice_groups import group_notices
+
+        return group_notices(self, account)
+
+    def purge(self, now: float | None = None) -> int:
+        """Delete read notices older than the retention; unread ones stay until they are read."""
+        now = time.time() if now is None else now
+        with self.lock, self.db:
+            return self.db.execute(
+                "DELETE FROM notices WHERE seen=1 AND created<?", (now - RETENTION_DAYS * 86400,)
+            ).rowcount
 
     def collect(self) -> None:
         with self.lock, self.db:
             cursor = int(self.option("cursor", 0))
             rows = self.db.execute(
-                "SELECT e.rowid AS event_id,e.state AS event_state,e.note AS event_note,r.* "
+                "SELECT e.rowid AS event_id,e.state AS event_state,e.note AS event_note,"
+                "e.actor AS event_actor,r.* "
                 "FROM request_events e JOIN requests r ON r.id=e.request "
                 "WHERE e.rowid>? ORDER BY e.rowid",
                 (cursor,),
             ).fetchall()
             for row in rows:
                 state = row["event_state"]
+                # A Member's own cancel is the approvers' business; a cancel they did not make
+                # (the server, an approver) is the Member's.
+                cancelled = (
+                    "cancelled" if row["event_actor"] == row["account"] else "request-cancelled"
+                )
                 event = (
                     {
                         "pending": "new-wish" if row["origin_kind"] == "wish" else "new-request",
-                        "cancelled": "cancelled",
+                        "cancelled": cancelled,
                         "accepted": "wish-resolved" if row["origin_kind"] == "wish" else "accepted",
                         "refused": "refused",
                         "available": "available",
@@ -484,6 +516,13 @@ class Notifications:
     def tick(self) -> None:
         self.approval.refresh(self.requests)
         self.collect()
+        if time.time() - float(self.option("purged_at", 0)) > 86400:
+            self.purge()
+            with self.lock, self.db:
+                self.db.execute(
+                    "INSERT OR REPLACE INTO notice_options VALUES ('purged_at',?)",
+                    (json.dumps(time.time()),),
+                )
         config = self.settings()
         if config.margin_gb and time.time() - self.margin_at > 60:
             self.margin_at = time.time()

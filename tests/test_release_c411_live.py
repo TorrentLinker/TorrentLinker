@@ -295,7 +295,7 @@ def test_real_companion_c411_film_replacement(scenario):
     assert hook["categories"] == [category]
 
     def inbox():
-        return [r for r in owner.get("/api/notifications")["notices"] if r.get("kind") == category]
+        return [r for r in owner.get("/api/notifications")["groups"] if r.get("event") == category]
 
     assert not inbox()
     with companion.connected(
