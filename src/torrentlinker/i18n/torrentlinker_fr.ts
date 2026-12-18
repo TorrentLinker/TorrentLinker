@@ -12119,6 +12119,10 @@ c411 refuse un upload dont l’uploader ne partage pas : ne le publiez pas avant
 <context>
     <name>SettingsView</name>
     <message>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+    <message>
         <source>Choose folder</source>
         <translation>Choisir un dossier</translation>
     </message>
