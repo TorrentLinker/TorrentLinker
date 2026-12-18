@@ -18,7 +18,7 @@ from tests.release_request_films import (
     prepare_request_films,
     stage_request_films,
 )
-from tests.shell_support import shell_navigate
+from tests.shell_support import open_my_requests, shell_navigate
 from tests.test_release_live import LIVE, sandbox
 from tests.test_release_sandbox import load
 from torrentlinker.web.app import create_app
@@ -58,7 +58,7 @@ def request_titles(browser, house):
 
     page = account_page(browser, house, "camille", ["films", "series", "request"])
     panel = page.frame_locator("#media-frame")
-    panel.locator("#media-requests-bell").click()
+    open_my_requests(panel)
     drawer = panel.locator("#media-requests")
     search = drawer.get_by_role("searchbox")
     releases = []

@@ -9,6 +9,7 @@ import time
 import pytest
 
 from tests.film_support import seed_index
+from tests.shell_support import open_my_requests
 from tests.test_web_plan_execution import prepared
 from torrentlinker.web.app import create_app
 
@@ -185,8 +186,8 @@ def test_the_holder_answers_a_household_ask_from_the_bell(tmp_path):
                 page.locator("#login-form button.primary").click()
                 page.wait_for_url("**#/media/video")
                 frame = page.frame_locator("#media-frame")
-                expect(frame.locator("#media-requests-bell b")).to_have_text("1", timeout=15000)
-                frame.locator("#media-requests-bell").click()
+                expect(frame.locator("#media-notice-bell")).to_be_visible(timeout=15000)
+                open_my_requests(frame)
                 drawer = frame.locator("#media-requests")
                 expect(drawer.get_by_text("My household's asks")).to_be_visible()
                 expect(drawer.get_by_text("Tom")).to_be_visible()

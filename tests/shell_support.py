@@ -1,5 +1,6 @@
 """Operate the shared shell through its visible desktop or narrow controls."""
 
+import re
 import time
 
 
@@ -63,3 +64,11 @@ def settings_tab(panel, name):
     import re
 
     return panel.get_by_role("tab", name=re.compile(rf"^{re.escape(name)}(?: \d+)?$"))
+
+
+def open_my_requests(frame):
+    """Médias' requests drawer: opened from the notifications bell's panel, "Mes demandes"."""
+    frame.locator("#media-notice-bell").click()
+    frame.locator("#nf-panel").get_by_role(
+        "button", name=re.compile(r"^(My requests|Mes demandes)$")
+    ).click()

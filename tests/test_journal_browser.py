@@ -6,7 +6,7 @@ import re
 import pytest
 
 from tests.journal_support import APIKEY, PASSKEY, RELEASE, serve
-from tests.shell_support import shell_navigate
+from tests.shell_support import open_my_requests, shell_navigate
 
 pytestmark = pytest.mark.skipif(os.getenv("TL_WEB_BROWSER") != "1", reason="opt-in browser test")
 
@@ -166,7 +166,7 @@ def test_a_member_reports_from_their_requests_and_the_owner_handles_it(tmp_path)
         member.locator("#login-form button.primary").click()
         member.wait_for_url("**#/media/video")
         frame = member.frame_locator("#media-frame")
-        frame.locator("#media-requests-bell").click()
+        open_my_requests(frame)
         drawer = frame.locator("#media-requests")
         drawer.get_by_role("button", name="Report a problem").click()
         dialog = frame.locator("dialog#tl-report")

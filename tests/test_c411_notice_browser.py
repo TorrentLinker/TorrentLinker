@@ -72,18 +72,17 @@ def open_notices(browser, url, *, language, login=""):
 
 
 @pytest.mark.parametrize(
-    ("language", "title", "summary", "button"),
+    ("language", "title", "button"),
     [
         (
             "fr-FR",
+            "Remplacements c411 : 2 torrents retirés · 1 nouvelle version",
             "Remplacements c411",
-            "2 torrents retirés · 1 nouvelle version",
-            "Voir les propositions",
         ),
-        ("en-US", "c411 replacements", "2 torrents removed · 1 new version", "View proposals"),
+        ("en-US", "c411 replacements: 2 torrents removed · 1 new version", "c411 replacements"),
     ],
 )
-def test_owner_opens_all_clients_c411_proposals(notice_server, language, title, summary, button):
+def test_owner_opens_all_clients_c411_proposals(notice_server, language, title, button):
     from playwright.sync_api import expect, sync_playwright
 
     with sync_playwright() as pw:
@@ -91,19 +90,18 @@ def test_owner_opens_all_clients_c411_proposals(notice_server, language, title, 
         try:
             page = open_notices(browser, notice_server, language=language)
             view = page.locator("#view-notifications")
-            expect(view.get_by_role("heading", name="Fixture sign-in notice")).to_be_visible()
-            card = view.locator('[data-notice-kind="c411-replacements"]')
-            expect(card.get_by_role("heading", name=title)).to_be_visible()
-            expect(card.locator("p")).to_have_text(summary)
-            expect(view.locator("section.card h3")).to_have_text(["Fixture sign-in notice", title])
+            line = view.locator(".nf-entry", has_text=button)
+            expect(line.locator(".nf-open")).to_contain_text(title)
+            expect(view.locator(".nf-entry", has_text="Fixture sign-in notice")).to_have_count(1)
+            expect(view.locator(".nf-entry")).to_have_count(2)  # the replacements and the lock
             selector = page.frame_locator("#shell-header-frame").locator("#target-client")
             assert selector.input_value() != "all"
-            card.get_by_role("button", name=button, exact=True).click()
+            line.locator(".nf-open").click()
             expect(page.locator("#view-torrents")).to_be_visible()
             expect(selector).to_have_value("all")
             selected = page.frame_locator("#torrents-frame").locator("#tab-repl")
             expect(selected).to_have_attribute("aria-selected", "true")
-            expect(selected).to_contain_text(title)
+            expect(selected).to_contain_text("c411")
         finally:
             browser.close()
 
@@ -115,10 +113,11 @@ def test_member_only_gets_their_private_notice(notice_server):
         browser = pw.chromium.launch()
         try:
             page = open_notices(browser, notice_server, language="en-US", login="lea")
-            notices = page.request.get(notice_server + "/api/notifications").json()["notices"]
-            assert [n["title"] for n in notices] == ["Private film"]
+            groups = page.request.get(notice_server + "/api/notifications").json()["groups"]
+            assert [g["title"] for g in groups] == ["Private film"]
             view = page.locator("#view-notifications")
-            expect(view.locator("section.card h3")).to_have_text(["Private film"])
-            expect(view.get_by_role("button", name="View proposals")).to_have_count(0)
+            expect(view.locator(".nf-entry")).to_have_count(1)
+            expect(view.locator(".nf-entry")).to_contain_text("Private film")
+            expect(view).not_to_contain_text("c411")
         finally:
             browser.close()

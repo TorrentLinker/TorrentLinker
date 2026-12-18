@@ -9,7 +9,7 @@ import time
 import pytest
 
 from tests.film_support import request_storage_snapshot, seed_index
-from tests.shell_support import shell_navigate
+from tests.shell_support import open_my_requests, shell_navigate
 from tests.test_web_plan_execution import prepared
 from torrentlinker.web.app import create_app
 
@@ -346,7 +346,7 @@ def test_a_member_asks_for_a_tracker_film_and_follows_it_in_the_bell(tmp_path):
                 [asked] = app.state.requests.mine(lea)
                 assert asked["state"] == "pending" and asked["size"] == 7 * 10**9
 
-                frame.locator("#media-requests-bell").click()
+                open_my_requests(frame)
                 drawer = frame.locator("#media-requests")
                 drawer.get_by_role("searchbox").fill("Dune")
                 result = drawer.locator(".media-title").first
@@ -356,14 +356,13 @@ def test_a_member_asks_for_a_tracker_film_and_follows_it_in_the_bell(tmp_path):
                 drawer.get_by_role("button", name="Close").click()
 
                 app.state.requests.move(asked["id"], "refused", "owner", "Already in 4K")
-                frame.locator("#media-requests-bell").evaluate(
-                    "bell => bell.ownerDocument.defaultView.requestsLoad()"
-                )
-                expect(frame.locator("#media-requests-bell b")).to_have_text("1")
-                frame.locator("#media-requests-bell").click()
+                app.state.notifications.collect()
+                page.evaluate("refreshNotices()")
+                expect(frame.locator("#media-notice-bell b")).to_have_text("1")
+                open_my_requests(frame)
                 drawer = frame.locator("#media-requests")
                 expect(drawer.get_by_text("« Already in 4K »")).to_be_visible()
-                expect(frame.locator("#media-requests-bell b")).to_be_hidden()
+                expect(frame.locator("#media-notice-bell b")).to_be_hidden()
                 drawer.get_by_role("button", name="Cancel the Request").click()
                 expect(drawer.get_by_text("Cancelled")).to_be_visible()
                 assert not errors
@@ -778,13 +777,15 @@ def test_notification_settings_and_private_unread_badge(tmp_path, monkeypatch):
                 member_page.get_by_label("Sign-in name").fill("lea")
                 member_page.get_by_label("Password", exact=True).fill("lea-password-long")
                 member_page.locator("#login-form button.primary").click()
-                expect(member_page.locator("#notice-count")).to_have_text("Notifications (1)")
-                member_page.locator("#notice-count").click()
-                expect(
-                    member_page.get_by_role("heading", name="Private film", exact=True)
-                ).to_be_visible()
-                member_page.get_by_role("button", name="Mark as read", exact=True).click()
-                expect(member_page.locator("#notice-count")).to_have_text("Notifications")
+                bell = member_page.locator("#notice-count")
+                expect(bell.locator("b")).to_have_text("1")
+                bell.click()
+                panel_lines = member_page.locator("#nf-panel .nf-pline")
+                expect(panel_lines).to_have_count(1)
+                expect(panel_lines.first).to_contain_text("Private film")
+                expect(bell.locator("b")).to_be_hidden()
+                member_page.get_by_role("button", name="See all", exact=True).click()
+                expect(member_page.locator("#view-notifications .nf-entry")).to_have_count(1)
                 member_page.get_by_role("button", name="Notification settings", exact=True).click()
                 member_panel = member_page.frame_locator("#settings-frame")
                 expect(member_panel.get_by_label("My email address")).to_be_visible()

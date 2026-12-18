@@ -227,7 +227,7 @@ def app_page(browser, target, ip):
     )
     assert status == 200
     page.reload()
-    page.locator("#notice-count").click()
+    page.evaluate("location.hash = '#/notifications'")
     page.locator("#view-notifications").wait_for(state="visible")
     return page
 
