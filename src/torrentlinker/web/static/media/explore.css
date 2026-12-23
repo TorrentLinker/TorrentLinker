@@ -1,0 +1,278 @@
+/* « Sur le tracker »: films, series and albums of the Trackers on one page (explore.js). */
+html[data-theme] :is(#view-media, body) .ex-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-bottom: 20px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-find {
+  flex: 1 1 340px;
+  max-width: 560px;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+html[data-theme] :is(#view-media, body) .ex-tabs button {
+  min-height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-size: 14.5px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tabs button[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .ex-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-filters :is(select, .ex-toggle),
+html[data-theme] :is(#view-media, body) .ex-count select {
+  flex: none;
+  width: auto;
+  max-width: 210px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-filters :is(select.on, .ex-toggle[aria-pressed="true"]) {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .ex-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-posters {
+  --card: 150px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-grid.ex-posters {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+html[data-theme] :is(#view-media, body) .ex-poster .mu-art {
+  aspect-ratio: 2 / 3;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tile {
+  position: relative;
+  height: 112px;
+  padding: 14px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, hsl(var(--h) 52% 38%), hsl(calc(var(--h) + 28) 48% 24%));
+  text-align: left;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tile strong {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  z-index: 1;
+  color: #fff;
+  font-size: 18px;
+  text-shadow: 0 1px 6px #0006;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tile img {
+  position: absolute;
+  right: -10px;
+  bottom: -22px;
+  width: 78px;
+  border-radius: 6px;
+  transform: rotate(16deg);
+  box-shadow: 0 6px 16px #0007;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tile .mu-noart {
+  display: none;
+}
+
+html[data-theme] :is(#view-media, body) .ex-person {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+}
+
+html[data-theme] :is(#view-media, body) .ex-elsewhere {
+  margin-top: 26px;
+}
+
+html[data-theme] :is(#view-media, body) .ex-page h1 {
+  margin-top: 0;
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body) .ex-head {
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-find {
+    flex-basis: 100%;
+    min-height: 50px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-tabs {
+    width: 100%;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-tabs button {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 4px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-filters {
+    flex-wrap: nowrap;
+    margin-inline: -20px;
+    padding-inline: 20px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-filters :is(select, .ex-toggle),
+  html[data-theme] :is(#view-media, body) .ex-count select {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-grid.ex-posters {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px 10px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-tiles {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-tile {
+    height: 96px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ex-tile strong {
+    font-size: 16px;
+  }
+}
+
+#view-media[data-explore="true"] :is(#media-home-rows, #media-status, #media-more, #media-chips, .media-section-heading, #media-continue, #media-playlists) {
+  display: none !important;
+}
+
+#view-media[data-explore="true"] .media-library-layout {
+  display: block;
+}
+
+#view-media[data-explore="true"] #media-results {
+  display: block;
+}
+
+#view-media[data-explore="true"] .media-focus-strip {
+  display: none !important;
+}
+
+html[data-theme] :is(#view-media, body) .ex-tile > span:not(.mu-noart) {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  color: #fffc;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body) .mu-page > .ex-find {
+    width: 100%;
+    box-sizing: border-box;
+    max-width: none;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .ex-poster .media-poster-badge {
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .ex-filters > .mu-link {
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .mu-badge.own {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+@media (max-width: 720px) {
+  #view-media[data-explore="true"] .media-feature-actions {
+    flex-wrap: wrap;
+  }
+
+  #view-media[data-explore="true"] .media-feature-actions > button {
+    white-space: nowrap;
+  }
+}
+
+/* The options button leaves its room to the tabs on a phone. */
+@media (max-width: 720px) {
+  #view-media .media-library-options > summary {
+    width: 34px;
+    font-size: 0;
+  }
+
+  #view-media .media-library-options > summary::after {
+    content: "⋯";
+    font-size: 22px;
+  }
+}

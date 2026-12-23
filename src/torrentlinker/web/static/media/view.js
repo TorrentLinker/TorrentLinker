@@ -48,7 +48,7 @@ $("media-save-playlist").onsubmit=event=>{event.preventDefault();guard(async()=>
 $("media-show-queue").onclick=()=>guard(()=>host("queue"));
 $("media-music-tab").onclick=()=>guard(()=>mediaKind("music"));
 $("media-video-tab").onclick=()=>guard(()=>mediaKind("video"));
-for(const node of document.querySelectorAll("[data-media-music-view]"))node.onclick=()=>guard(async()=>{media.view=node.dataset.mediaMusicView;$("media-view").value=media.view;await loadMedia()});
+for(const node of document.querySelectorAll("[data-media-music-view]"))node.onclick=()=>guard(async()=>{if(exploreOn()&&node.dataset.mediaMusicView==="tracker"){exploreReset();explore.tab="albums"}media.view=node.dataset.mediaMusicView;$("media-view").value=media.view;await loadMedia()});
 $("media-toolbar-chat").onclick=()=>guard(mediaToggleChat);
 $("media-toolbar-chat").title=say("Assistant","Assistant");
 $("media-center-mode").onclick=()=>guard(()=>host("center"));
@@ -85,6 +85,7 @@ $("media-library-options").addEventListener("toggle", () => {
 for(const node of document.querySelectorAll("[data-view=setup]"))node.onclick=()=>guard(navigate);
 for(const node of document.querySelectorAll("[data-media-view]"))node.onclick=()=>guard(async()=>{
   media.gridMode=false;media.films=null;media.ratingsPage=false;
+  if(exploreOn()&&node.dataset.mediaView==="tracker")exploreReset();
   for(const key of ["genre","year","language","availability"])$(`media-${key}`).value="";
   media.view=node.dataset.mediaView;$("media-view").value=media.view;await loadMedia();
 });

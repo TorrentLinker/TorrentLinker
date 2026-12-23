@@ -228,13 +228,10 @@ def test_web_opens_both_populated_tracker_grids(tmp_path, monkeypatch):
             expect(tracker).to_be_visible()
             expect(tracker.get_by_role("button", name="Available films")).to_have_count(0)
             tracker.get_by_role("button", name="See all").click()
-            horror = media_locator(page, 'section[aria-label="Horreur"]')
-            expect(horror).to_be_visible()
-            horror.get_by_role("button", name="See all").click()
-            expect(media_locator(page, ".films-genre")).to_have_value("Horreur")
-            expect(media_locator(page, "#media-results .media-card h3")).to_have_text(["Alien"])
-            media_locator(page, ".films-bar").get_by_role("button", name="‹ Genres").click()
-            media_locator(page, ".films-landing").get_by_role("button", name="‹ Media").click()
+            media_locator(page, ".ex-tile").filter(has_text="Horreur").click()
+            expect(media_locator(page, ".ex-filters select").first).to_have_value("Horreur")
+            expect(media_locator(page, ".ex-body .mu-card strong")).to_have_text(["Alien"])
+            media_locator(page, '[data-media-view="recent"]').click()
             title = "Better versions on the tracker"
             shelf = media_locator(page, f'section[aria-label="{title}"]')
             shelf.get_by_role("button", name="See all").click()
@@ -294,7 +291,7 @@ def test_owner_sees_enriched_film_and_series_credits(tmp_path):
             page.locator("#workspace").wait_for(state="visible")
             page.goto(base + "#/media/video/tracker")
             frame = page.frame_locator("#media-frame")
-            frame.locator(".media-row-card", has_text="Dune").first.click()
+            frame.locator(".mu-card", has_text="Dune").get_by_role("button").first.click()
             feature = frame.locator("#media-feature")
             for credit in (
                 "Director · Film Director",

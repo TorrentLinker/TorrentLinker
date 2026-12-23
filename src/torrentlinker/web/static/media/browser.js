@@ -33,7 +33,9 @@ function mediaViews() {
   $("media-music-tab").setAttribute("aria-selected", String(media.kind === "music"));
   $("media-music-nav").hidden = media.kind !== "music";
   $("media-music-nav").setAttribute("aria-label", say("Music browsing", "Navigation musicale"));
-  for (const item of document.querySelectorAll("[data-media-music-view]")) if (item.dataset.mediaMusicView !== "check") item.textContent = ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes")})[item.dataset.mediaMusicView];
+  for (const item of document.querySelectorAll("[data-media-music-view]")) if (item.dataset.mediaMusicView !== "check") item.textContent = ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes"), tracker: say("On the tracker", "Sur le tracker")})[item.dataset.mediaMusicView];
+  document.querySelector('[data-media-view="tracker"]').hidden = !state.setup?.web || !exploreAllowed();
+  document.querySelector('[data-media-music-view="tracker"]').hidden = !state.setup?.web || !filmsOwner();
   if (media.kind === "music") musicCheckCount().catch(() => {});
   $("media-playlists").hidden = media.kind !== "music";
 }
@@ -46,6 +48,8 @@ async function loadMedia(append = false) {
   if (!append) media.tmdbRows = []; // « Sur TMDb » is read again for the search this load answers
   if (!$("media-view").options.length) mediaViews();
   // "On the tracker" is the Tracker Films' own page: genre rows, or one genre's grid.
+  // On the Web it is « Sur le tracker », films, series and albums on one page (explore.js).
+  if (exploreOn()) return explorePage();
   if (media.kind === "video" && media.view === "tracker") return filmsLoad(append);
   const version = ++media.request;
   if (media.kind === "music" && media.view === "check") { media.rows = []; mediaRender(); return musicCheckPage($("media-results")); }
@@ -328,7 +332,7 @@ function mediaFeatureSlot(parent, className) {
 }
 function mediaRenderFeature(opening = false) {
   const root = $("media-feature");
-  const candidates = [...media.rows, ...(media.tmdbRows || []), ...media.continueRows, ...media.homeRows.flatMap(r => r.rows)];
+  const candidates = exploreOn() ? [explore.open].filter(Boolean) : [...media.rows, ...(media.tmdbRows || []), ...media.continueRows, ...media.homeRows.flatMap(r => r.rows)];
   const row = candidates.find(item => item.id === media.featureId) || candidates.find(item => item.available !== false && item.artwork_url) || candidates.find(item => item.available !== false) || candidates[0];
   root.hidden = media.kind !== "video" || !row;
   $("view-media").dataset.feature = root.hidden ? "hidden" : "shown";
@@ -506,6 +510,7 @@ async function mediaTrackerShelves(version) {
 }
 
 function mediaHomeActive() {
+  if (exploreOn()) return false;
   if (media.kind === "video" && media.view === "tracker") return !media.films?.grid;
   return media.kind === "video" && ["recent", "films", "series", "adult"].includes(media.view) && !media.gridMode && (media.layout === "cinematic" || mediaHorizon("home")) && !$("media-search").value.trim()
     && ["genre", "year", "language", "availability"].every(key => !$(`media-${key}`).value);
@@ -710,7 +715,7 @@ function mediaRender(opening = false) {
   $("media-horizon-control").hidden = media.layout !== "horizon"; $("media-horizon-switch").value = media.horizon;
   // Horizon is a cinema skin: dark whatever the app's theme, like Kodi's.
   document.documentElement.dataset.theme = media.layout === "horizon" ? "dark" : environment.theme || "dark";
-  $("view-media").dataset.musicView = media.view;
+  $("view-media").dataset.musicView = media.view; $("view-media").dataset.explore = String(exploreOn());
   $("view-media").dataset.empty = String(media.rows.length === 0);
   for (const item of document.querySelectorAll("[data-media-view]")) { item.classList.toggle("active", item.dataset.mediaView === media.view); item.setAttribute("aria-current", item.dataset.mediaView === media.view ? "page" : "false"); }
   for (const item of document.querySelectorAll("[data-media-music-view]")) { item.classList.toggle("active", item.dataset.mediaMusicView === media.view); item.setAttribute("aria-current", item.dataset.mediaMusicView === media.view ? "page" : "false"); if (item.dataset.mediaMusicView === "check") item.hidden = media.view !== "check" && !item.querySelector(".music-count"); }
@@ -736,7 +741,9 @@ function mediaRender(opening = false) {
     }), "media-see-all");
     back.id = "media-home-back"; $("media-shelf-count").after(back);
   }
-  const root = $("media-results"); root.replaceChildren();
+  const root = $("media-results");
+  if (exploreOn()) { if (!explore.page.isConnected) root.replaceChildren(explore.page); return; }
+  root.replaceChildren();
   if (!media.rows.length && media.gridMode && media.homeReturn?.tracker) {
     root.append(element("p", say("No matching tracker films.", "Aucun film du tracker ne correspond."), "media-empty"));
     return;

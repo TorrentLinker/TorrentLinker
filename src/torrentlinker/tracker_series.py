@@ -1184,8 +1184,13 @@ class TrackerSeries(TrackerRows, AgeRatings):
         as missing as an unknown one."""
         from torrentlinker import tracker_series_view as view
 
+        if actor.owner:
+            return any(e["id"] == identifier for e in self.series_index())
+        library = self._poster_library(  # type: ignore[attr-defined]
+            client_id, "series", lambda: view._library_series(self, client_id, False)
+        )
         try:
-            view.detail(self, client_id, identifier, actor)
+            view.detail(self, client_id, identifier, actor, library=library)
         except KeyError:
             return False
         return True

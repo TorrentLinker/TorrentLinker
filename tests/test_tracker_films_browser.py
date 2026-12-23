@@ -74,45 +74,38 @@ def test_a_member_browses_the_tracker_films_by_genre_and_asks_and_the_owner_sees
                 page.wait_for_url("**#/media/video")
                 page.goto(base + "#/media/video/tracker")
                 frame = page.frame_locator("#media-frame")
-                head = frame.locator(".films-landing")
-                expect(head.get_by_role("heading", name="On the tracker")).to_be_visible(
-                    timeout=15000
-                )
-                # Rows: new and most shared have no "See all"; a genre's row has one.
-                new = frame.locator('section[aria-label="New on the tracker"]')
-                expect(new).to_be_visible()
-                assert new.get_by_role("button", name="See all").count() == 0
-                scifi = frame.locator('section[aria-label="Science-Fiction"]')
-                expect(scifi.locator(".media-row-card")).to_have_count(3)
-                # Choosing a film fills the pinned banner with its synopsis, never a release.
-                scifi.locator(".media-row-card", has_text="Dune").click()
+                # A Member of films alone has no tab to choose: the page opens on them.
+                new = frame.locator('section[aria-label="New"]')
+                expect(new.locator(".mu-card")).to_have_count(4, timeout=15000)
+                expect(frame.locator(".ex-tabs button")).to_have_count(1)
+                # Choosing a film fills the banner with its synopsis, never a release.
+                new.get_by_role("button", name="Dune").click()
                 feature = frame.locator("#media-feature")
                 expect(feature.get_by_text("Synopsis de Dune.")).to_be_visible()
                 expect(feature.get_by_text("TEAM")).to_have_count(0)
                 expect(feature.get_by_text("You have 3 Requests")).to_be_visible()
                 page.screenshot(path=str(tmp_path / "landing-member.png"))
-                # "See all" opens that genre's grid, with its line and a way to narrow it.
-                scifi.get_by_role("button", name="See all").click()
-                bar = frame.locator(".films-bar")
-                expect(bar.locator(".films-genre")).to_have_value("Science-Fiction")
-                expect(frame.locator("#media-results .media-card")).to_have_count(3)
-                bar.locator(".films-narrow").select_option("Aventure")
-                expect(frame.locator("#media-results .media-card")).to_have_count(1)
-                expect(frame.locator("#media-results .media-card h3")).to_have_text("Dune")
+                # A genre's tile opens its grid, narrowed by the other filters.
+                frame.locator(".ex-tile", has_text="Science-Fiction").click()
+                filters, cards = frame.locator(".ex-filters"), frame.locator(".ex-body .mu-card")
+                expect(filters.get_by_label("Genre")).to_have_value("Science-Fiction")
+                expect(cards).to_have_count(3)
+                filters.get_by_label("Year").select_option("2020-2029")
+                expect(cards).to_have_count(1)
                 page.screenshot(path=str(tmp_path / "grid-member.png"))
-                frame.locator("#media-results").get_by_role("button", name="View").click()
+                cards.get_by_role("button", name="Dune").click()
                 feature.get_by_role("button", name="Ask the owner").click()
                 expect(feature.get_by_text("Pending", exact=True)).to_be_visible()
                 [asked] = app.state.requests.mine(lea)
                 assert asked["film"] == "tmdb-1" and asked["infohash"] == ""
                 assert asked["size"] == 4 * GB  # the pre-selected release, never chosen by her
-                # "‹ Genres" returns to the landing.
-                bar.get_by_role("button", name="‹ Genres").click()
-                expect(head.get_by_role("heading", name="On the tracker")).to_be_visible()
-                # The Member's own page opens that same landing.
+                expect(cards.locator(".media-poster-badge")).to_have_text("Pending")
+                filters.get_by_role("button", name="Clear").click()
+                expect(new.locator(".mu-card")).to_have_count(4)
+                # The Member's own page opens that same page.
                 page.goto(base + "#/media/video")
                 page.evaluate("navigate('member-search')")
-                expect(head.get_by_role("heading", name="On the tracker")).to_be_visible()
+                expect(new.locator(".mu-card")).to_have_count(4)
 
                 # The Owner sees the pre-selection, the releases and the correction.
                 page.goto(base)
@@ -124,8 +117,8 @@ def test_a_member_browses_the_tracker_films_by_genre_and_asks_and_the_owner_sees
                 page.get_by_label("Server password").fill("test-password-long")
                 page.locator("#login-form button.primary").click()
                 page.goto(base + "#/media/video/tracker")
-                owner = frame.locator('section[aria-label="Science-Fiction"]')
-                owner.locator(".media-row-card", has_text="Dune").click(timeout=15000)
+                owner = frame.locator('section[aria-label="New films"]')
+                owner.get_by_role("button", name="Dune").click(timeout=15000)
                 expect(feature.get_by_text("Pre-selected", exact=True)).to_be_visible()
                 expect(feature.get_by_role("button", name="Fix the film")).to_be_visible()
                 feature.get_by_role("button", name="Releases (2)").click()
@@ -249,18 +242,18 @@ def test_a_film_identified_while_the_owner_looks_swaps_in_place_without_moving_t
                 page.locator("#login-form button.primary").click()
                 page.goto(base + "#/media/video/tracker")
                 frame = page.frame_locator("#media-frame")
-                new = frame.locator('section[aria-label="New on the tracker"]')
-                expect(new.locator(".media-row-card")).to_have_count(6, timeout=15000)
-                plain = new.locator(".media-row-card", has_text="Mystery")
+                new = frame.locator('section[aria-label="New films"]')
+                expect(new.locator(".mu-card")).to_have_count(6, timeout=15000)
+                plain = new.locator(".mu-card", has_text="Mystery")
                 expect(plain).to_have_count(1)
-                frame.locator(".media-row-card", has_text="Dune").first.click()
+                frame.locator(".mu-card", has_text="Dune").first.get_by_role("button").click()
                 feature = frame.locator("#media-feature")
                 expect(feature.get_by_text("Synopsis de Dune.")).to_be_visible()
-                mark = "document.querySelectorAll('.media-row-card').forEach(c => c.__kept = true);"
+                mark = "document.querySelectorAll('.mu-card').forEach(c => c.__kept = true);"
                 scroll = (
                     "const s = document.querySelector('.media-scroll'); s.scrollTop = 60;"
                     " window.scrollTo(0, 40);"
-                    " const track = document.querySelector('.media-row-track');"
+                    " const track = document.querySelector('.mu-strip');"
                     " return [s.scrollTop, scrollY, track.scrollLeft];"
                 )
                 handle = page.query_selector("#media-frame").content_frame()
@@ -277,23 +270,21 @@ def test_a_film_identified_while_the_owner_looks_swaps_in_place_without_moving_t
                         "UPDATE film_release SET manual='9' WHERE infohash=?", ("f" * 40,)
                     )
                 media._films_changed()
-                swapped = new.locator(".media-row-card", has_text="Mystère")
+                swapped = new.locator(".mu-card", has_text="Mystère")
                 expect(swapped).to_have_count(1, timeout=20000)
                 expect(plain).to_have_count(0)
                 after = handle.evaluate(
                     "[document.querySelector('.media-scroll').scrollTop, scrollY,"
-                    " document.querySelector('.media-row-track').scrollLeft]"
+                    " document.querySelector('.mu-strip').scrollLeft]"
                 )
-                assert after == before
+                # The row may settle on a whole card; the page itself has not moved.
+                assert after[:2] == before[:2]
                 # Nothing else was drawn again, and the chosen film is still in the banner.
                 kept = handle.evaluate(
-                    "[...document.querySelectorAll('.media-row-card')].filter(c => c.__kept).length"
+                    "[...document.querySelectorAll('.mu-card')].filter(c => c.__kept).length"
                 )
                 assert kept >= 5
                 expect(feature.get_by_text("Synopsis de Dune.")).to_be_visible()
-                # The Drame row took the film in too.
-                drame = frame.locator('section[aria-label="Drame"]')
-                expect(drame.locator(".media-row-card", has_text="Mystère")).to_have_count(1)
                 assert not errors, errors
                 browser.close()
         finally:

@@ -19,7 +19,7 @@ import re
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date
 from typing import Any
@@ -67,6 +67,7 @@ IDENTIFY_BATCH = 10  # titles the on-demand job asks per batch, then looks at th
 UNAVAILABLE_PAUSE = 60.0  # seconds before a page may start the job again after TMDb failed
 WALK_PAUSE = 10.0  # seconds between two pages of c411's film listing (decision 26)
 FOCUS_PAUSE = 2.0  # seconds between two searches for the films on screen
+POSTER_LIBRARY_HELD = 30.0  # seconds a page's posters share one reading of the Library
 LIMIT_PAUSE = 3600.0  # seconds c411 is left alone after it asked to wait
 FILM_ROOT = "1"  # c411's native root of the films; its children are the film categories
 SLICE_CAP = 10_000  # releases c411 reports for one search; it answers no page deeper than this
@@ -1737,7 +1738,20 @@ class TrackerFilms(TrackerRows, AgeRatings):
             film = self._film_by_id(client_id, self.setup(client_id), identifier, stale_ok=True)  # type: ignore[attr-defined]
         except KeyError:
             return False
-        return self._may_see(film, self._held(film, self._in_library(client_id)), actor)
+        if actor.owner:
+            return True
+        library = self._poster_library(client_id, "films", lambda: self._in_library(client_id))
+        return self._may_see(film, self._held(film, library), actor)
+
+    def _poster_library(self, client_id, kind: str, read: Callable[[], Any]) -> Any:
+        """What the Library holds, for a page's posters: each of its hundred posters asks
+        whether it may be shown, and reading the whole Library takes a fifth of a second."""
+        kept = self.__dict__.setdefault("_poster_libraries", {})
+        state = self.items_revision(client_id)  # type: ignore[attr-defined]
+        found = kept.get((client_id, kind))
+        if not found or found[0] != state or time.monotonic() - found[1] > POSTER_LIBRARY_HELD:
+            found = kept[client_id, kind] = (state, time.monotonic(), read())
+        return found[2]
 
     def tracker_film_detail(self, client_id, setup, actor, identifier: str) -> dict[str, Any]:
         """One film. A film a Member may not see is as missing as an unknown one. The Owner

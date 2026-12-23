@@ -1,7 +1,10 @@
 """Tests never touch the user's real keyring, except the opt-in live tests."""
 
+import errno
 import gc
+import ipaddress
 import os
+import socket
 from pathlib import Path
 
 # Test windows and their dialogs never show on the user's screen, as in CI.
@@ -155,6 +158,53 @@ def never_reach_the_users_own_clients(monkeypatch):  # type: ignore[no-untyped-d
             __original(self, host, *args, **kwargs)
 
         monkeypatch.setattr(cls, "__init__", guarded)
+
+
+@pytest.fixture(autouse=True)
+def only_this_machine_is_reached(monkeypatch):  # type: ignore[no-untyped-def]
+    """No test reaches a tracker, TMDb or any other site: an app started whole in a browser test
+    otherwise asks c411 on its own, with a made-up key. Refused at once, as when offline."""
+    if os.environ.get("TL_LIVE"):
+        return
+    connect, connect_ex, lookup = (
+        socket.socket.connect,
+        socket.socket.connect_ex,
+        socket.getaddrinfo,
+    )
+
+    def local(host) -> bool:  # type: ignore[no-untyped-def]
+        name = host.decode() if isinstance(host, bytes) else host
+        if name in (None, "", "localhost") or name.endswith(".localhost"):
+            return True
+        try:
+            address = ipaddress.ip_address(name.partition("%")[0])
+        except ValueError:
+            return False
+        return address.is_loopback or address.is_unspecified
+
+    def allowed(sock, address) -> bool:  # type: ignore[no-untyped-def]
+        return sock.family not in (socket.AF_INET, socket.AF_INET6) or local(address[0])
+
+    def guarded_connect(self, address):  # type: ignore[no-untyped-def]
+        if not allowed(self, address):
+            raise ConnectionRefusedError(errno.ECONNREFUSED, "Tests reach this machine only")
+        return connect(self, address)
+
+    def guarded_connect_ex(self, address):  # type: ignore[no-untyped-def]
+        return connect_ex(self, address) if allowed(self, address) else errno.ECONNREFUSED
+
+    def guarded_lookup(host, *args, **kwargs):  # type: ignore[no-untyped-def]
+        try:
+            numeric = host is not None and bool(ipaddress.ip_address(host))
+        except ValueError:
+            numeric = False
+        if not numeric and not local(host):
+            raise socket.gaierror(socket.EAI_NONAME, "Tests reach this machine only")
+        return lookup(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_lookup)
 
 
 @pytest.fixture(autouse=True)

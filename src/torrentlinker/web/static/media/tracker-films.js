@@ -124,8 +124,11 @@ function filmsShow(row) {
 }
 // The film's panel, after the synopsis and tags the banner already drew.
 function filmsCredits(row, description) {
-  if (row.director) description.append(element("p", say("Director", "Réalisation") + " · " + row.director));
-  if (row.actors) description.append(element("p", say("Cast", "Avec") + " · " + row.actors));
+  for (const [label, names] of [[say("Director", "Réalisation"), row.director], [say("Cast", "Avec"), row.actors]]) {
+    if (!names) continue;
+    const line = element("p", `${label} · `);
+    line.append(...(exploreOn() ? explorePeople(names) : [names])); description.append(line);
+  }
   if (row.audience_score) description.append(element("p", say("Audience score", "Note du public") + " · " + row.audience_score + "/10"));
 }
 function filmsFeature(row, content, description, actions) {
@@ -205,7 +208,7 @@ function filmsRematch(film, release) {
 const filmsLive = {revision: null, busy: false, progress: null, visible: new Set(), sent: "", observer: null, timer: null};
 const filmsHomeRow = () => media.homeRows?.find(row => row.key === "tracker" && row.filters?.tracker === "films");
 function filmsWatched() {
-  if (state.view !== "media" || document.hidden || media.kind !== "video" || !filmsAllowed()) return false;
+  if (state.view !== "media" || document.hidden || media.kind !== "video" || !filmsAllowed() || exploreOn()) return false;
   return media.view === "tracker" || (!!filmsHomeRow() && mediaHomeActive());
 }
 // What a card shows of a film: when it changes, the card is drawn again.

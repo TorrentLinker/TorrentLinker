@@ -56,6 +56,7 @@ async function requestsLoad(result) {
   requestsWatch();
   if (!$("media-requests").hidden) requestsDrawer();
   if (fresh.length) { mediaRenderFeature(); mediaRenderHome(); }
+  if (exploreOn()) exploreBadges();
 }
 function requestsWatch() {
   if (!requestsShown()) $("media-requests").hidden = true;

@@ -501,7 +501,11 @@ class TrackerBrowse:
         else:
             cards = [{k: v for k, v in t.source.items() if not k.startswith("_")} for t in titles]
         return [
-            {**card, "audience_score": card.get("audience_score") or title.rating or None}
+            {
+                **card,
+                "genre": ", ".join(title.genres) or card.get("genre"),
+                "audience_score": card.get("audience_score") or title.rating or None,
+            }
             for card, title in zip(cards, titles, strict=True)
         ]
 
@@ -526,6 +530,7 @@ class TrackerBrowse:
         kinds = self.kinds(actor) if scope == "all" else [scope]
         rows: list[dict[str, Any]] = []
         tiles: list[dict[str, Any]] = []
+        genres: list[str] = []
 
         def row(key: str, kind: str, titles: list[Title], order: str) -> None:
             chosen = _varied(sorted(titles, key=ORDER[order]), kind)
@@ -547,11 +552,13 @@ class TrackerBrowse:
                         if t.rating >= WELL_RATED and not t.have and t.seeders > WIDELY_SHARED
                     ]
                     row("rated", kind, worth, "shared")
+                genres = sorted(top_genres(titles, 40), key=plain)
             if scope != "all" or not tiles:
                 tiles = self._tiles(kind, titles)
         return {
             "rows": rows,
             "tiles": tiles,
+            "genres": genres,
             "kinds": self.kinds(actor),
             "loading": self._waiting(kinds),
         }

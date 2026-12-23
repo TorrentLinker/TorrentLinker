@@ -354,17 +354,21 @@ def detail(
     identifier: str,
     actor: Any,
     scorer: Callable[..., Any] | None = None,
+    library: tuple[dict, dict, dict] | None = None,
 ) -> dict[str, Any]:
     """The series panel: its seasons, with what the Trackers hold and what the Library has.
-    The Owner also gets the releases of each season and episode."""
+    The Owner also gets the releases of each season and episode. `library` is a
+    `_library_series` already read."""
     from torrentlinker.tracker_series import coverage
 
     index = media.series_index()
     entry = next((e for e in index if e["id"] == identifier), None)
     if entry is None:
         raise KeyError(identifier)
-    library, episodes, library_anime = _library_series(media, client_id, actor.owner)
-    owned = _owned(entry, library)
+    held_seasons, episodes, library_anime = library or _library_series(
+        media, client_id, actor.owner
+    )
+    owned = _owned(entry, held_seasons)
     seasons = _entry_seasons(media, entry)
     is_anime = entry_anime(entry, library_anime)
     if not may_see(entry, owned, len(seasons), actor):

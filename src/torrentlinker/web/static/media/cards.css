@@ -1,0 +1,283 @@
+/* Cards, rows and menus shared by « Sur le tracker » and Musique. */
+html[data-theme] :is(#view-media, body) .mu-page {
+  --mu-soft: color-mix(in srgb, var(--text) 9%, transparent);
+  padding-bottom: 40px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-page h1 {
+  margin: 4px 0 18px;
+  font-size: 32px;
+  letter-spacing: -.02em;
+}
+
+html[data-theme] :is(#view-media, body) .mu-page h2 {
+  margin: 30px 0 14px;
+  font-size: 20px;
+  letter-spacing: -.01em;
+}
+
+html[data-theme] :is(#view-media, body) .mu-link {
+  all: unset;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+html[data-theme] :is(#view-media, body) .mu-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-link:focus-visible,
+html[data-theme] :is(#view-media, body) .mu-open:focus-visible,
+html[data-theme] :is(#view-media, body) .mu-icon:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-facts {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--muted);
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon:hover {
+  color: var(--text);
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon.on {
+  color: var(--accent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon.one {
+  position: relative;
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon.one::after {
+  content: "1";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+html[data-theme] :is(#view-media, body) .mu-row {
+  margin-top: 30px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-row-head h2 {
+  margin: 0 auto 0 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-arrow {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+}
+
+html[data-theme] :is(#view-media, body) .mu-row-head .mu-link {
+  margin-right: 6px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 164px;
+  gap: 18px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-strip > * {
+  scroll-snap-align: start;
+}
+
+html[data-theme] :is(#view-media, body) .mu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 24px 18px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-card > strong {
+  display: block;
+  max-width: 100%;
+  margin-top: 7px;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme] :is(#view-media, body) .mu-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--mu-soft, #8883);
+}
+
+html[data-theme] :is(#view-media, body) .mu-open {
+  all: unset;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .mu-art img,
+html[data-theme] :is(#view-media, body) .mu-art .mu-noart {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+html[data-theme] :is(#view-media, body) .mu-noart {
+  display: grid !important;
+  place-items: center;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--mu-soft, #8883);
+}
+
+html[data-theme] :is(#view-media, body) .mu-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #10181ecc;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .mu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-chips + .mu-grid {
+  margin-top: 20px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-link.strong {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14.5px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px #0004;
+}
+
+html[data-theme] :is(#view-media, body) .mu-menu button {
+  all: unset;
+  cursor: pointer;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+html[data-theme] :is(#view-media, body) .mu-menu button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body) .mu-strip {
+    grid-auto-columns: 136px;
+    gap: 14px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-arrow {
+    display: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 14px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-page h2 {
+    font-size: 18px;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .mu-open.over {
+  position: absolute;
+  inset: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-icon.small {
+  width: 28px;
+  height: 28px;
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  html[data-theme] :is(#view-media, body) .mu-icon,
+  html[data-theme] :is(#view-media, body) .mu-icon.small {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
