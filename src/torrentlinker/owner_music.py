@@ -94,6 +94,7 @@ class OwnerMusic:
         self._busy = threading.RLock()
         # MusicBrainz, as a factory: tests put a fake here, so nothing reaches the network.
         self.client: Callable[[], Any] = _musicbrainz
+        self.lookup: Any = None  # the Library's music lookup (#46), when it runs here
         with self.lock, self.db:
             self.db.executescript(
                 """
@@ -462,6 +463,8 @@ class OwnerMusic:
         rejected = self._rejected(row["id"])
         covered = {g for s in self._sent(row["id"]) for g in self._groups(s["target"])}
         library = self._library(row["client"])
+        # An album the lookup recognised is held whatever its tags call it (#46).
+        identified = self.lookup.groups() if self.lookup else set()
         by_group: dict[str, list[dict[str, Any]]] = {}
         for r in releases:
             wanted = (
@@ -472,6 +475,7 @@ class OwnerMusic:
             )  # fmt: skip
             if (
                 not wanted or r["hash"] in rejected or r["group"] in covered
+                or r["group"] in identified
                 or base_music_key({"artist": r["artist"], "title": r["title"]}) in library
             ):  # fmt: skip
                 continue

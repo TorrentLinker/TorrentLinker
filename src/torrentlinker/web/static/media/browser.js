@@ -26,14 +26,15 @@ function mediaViews() {
   $("media-search").placeholder = say("Search your media", "Rechercher dans vos médias");
   $("media-playlist-name").placeholder = say("Playlist name", "Nom de la playlist");
   const select = $("media-view"); select.replaceChildren();
-  const choices = media.kind === "video" ? [["recent", say("Recent", "Récents")], ["continue", say("Continue watching", "Reprendre")], ["films", say("Films", "Films")], ["series", say("Series", "Séries")], ["rated", say("Highly rated", "Les mieux notés")], ["unwatched", say("Not watched yet", "Pas encore vus")], ["all", say("All videos", "Toutes les vidéos")], ...(typeof filmsAllowed === "function" && filmsAllowed() ? [["tracker", say("On the tracker", "Sur le tracker")]] : []), ...(state.setup?.adult_content ? [["adult", "XXX"]] : [])] : [["albums", say("Albums", "Albums")], ["artists", say("Artists", "Artistes")], ["tracks", say("Tracks", "Pistes")]];
+  const choices = media.kind === "video" ? [["recent", say("Recent", "Récents")], ["continue", say("Continue watching", "Reprendre")], ["films", say("Films", "Films")], ["series", say("Series", "Séries")], ["rated", say("Highly rated", "Les mieux notés")], ["unwatched", say("Not watched yet", "Pas encore vus")], ["all", say("All videos", "Toutes les vidéos")], ...(typeof filmsAllowed === "function" && filmsAllowed() ? [["tracker", say("On the tracker", "Sur le tracker")]] : []), ...(state.setup?.adult_content ? [["adult", "XXX"]] : [])] : [["albums", say("Albums", "Albums")], ["artists", say("Artists", "Artistes")], ["tracks", say("Tracks", "Pistes")], ...(musicLookupHere() ? [["check", say("To check", "À vérifier")]] : [])];
   for (const [value, label] of choices) mediaOption(select, value, label);
   select.value = media.view;
   $("media-video-tab").setAttribute("aria-selected", String(media.kind === "video"));
   $("media-music-tab").setAttribute("aria-selected", String(media.kind === "music"));
   $("media-music-nav").hidden = media.kind !== "music";
   $("media-music-nav").setAttribute("aria-label", say("Music browsing", "Navigation musicale"));
-  for (const item of document.querySelectorAll("[data-media-music-view]")) item.textContent = ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes")})[item.dataset.mediaMusicView];
+  for (const item of document.querySelectorAll("[data-media-music-view]")) if (item.dataset.mediaMusicView !== "check") item.textContent = ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes")})[item.dataset.mediaMusicView];
+  if (media.kind === "music") musicCheckCount().catch(() => {});
   $("media-playlists").hidden = media.kind !== "music";
 }
 function rememberMediaView() {
@@ -47,6 +48,7 @@ async function loadMedia(append = false) {
   // "On the tracker" is the Tracker Films' own page: genre rows, or one genre's grid.
   if (media.kind === "video" && media.view === "tracker") return filmsLoad(append);
   const version = ++media.request;
+  if (media.kind === "music" && media.view === "check") { media.rows = []; mediaRender(); return musicCheckPage($("media-results")); }
   // The XXX panel is its own view: recent first, from XXX folders only.
   const adult = media.view === "adult";
   const query = {indexed: true, kind: media.kind, view: adult ? "recent" : media.view, q: $("media-search").value, offset: append ? media.next || 0 : 0, limit: 100};
@@ -56,6 +58,7 @@ async function loadMedia(append = false) {
   // The Anime panel likewise, or one of its rows' See all; Films and Series leave anime to it.
   // Films and Séries hold everything; the "Animés" and "OAV" chips narrow the list (no Animés view any more).
   Object.assign(query, mediaChipQuery());
+  if (media.kind === "music" && media.view === "albums" && media.incomplete) query.incomplete = true;
   for (const key of ["genre", "year", "language", "availability"]) if ($(`media-${key}`).value) query[key] = $(`media-${key}`).value;
   const mediaHomeScope = () => ({films: "films", series: "series", adult: "adult"}[media.view] || "home");
   const queryKey=JSON.stringify({client:mediaClient(),grid:media.gridMode,...query,offset:0});
@@ -107,6 +110,7 @@ async function loadMedia(append = false) {
     result.rows.push(...page.rows);result.has_more=page.has_more;result.next_offset=page.next_offset;
   }
   media.queryKey=queryKey;
+  if (media.kind === "music") media.incompleteTotal = result.incomplete || 0;
   if (!append) { media.editRatings = !!result.edit_ratings; media.unrated = result.unrated || 0; if (typeof mediaRatingsNav === "function") mediaRatingsNav(); }
   media.continueRows = continuing.rows;
   if (!append) {
@@ -687,6 +691,7 @@ const mediaChipQuery = () => mediaChipView() ? {...(media.chips.anime ? {anime: 
 function mediaRenderChips() {
   let bar = $("media-chips");
   if (!bar) { bar = element("div", undefined, "media-chips"); bar.id = "media-chips"; $("media-status").before(bar); }
+  if (media.kind === "music") return musicChips(bar);
   bar.hidden = !mediaChipView();
   if (bar.hidden) return;
   bar.replaceChildren();
@@ -708,12 +713,12 @@ function mediaRender(opening = false) {
   $("view-media").dataset.musicView = media.view;
   $("view-media").dataset.empty = String(media.rows.length === 0);
   for (const item of document.querySelectorAll("[data-media-view]")) { item.classList.toggle("active", item.dataset.mediaView === media.view); item.setAttribute("aria-current", item.dataset.mediaView === media.view ? "page" : "false"); }
-  for (const item of document.querySelectorAll("[data-media-music-view]")) { item.classList.toggle("active", item.dataset.mediaMusicView === media.view); item.setAttribute("aria-current", item.dataset.mediaMusicView === media.view ? "page" : "false"); }
+  for (const item of document.querySelectorAll("[data-media-music-view]")) { item.classList.toggle("active", item.dataset.mediaMusicView === media.view); item.setAttribute("aria-current", item.dataset.mediaMusicView === media.view ? "page" : "false"); if (item.dataset.mediaMusicView === "check") item.hidden = media.view !== "check" && !item.querySelector(".music-count"); }
   mediaRenderChips();
   mediaRenderFeature(opening); mediaRenderContinue(); mediaRenderHome();
   if (!opening || !media.selected?.series) mediaRenderEpisodes(media.selected).catch(() => {});
   else $("media-episodes").hidden = true;
-  $("media-shelf-title").textContent = media.kind === "music" ? ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes")})[media.view] : ({recent: say("Recently added", "Récemment ajoutés"), continue: say("Continue watching", "Reprendre la lecture"), films: say("Films", "Films"), series: say("Series", "Séries"), adult: "XXX"})[media.view] || say("Your videos", "Vos vidéos");
+  $("media-shelf-title").textContent = media.kind === "music" ? ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes"), check: say("Albums to check", "Albums à vérifier")})[media.view] : ({recent: say("Recently added", "Récemment ajoutés"), continue: say("Continue watching", "Reprendre la lecture"), films: say("Films", "Films"), series: say("Series", "Séries"), adult: "XXX"})[media.view] || say("Your videos", "Vos vidéos");
   $("media-shelf-count").textContent = say("From your Library Folders", "Dans vos dossiers de bibliothèque");
   if (media.gridMode && media.homeReturn?.tracker) {
     $("media-shelf-title").textContent = mediaRowTitle({key: media.homeReturn.tracker === "tracker-upgrades" ? "upgrades" : "tracker"});
@@ -737,6 +742,7 @@ function mediaRender(opening = false) {
     return;
   }
   if (!media.rows.length && media.view === "tracker") { root.append(element("p", say("No film on the tracker yet. The list fills in as the Catalogue is read and the films are identified.", "Aucun film sur le tracker pour l’instant. La liste se remplit à mesure que le Catalogue est lu et que les films sont identifiés."), "media-empty")); return; }
+  if (media.view === "check") return;
   if (!media.rows.length) { root.append(element("p", say("No media found. Add a Library Folder in Library options, then refresh the inventory.", "Aucun média trouvé. Ajoutez un dossier dans les options de bibliothèque, puis actualisez les médias."), "media-empty")); root.append(button(say("Add Library Folder", "Ajouter un dossier de bibliothèque"), () => navigate("setup"))); return; }
   if (media.kind === "music" && media.view === "tracks") { mediaRenderTracks(root); return; }
   const groups = new Map();
@@ -766,7 +772,7 @@ function mediaCard(rows) {
   if (row.oav) artwork.append(element("span", "OAV", "media-oav-badge"));
   card.append(artwork, element("h3", title));
   card.append(element("p", media.kind === "music" && media.view === "artists" ? say("Artist", "Artiste") : row.series_card ? say(`${row.episode_count} episodes`, `${row.episode_count} épisodes`) : [row.artist, row.year, row.genre].filter(Boolean).join(" · "), "media-card-meta"));
-  if (media.kind === "music" && row.track_count) card.append(element("p", say(`${row.track_count} track${row.track_count === 1 ? "" : "s"}`, `${row.track_count} piste${row.track_count === 1 ? "" : "s"}`), "media-card-meta"));
+  if (media.kind === "music" && row.track_count) card.append(musicTrackCount(row));
   if (row.identity_source === "filename") card.append(element("p", say("Filename metadata", "Métadonnées du nom de fichier"), "media-card-source"));
   if (row.series || row.episode) card.append(element("p", `${row.series || "Episode"} ${row.season ? `S${row.season}` : ""}${row.episode ? ` E${row.episode}` : ""}`, "media-card-meta"));
   const actions = element("div", undefined, "media-card-actions");
@@ -903,6 +909,7 @@ async function mediaDetails(id) {
     const list = element("ol");
     tracks.forEach((item, index) => { const entry = element("li"); entry.append(button(`${item.title}${artistView ? ` · ${item.album || say("Unknown album", "Album inconnu")}` : ""}`, () => { root.close(); return mediaStart(ids, index); }), element("span", item.duration > 0 ? ` ${mediaTime(item.duration)}` : say(" Duration unknown", " Durée inconnue"), "muted")); list.append(entry); });
     root.append(list);
+    if (!artistView) await musicTracklist(root, list, row, ids);
   }
 }
 // Horizon follows the focus, as with a remote: a poster reached with the keyboard becomes the featured title.

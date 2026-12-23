@@ -1,0 +1,22 @@
+/* The Musique tab. */
+.music-progress { width: 100%; height: 8px; margin: 12px 0 4px; accent-color: var(--accent); }
+.music-run { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.music-run p { margin: 0; }
+.music-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.music-counts li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
+.music-counts b { display: block; font-size: 20px; }
+.music-counts .wait b { color: var(--warning); }
+.music-token { margin-top: 4px; max-width: 420px; }
+.music-actions { margin-top: 14px; }
+label.settings-check:has(#music-on) { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+@media (max-width: 560px) {
+  .music-counts { grid-template-columns: 1fr; }
+  .music-counts li { display: flex; gap: 10px; align-items: baseline; }
+}
+.music-skip h4 { margin: 18px 0 8px; font-size: 14px; }
+.music-skip .sub-add { width: 210px !important; }
+/* "À vérifier" opens the albums to check. */
+.music-counts li:has(.music-open) { padding: 0; }
+.music-open { position: relative; width: 100%; height: 100%; padding: 8px 10px; border: 0; background: none; text-align: left; font-weight: inherit; }
+.music-open:hover { background: var(--tint); }
+.music-arrow { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--muted); }

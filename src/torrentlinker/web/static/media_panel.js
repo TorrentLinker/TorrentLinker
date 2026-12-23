@@ -80,6 +80,7 @@ window.addEventListener("message",async event=>{
       else if(action==="notices")await refreshNotices();
       else if(action==="notice-go"&&mediaNoticeTarget(values.target))await noticeGo(values.target);
       else if(action==="go"&&!signedInMember()&&["torrents","files"].includes(values.view))await navigate(values.view,values.section);
+      else if(action==="search"&&!signedInMember()){window.TLSearchQuery=String(values.query||"").slice(0,200);await navigate("search");window.dispatchEvent(new Event("tl-search"));}
       else throw Error("Unknown Media action");
     }else if(message.path==="preferences"){
       if(mediaLayouts.includes(message.body.layout)){
@@ -89,7 +90,7 @@ window.addEventListener("message",async event=>{
       if(mediaHorizonViews.includes(message.body.horizon)){media.horizon=message.body.horizon;try{localStorage.setItem("tl-media-horizon",media.horizon)}catch{}}
       value={layout:mediaLayoutValue(media.layout),horizon:mediaHorizonValue(media.horizon)};
     }else{
-      if(!/^(prerolls(?:\/[a-z-]+)?$|media(?:\?|\/home\?|\/items\/[^/]+(?:\?|\/(?:watched|season-watched|forget-progress|rating|subtitles\/search)$|\/artwork\?|\/embedded-subtitles(?:\?[^/]*$|\/\d+\/extract$))|\/ratings(?:\?|\/confirm$)|\/tracker-films(?:\?|\/landing\?|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/rematch$|\/releases\/[a-z0-9]+\/[0-9a-f]{40}\/rematch$)|\/playlists(?:$|\?|\/[^/?]+\?)|\/tracker-series(?:\?|\/landing\?|\/focus$|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/quote$)|\/tracker\/[0-9a-f]{40}\/(?:download$|replace\?)|\/replacements\?)|media\/(?:scan|video-processing)$|notifications(?:\/seen)?$|member-follows(?:$|\/[0-9a-f]{32}\/stop$)|requests(?:\?|\/titles\?|\/title$|\/seen$|\/series$|\/series\/follow$|\/[0-9a-f]{32}\/cancel$|$)|follows(?:$|\/tmdb-search\?|\/[0-9a-f]{12}$|\/series(?:$|\/[0-9a-f]{12}$))|reports(?:\/recent-actions)?$|wishes$|household-asks(?:$|\/[0-9a-f]{32}\/(?:accept|refuse|cancel)$)|jobs\/[^/]+(?:\/cancel)?$)/.test(message.path))throw Error("Unknown Media operation");
+      if(!/^(prerolls(?:\/[a-z-]+)?$|media(?:\?|\/home\?|\/items\/[^/]+(?:\?|\/(?:watched|season-watched|forget-progress|rating|subtitles\/search)$|\/artwork\?|\/embedded-subtitles(?:\?[^/]*$|\/\d+\/extract$))|\/ratings(?:\?|\/confirm$)|\/tracker-films(?:\?|\/landing\?|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/rematch$|\/releases\/[a-z0-9]+\/[0-9a-f]{40}\/rematch$)|\/playlists(?:$|\?|\/[^/?]+\?)|\/tracker-series(?:\?|\/landing\?|\/focus$|\/[a-z0-9-]+\?|\/[a-z0-9-]+\/quote$)|\/tracker\/[0-9a-f]{40}\/(?:download$|replace\?)|\/replacements\?)|media\/(?:scan|video-processing)$|notifications(?:\/seen)?$|member-follows(?:$|\/[0-9a-f]{32}\/stop$)|requests(?:\?|\/titles\?|\/title$|\/seen$|\/series$|\/series\/follow$|\/[0-9a-f]{32}\/cancel$|$)|follows(?:$|\/tmdb-search\?|\/[0-9a-f]{12}$|\/series(?:$|\/[0-9a-f]{12}$))|reports(?:\/recent-actions)?$|wishes$|household-asks(?:$|\/[0-9a-f]{32}\/(?:accept|refuse|cancel)$)|music\/(?:lookup\/(?:check(?:\/[0-9a-f]{16})?|choose|search|reopen)$|albums\/[^/?]+$)|jobs\/[^/]+(?:\/cancel)?$)/.test(message.path))throw Error("Unknown Media operation");
       let client=mediaClient();
       if(message.path==="media/playlists" && message.body.method==="POST"){
         const owner=media.playerClient||client;

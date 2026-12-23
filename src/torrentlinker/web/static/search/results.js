@@ -1289,6 +1289,15 @@ $("search-form").onsubmit = (event) => {
   guard(() => runSearch(1), event.submitter);
 };
 $("search-query").oninput = () => renderSort();
+// Opened from an album's missing tracks, with its name typed; the Owner starts the search.
+const takeQuery = () => {
+  if (!parent.TLSearchQuery) return;
+  $("search-query").value = parent.TLSearchQuery;
+  parent.TLSearchQuery = "";
+  renderSort();
+};
+parent.addEventListener("tl-search", takeQuery);
+takeQuery();
 renderSort();
 $("search-category").onchange = () => pickCategory($("search-category").value);
 $("search-density-compact").onclick = () => setDensity("compact");

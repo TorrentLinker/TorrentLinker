@@ -127,6 +127,19 @@ Open **Music → Tracks** to choose individual tracks. **Add to queue** builds t
 
 ![Music tracks, playback queue and playlist controls](../images/en/media-music-tracks.png)
 
+## Complete your albums
+
+*From the next version after beta.52*, the web app can recognise your music albums, add missing covers and show missing tracks. It is off by default. As the Owner, open **Settings → Connections → Music**, tick **Complete my albums with MusicBrainz** and save. The tab counts the albums recognised, to check and not found. Folders named under **Folders to skip**, such as sample packs, are left out.
+
+TorrentLinker looks up your own albums only, one request per second at most, so a large library takes a while. When MusicBrainz is overloaded, the tab says so and the search resumes on its own. Your files are never renamed, moved or changed.
+
+- **To check**, in **Media → Music**, appears when an album is uncertain. Compare your files with the possible albums, then choose **This is the album**, **None of these** or **Later**. You can also search by artist, album or catalogue number.
+- **Incomplete**, above the albums, keeps those with missing tracks. Their cards read "10 of 15 tracks", and the album's details show each missing track in its place. **Search for the album** opens Search with its name typed; nothing is downloaded until you choose a release. **Other edition…** sends the album back to **To check**.
+
+![An album to check, with its possible editions and the titles side by side](../images/en/media-music-check.png)
+
+MusicBrainz is free and needs no account. A Discogs token is optional and helps with vinyl records: create one in your Discogs account, under Settings → Developers. MusicBrainz receives the artist, album and identifiers read from your files, or the folder name when the files have no album name. Discogs receives the artist, the album or folder name and the catalogue number, only when a token is saved. This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.
+
 ## Pre-rolls and Studio
 
 As the Owner, open **Media → Options → Pre-rolls** to import MP4 clips (H.264, up to 1080p and ten minutes), set each clip's age rating, and build sequences of fixed clips, random picks, trailers and pauses. Pre-rolls play before a new film or episode, never when you resume. **Studio** makes new clips from text, image, video and audio tracks, with keyframes, and exports MP4. It needs `ffmpeg` and `ffprobe` (the Docker image includes them). Exported clips and projects can be shared through the Community menu once the app is linked in **Settings → Join the community**.

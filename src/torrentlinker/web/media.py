@@ -326,6 +326,7 @@ def media_routes(app, agent, assistant):
         oav: bool | None = None,
         indexed: bool = False,
         resume_shelf: bool = False,
+        incomplete: bool = False,
     ):
         client_id = target(request, client_id)
         result = media.listing(
@@ -346,6 +347,7 @@ def media_routes(app, agent, assistant):
             oav=oav,
             indexed=indexed,
             resume_shelf=resume_shelf,
+            incomplete=incomplete,
             actor=actor(request),
         )
         if edits_ratings(request) and kind != "music" and offset == 0 and view != "continue":

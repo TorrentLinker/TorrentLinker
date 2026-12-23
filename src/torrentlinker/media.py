@@ -418,6 +418,8 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         self.arrived: Callable[[str, list[str]], None] | None = None  # new videos: subtitles
         # Old releases a replaced film leaves while they finish seeding: not listed (#204).
         self.hidden_paths: Callable[[str], list[Path]] = lambda client_id: []
+        # Albums with missing tracks: {album card: (tracks it has, tracks there are)} (#46).
+        self.album_totals: Callable[[], dict[str, tuple[int, int]]] = dict
         # Requests for the new season packs of the series Members follow (#217).
         self.series_followed: Callable[[str], Any] = lambda client_id: 0
         # The rows one listing builds, for the next listing of the same library to reuse.
@@ -2677,6 +2679,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         actor=OWNER_ACTOR,
         indexed=False,
         resume_shelf=False,
+        incomplete=False,
         **unused,
     ):
         setup = self.setup(client_id)
@@ -2824,6 +2827,15 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                     grouped[key] = {**row, "track_count": 0}
                 grouped[key]["track_count"] += 1
             rows = list(grouped.values())
+        partial = None
+        if view == "albums" and kind == "music":
+            totals = self.album_totals()
+            for row in rows:
+                if known := totals.get(row["album_id"] or row["id"]):
+                    row["track_matched"], row["track_total"] = known
+            partial = sum("track_total" in r for r in rows)
+            if incomplete:
+                rows = [r for r in rows if "track_total" in r]
         if view == "tracks":
             rows.sort(key=lambda r: (r["artist"], r["album"], r.get("track", 0), r["title"]))
         total = len(rows)
@@ -2868,6 +2880,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             "errors": json.loads(error[0]) if error else [],
             "has_more": offset + limit < total,
             "next_offset": offset + limit if offset + limit < total else None,
+            **({} if partial is None else {"incomplete": partial}),
         }
 
     def items_revision(self, client_id) -> tuple:

@@ -96,6 +96,19 @@ Pour un téléchargement qBittorrent à fichier vidéo unique en mode séquentie
 
 Le lecteur vérifie les pièces disponibles avant de lire. Sur le bureau, il attend les nouvelles pièces ; sur le web, utilisez **Actualiser l’aperçu** pour étendre la portion accessible. Une vérification de hash en cours, un début de fichier non téléchargé ou un torrent multifichier peuvent empêcher l’aperçu. Consultez le [tableau des clients](clients.md#compatibilité-des-clients).
 
+## Compléter vos albums
+
+*À partir de la version qui suit la bêta 52*, l’application web peut reconnaître vos albums de musique, ajouter les pochettes absentes et montrer les pistes manquantes. L’option est désactivée par défaut. En tant que propriétaire, ouvrez **Paramètres → Connexions → Musique**, cochez **Compléter mes albums avec MusicBrainz** et enregistrez. L’onglet compte les albums reconnus, à vérifier et introuvables. Les dossiers nommés sous **Dossiers à ignorer**, comme les banques de sons, sont laissés de côté.
+
+TorrentLinker ne cherche que vos propres albums, à raison d’une requête par seconde au plus : une grande bibliothèque prend donc du temps. Si MusicBrainz est surchargé, l’onglet l’indique et la recherche reprend d’elle-même. Vos fichiers ne sont jamais renommés, déplacés ni modifiés.
+
+- **À vérifier**, dans **Médias → Musique**, apparaît quand un album est incertain. Comparez vos fichiers aux albums possibles, puis choisissez **C’est cet album**, **Aucun de ceux-là** ou **Plus tard**. Vous pouvez aussi chercher par artiste, album ou numéro de catalogue.
+- **Incomplets**, au-dessus des albums, garde ceux auxquels il manque des pistes. Leur carte indique « 10 pistes sur 15 » et la fiche de l’album montre chaque piste manquante à sa place. **Chercher l’album** ouvre Recherche avec son nom déjà saisi ; rien n’est téléchargé avant que vous choisissiez une release. **Autre édition…** renvoie l’album dans **À vérifier**.
+
+![Un album à vérifier, avec les éditions possibles et les titres côte à côte](../images/media-music-check.png)
+
+MusicBrainz est gratuit et ne demande pas de compte. Le jeton Discogs est facultatif et sert surtout aux vinyles : créez-le dans votre compte Discogs, sous Settings → Developers. MusicBrainz reçoit l’artiste, l’album et les identifiants lus dans vos fichiers, ou le nom du dossier si les fichiers n’ont pas de nom d’album. Discogs reçoit l’artiste, le nom de l’album ou du dossier et le numéro de catalogue, uniquement si un jeton est enregistré. This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.
+
 ## Pré-rolls et Studio
 
 En tant que propriétaire, ouvrez **Médias → Options → Pré-rolls** pour importer des clips MP4 (H.264, jusqu’à 1080p et dix minutes), fixer la classification d’âge de chaque clip et composer des séquences de clips fixes, tirages aléatoires, bandes-annonces et pauses. Les pré-rolls passent avant un nouveau film ou épisode, jamais à la reprise. **Studio** crée de nouveaux clips à partir de pistes de texte, d’image, de vidéo et d’audio, avec des images clés, et exporte en MP4. Il nécessite `ffmpeg` et `ffprobe` (l’image Docker les inclut). Les clips et projets exportés peuvent être partagés par le menu Communauté une fois l’application liée dans **Paramètres → Rejoindre la communauté**.

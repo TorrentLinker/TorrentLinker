@@ -360,8 +360,8 @@ def test_the_connection_tabs_stay_on_one_row_that_scrolls_and_follows_the_keyboa
         assert len(tops) == 1, "the tabs wrapped onto several rows"
         assert bar.evaluate("e => getComputedStyle(e).overflowX") == "auto"
         assert bar.evaluate("e => getComputedStyle(e).flexWrap") == "nowrap"
-        assert tabs.count() == 10
-        assert bar.evaluate("e => e.scrollWidth > e.clientWidth"), "ten tabs scroll sideways"
+        assert tabs.count() == 11
+        assert bar.evaluate("e => e.scrollWidth > e.clientWidth"), "eleven tabs scroll sideways"
         shot(page, f"7-onglets-{width}")
 
         # The last tab is reached by the keyboard, and the selected tab is brought into view.

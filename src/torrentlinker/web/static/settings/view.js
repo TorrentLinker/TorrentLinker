@@ -351,11 +351,12 @@ const connectionTabs = () => [
     ? [["subtitles", say("Subtitles", "Sous-titres")], ["mediaservers", say("Media servers", "Serveurs multimédia")]]
     : []),
   ["metadata", say("Metadata", "Métadonnées")],
+  ...(environment.mode === "web" ? [["music", say("Music", "Musique")]] : []),
 ];
 let connectionTab = "c411";
 // An older link or saved location to Clients, Indexers or Companion lands on that tab.
 const connectionTabOf = (value) =>
-  ["clients", "indexers", "companion", "usenet", "subtitles", "mediaservers", "metadata"].includes(value) ? value : null;
+  ["clients", "indexers", "companion", "usenet", "subtitles", "mediaservers", "metadata", "music"].includes(value) ? value : null;
 const hasSecret = (data, key, saved) => Boolean(data[key]) || (saved && data[key] !== "");
 // The tabs stay on one row that scrolls sideways; the selected tab is brought into view, and the
 // arrow keys, Home and End move between tabs (Enter or Space opens the focused one).
@@ -438,7 +439,7 @@ function connections(form) {
     queueMicrotask(() => guard(() => loadSettingsCompanion(root)));
     return;
   }
-  const own = { usenet: settingsUsenetClients, subtitles: settingsSubtitles, mediaservers: settingsMediaServers };
+  const own = { usenet: settingsUsenetClients, subtitles: settingsSubtitles, mediaservers: settingsMediaServers, music: settingsMusic };
   if (own[connectionTab]) {
     const root = element("div");
     form.append(root);
@@ -1487,7 +1488,7 @@ function render() {
   if (!snapshot) return;
   const form = element(
     ["agents", "assistant", "users", "account", "notifications", "community_site", "features", "journal"].includes(section) ||
-      (section === "connections" && ["indexers", "companion", "arr", "usenet", "subtitles", "mediaservers"].includes(connectionTab))
+      (section === "connections" && ["indexers", "companion", "arr", "usenet", "subtitles", "mediaservers", "music"].includes(connectionTab))
       ? "section"
       : "form",
     undefined,

@@ -422,7 +422,7 @@ const viewTabs = {
 const agentTabs = ["connections", "new", "activity"];
 const mediaViewsByKind = {
   video: ["recent", "continue", "films", "series", "rated", "unwatched", "all", "tracker", "adult"],
-  music: ["albums", "artists", "tracks"],
+  music: ["albums", "artists", "tracks", "check"],
 };
 const rememberedTabs = {};
 let activeRoute = "";

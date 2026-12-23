@@ -623,6 +623,9 @@ def create_app(
             storage_workers.append(worker)
         if monitor_verifications:
             threading.Thread(target=catalogue_loop, daemon=True, name="catalogue-refresh").start()
+            threading.Thread(
+                target=app.state.music.run, args=(shutdown,), daemon=True, name="music-lookup"
+            ).start()
             CrossSeedRunner(
                 cross_seed_engines, shutdown, activity=activities["cross-seed"].operation
             ).start()
@@ -652,6 +655,7 @@ def create_app(
                 yield
         finally:
             shutdown.set()
+            app.state.music.wake.set()
             if backfill is not None:
                 backfill.join()
             if monitor_verifications:
@@ -1142,6 +1146,10 @@ def create_app(
     from torrentlinker.web.subtitles import subtitle_routes
 
     app.state.subtitles = subtitle_routes(app, agent_service.media)
+    from torrentlinker.web.music import music_routes
+
+    app.state.music = music_routes(app, agent_service.media)
+    agent_service.feed_control.follows.music.lookup = app.state.music
 
     def signed_in(account: str) -> JSONResponse:
         response = JSONResponse({"ok": True})
