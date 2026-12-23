@@ -32,6 +32,9 @@ from torrentlinker.fair_lock import FairRLock
 from torrentlinker.film_names import FILM_PART, VOLUME, split_film_title, volume_title
 from torrentlinker.library_series import SeriesAliases, library_name, name_key
 from torrentlinker.media_usage import MediaUsage
+from torrentlinker.music_shelf import ORDERS as PLAYLIST_ORDERS
+from torrentlinker.music_shelf import TABLES as MUSIC_TABLES
+from torrentlinker.music_shelf import MusicShelf, checked_rules
 from torrentlinker.sqlite_support import migration
 from torrentlinker.tracker_browse import TrackerBrowse
 from torrentlinker.tracker_films import TrackerFilms
@@ -465,6 +468,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         self.create_films()
         self.create_series()
         self.browse = TrackerBrowse(self)
+        self.shelf = MusicShelf(self)
         self.forget_tr4ker()
         from torrentlinker.curated_catalogue import import_media
 
@@ -685,6 +689,15 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             self.db.execute(
                 "UPDATE OR IGNORE media_progress SET item=? WHERE client=? AND item=?",
                 (arrived[size][0], client_id, identifier),
+            )
+            self._music_follows(client_id, identifier, arrived[size][0])
+
+    def _music_follows(self, client_id: str, old_id: str, new_id: str) -> None:
+        """A track's plays and favourite follow it to its new id (lock held)."""
+        for table in MUSIC_TABLES:
+            self.db.execute(
+                f"UPDATE OR IGNORE {table} SET item=? WHERE client=? AND item=?",
+                (new_id, client_id, old_id),
             )
 
     def record(self, client_id, identifier):
@@ -996,6 +1009,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             "UPDATE OR REPLACE media_progress SET item=? WHERE client=? AND item=?",
             (new_id, client_id, old_id),
         )
+        self._music_follows(client_id, old_id, new_id)
         for row in self.db.execute(
             "SELECT id, items FROM media_playlists WHERE client=?", (client_id,)
         ).fetchall():
@@ -3668,13 +3682,13 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
     def forget_account(self, account):
         """Erase a deleted Member's progress, playlists and Media sessions, Viewers' included."""
         with self.lock, self.db:
-            for table in ("media_progress", "media_playlists", "media_sessions"):
+            for table in ("media_progress", "media_playlists", "media_sessions", *MUSIC_TABLES):
                 self.db.execute(f"DELETE FROM {table} WHERE account=?", (account,))
 
     def forget_viewer(self, account, viewer):
         """Erase a removed Viewer's progress, playlists and Media sessions."""
         with self.lock, self.db:
-            for table in ("media_progress", "media_playlists", "media_sessions"):
+            for table in ("media_progress", "media_playlists", "media_sessions", *MUSIC_TABLES):
                 self.db.execute(
                     f"DELETE FROM {table} WHERE account=? AND viewer=?", (account, viewer)
                 )
@@ -3682,7 +3696,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
     def move_viewer(self, account, viewer, member):
         """A Viewer promoted to Member keeps their history under their new account."""
         with self.lock, self.db:
-            for table in ("media_progress", "media_playlists", "media_sessions"):
+            for table in ("media_progress", "media_playlists", "media_sessions", *MUSIC_TABLES):
                 self.db.execute(
                     f"UPDATE {table} SET account=?, viewer='' WHERE account=? AND viewer=?",
                     (member, account, viewer),
@@ -3697,7 +3711,9 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                 (client_id, identifier, account, viewer),
             )
 
-    def playlists(self, client_id, *, account=OWNER, viewer=""):
+    def playlists(self, client_id, *, account=OWNER, viewer="", actor: Actor | None = None):
+        """The playlists of one account or Viewer. An automatic one is filled as it is read,
+        with what `actor` sees."""
         self.setup(client_id)
         with self.reading() as db:
             rows = db.execute(
@@ -3705,26 +3721,84 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                 "ORDER BY name",
                 (client_id, account, viewer),
             ).fetchall()
-        return [
-            {"id": r["id"], "name": r["name"], "media_ids": json.loads(r["items"])} for r in rows
-        ]
+        who = actor or Actor(account, OWNER_ACTOR.permissions, viewer)
+        found = []
+        for r in rows:
+            rules = json.loads(r["rules"]) if r["rules"] else None
+            found.append(
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "media_ids": self.shelf.matching(client_id, who, rules)
+                    if rules
+                    else json.loads(r["items"]),
+                    "description": r["description"],
+                    "rules": rules,
+                    "sort": r["sort"],
+                    "updated": r["updated"],
+                }
+            )
+        return found
 
-    def save_playlist(self, client_id, name, media_ids, identifier="", *, account=OWNER, viewer=""):
+    def save_playlist(
+        self,
+        client_id,
+        name,
+        media_ids,
+        identifier="",
+        *,
+        account=OWNER,
+        viewer="",
+        description: str | None = None,
+        rules: dict | None = None,
+        sort: str | None = None,
+        actor: Actor | None = None,
+    ):
+        """Create a playlist, or replace one. The description and the order it is shown in stay
+        as they were when they are not given; rules make it automatic."""
         if not name.strip() or len(name) > 100 or len(media_ids) > 1000:
             raise ValueError("Use a playlist name and at most 1,000 tracks.")
-        for media_id in media_ids:
-            row = self.record(client_id, media_id)
+        if description is not None and len(description) > 1000:
+            raise ValueError("Use a description of at most 1,000 characters.")
+        if sort is not None and sort not in PLAYLIST_ORDERS:
+            raise ValueError("Unknown playlist order.")
+        rules = checked_rules(rules) if rules else None
+        for row in {} if rules else self.records(client_id, media_ids).values():
             if json.loads(row["body"])["kind"] != "music":
                 raise ValueError("Music playlists accept tracks only.")
-        owned = self.playlists(client_id, account=account, viewer=viewer)
-        if identifier and not any(p["id"] == identifier for p in owned):
+        with self.reading() as db:
+            kept = db.execute(
+                "SELECT * FROM media_playlists WHERE client=? AND account=? AND viewer=? AND id=?",
+                (client_id, account, viewer, identifier),
+            ).fetchone()
+        if identifier and not kept:
             raise ValueError("Playlist unavailable for this client.")
         identifier = identifier or uuid4().hex
+        body = {
+            "description": description
+            if description is not None
+            else kept["description"]
+            if kept
+            else "",
+            "sort": sort if sort is not None else kept["sort"] if kept else "",
+        }
         with self.lock, self.db:
             self.db.execute(
                 "INSERT OR REPLACE INTO media_playlists "
-                "(id, client, name, items, account, viewer) VALUES (?,?,?,?,?,?)",
-                (identifier, client_id, name.strip(), json.dumps(media_ids), account, viewer),
+                "(id, client, name, items, account, viewer, description, rules, sort, updated)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    identifier,
+                    client_id,
+                    name.strip(),
+                    json.dumps([] if rules else media_ids),
+                    account,
+                    viewer,
+                    body["description"].strip(),
+                    json.dumps(rules) if rules else "",
+                    body["sort"],
+                    time.time(),
+                ),
             )
         if media_ids:
             from torrentlinker.achievements import record_completion
@@ -3732,7 +3806,8 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             record_completion(
                 self.agent.setup.path.parent, "playlist", identifier, account=account, viewer=viewer
             )
-        return {"id": identifier, "name": name.strip(), "media_ids": media_ids}
+        saved = self.playlists(client_id, account=account, viewer=viewer, actor=actor)
+        return next(p for p in saved if p["id"] == identifier)
 
     def delete_playlist(self, client_id, identifier, *, account=OWNER, viewer=""):
         self.setup(client_id)
@@ -3971,6 +4046,8 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                             watched = True
                         except (ValueError, OSError):
                             pass
+                    if not browsing.get("preview_id") and not browsing.get("preview"):
+                        self.shelf.heard(state, row["client"], row["account"], row["viewer"])
                     self.save_progress(
                         row["client"],
                         current,

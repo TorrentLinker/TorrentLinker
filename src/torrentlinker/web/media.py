@@ -74,10 +74,31 @@ class SessionUpdate(BaseModel):
     source_token: str | None = Field(default=None, max_length=128)
 
 
+class PlaylistRules(BaseModel):
+    """What makes a playlist automatic; music_shelf.checked_rules reads each rule."""
+
+    match: Literal["all", "any"] = "all"
+    limit: int = Field(default=0, ge=0, le=1000)
+    rules: list[dict[str, str]] = Field(min_length=1, max_length=20)
+
+
+class PlaylistMatch(MediaClient):
+    rules: PlaylistRules
+
+
+class Favourite(MediaClient):
+    kind: Literal["track", "album"]
+    id: str = Field(min_length=1, max_length=64)
+    on: bool
+
+
 class PlaylistSave(MediaClient):
     id: str = ""
     name: str = Field(min_length=1, max_length=100)
     media_ids: list[str] = Field(max_length=1000)
+    description: str | None = Field(default=None, max_length=1000)
+    rules: PlaylistRules | None = None
+    sort: str | None = Field(default=None, max_length=20)
 
 
 class Watched(MediaClient):
@@ -984,7 +1005,7 @@ def media_routes(app, agent, assistant):
     @needs(*WATCH)
     def playlists(request: Request, client_id: str = ""):
         chosen, found = target(request, client_id), actor(request)
-        rows = media.playlists(chosen, **who(request))
+        rows = media.playlists(chosen, **who(request), actor=found)
         if found.owner:
             return rows
         # What became hidden since it was added leaves the Member's playlist.
@@ -995,9 +1016,44 @@ def media_routes(app, agent, assistant):
     @needs(*WATCH)
     def save_playlist(body: PlaylistSave, request: Request):
         watchable(request, body.media_ids)
-        return media.save_playlist(
-            target(request, body.client_id), body.name, body.media_ids, body.id, **who(request)
-        )
+        try:
+            return media.save_playlist(
+                target(request, body.client_id),
+                body.name,
+                body.media_ids,
+                body.id,
+                **who(request),
+                description=body.description,
+                rules=body.rules.model_dump() if body.rules else None,
+                sort=body.sort,
+                actor=actor(request),
+            )
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+
+    @app.post("/api/media/playlists/match")
+    @needs(Permission.MUSIC)
+    def playlist_match(body: PlaylistMatch, request: Request):
+        """What an automatic playlist would hold, while its rules are being written."""
+        chosen = target(request, body.client_id)
+        try:
+            found = media.shelf.matching(chosen, actor(request), body.rules.model_dump())
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return {"media_ids": found}
+
+    @app.get("/api/media/music")
+    @needs(Permission.MUSIC)
+    def music(request: Request, client_id: str = "", revision: str = Query("", max_length=16)):
+        return media.shelf.library(target(request, client_id), actor(request), revision)
+
+    @app.post("/api/media/music/favourites")
+    @needs(Permission.MUSIC)
+    def favourite(body: Favourite, request: Request):
+        chosen = target(request, body.client_id)
+        if body.kind == "track":
+            watchable(request, [body.id])
+        return media.shelf.favourite(chosen, body.kind, body.id, body.on, **who(request))
 
     @app.delete("/api/media/playlists/{identifier}")
     @needs(*WATCH)
