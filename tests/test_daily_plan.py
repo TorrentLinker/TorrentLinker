@@ -51,7 +51,8 @@ def test_daily_plan_rebuilds_filtered_downloads_once_and_preserves_owner_plan(tm
                 assert not schedule.tick()
             else:
                 assert not schedule.tick()
-                assert browser.get("/api/zen/plan/schedule").json()["options"] == options
+                saved = browser.get("/api/zen/plan/schedule").json()["options"]
+                assert {key: saved[key] for key in options} == options
             clock[0] = datetime(2026, 12, day, 8, 30)
             with ThreadPoolExecutor(2) as workers:
                 futures = [workers.submit(schedule.tick) for _ in range(2)]
@@ -63,9 +64,8 @@ def test_daily_plan_rebuilds_filtered_downloads_once_and_preserves_owner_plan(tm
             assert len(job["result"]["added"]) == 1
             assert not schedule.tick()
             assert browser.get("/api/zen/plan").json()["plan_id"] == owner_plan["plan_id"]
-            assert (
-                browser.get("/api/zen/preferences").json()["plan_options"]["min_leechers"] is None
-            )
+            # The schedule and the Plan screen share one set of limits (#57).
+            assert browser.get("/api/zen/preferences").json()["plan_options"]["min_leechers"] == 3
     assert set(client.downloads) == {row.infohash for row in rows[1:]}
 
 

@@ -3,15 +3,43 @@
 from __future__ import annotations
 
 import sqlite3
-from contextlib import closing
+from contextlib import closing, suppress
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from torrentlinker.config import Settings
+from torrentlinker.plan import PlanOptions
 from torrentlinker.sqlite_support import concurrent
 from torrentlinker.web.operations import JobRequest
 from torrentlinker.web.plan_session import PlanSession
+from torrentlinker.web.setup import SettingsNotSaved
+
+# What the schedule itself keeps. Every other option is a Plan limit: it lives in the settings,
+# so the schedule always uses the limits the Plan screen shows (#57).
+DESTINATION = {"client_id", "client_ids", "client_budgets"}
+
+
+def current_limits(settings: Settings) -> dict:
+    """The current Plan limits, as the options of a Plan request."""
+    limits = settings.plan_options
+    return {
+        "plan_goal": limits.goal.value,
+        "maximum_bytes": limits.max_download_bytes,
+        "limit_torrents": limits.max_torrents is not None,
+        **({} if limits.max_torrents is None else {"maximum_torrents": limits.max_torrents}),
+        "minimum_torrents": limits.min_torrents,
+        "min_seeders": limits.min_seeders,
+        "max_seeders": limits.max_seeders,
+        "min_leechers": limits.min_leechers,
+        "max_leechers": limits.max_leechers,
+        "max_age_hours": limits.max_age_hours,
+        "min_size": limits.min_size,
+        "max_size": limits.max_size,
+        "categories": settings.plan_categories,
+    }
 
 
 class DailyPlan(BaseModel):
@@ -70,6 +98,8 @@ class PlanSchedule:
                 "CREATE TABLE IF NOT EXISTS schedule (id INTEGER PRIMARY KEY CHECK(id=1), "
                 "definition TEXT NOT NULL, revision INTEGER NOT NULL, last_day TEXT NOT NULL)"
             )
+        with suppress(SettingsNotSaved):  # Tried again before the next send.
+            self.adopt()
 
     @staticmethod
     def saved(directory: Path) -> DailyPlan:
@@ -80,6 +110,46 @@ class PlanSchedule:
             if row:
                 return DailyPlan.model_validate_json(row[0])
         return DailyPlan()
+
+    def destination(self, body: DailyPlan) -> dict:
+        return {k: v for k, v in body.options.items() if k in DESTINATION}
+
+    def keep_limits(self, setup, options: dict) -> None:
+        """Make the limits given here the current ones; those left out stay as they are."""
+        settings = (setup._root or setup).settings
+        given = {k: v for k, v in options.items() if k not in DESTINATION}
+        request = JobRequest(kind="plan", **(current_limits(settings) | given))
+        setup.keep_plan_limits(request.planning_options(), request.planning_categories())
+
+    def adopt(self) -> None:
+        """Up to beta.52 a schedule kept its own copy of the limits. The current limits win,
+        unless none was ever set: that copy is then the only one, and becomes the current."""
+        body = self.saved(self.path.parent)
+        destination = self.destination(body)
+        if destination == body.options:
+            return
+        setup = self.operations().setup
+        settings = (setup._root or setup).settings
+        unset = replace(settings.plan_options, goal=PlanOptions().goal) == PlanOptions()
+        if unset and settings.plan_categories is None:
+            self.keep_limits(setup, body.options)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(
+                "UPDATE schedule SET definition=? WHERE id=1",
+                (body.model_copy(update={"options": destination}).model_dump_json(),),
+            )
+
+    def request(self, body: DailyPlan) -> JobRequest:
+        """The Plan to build now: the schedule's destination, the current limits, its quota."""
+        setup = self.operations().setup  # every client shares the limits
+        limits = current_limits((setup._root or setup).settings)
+        most = min(body.daily_limit, limits.get("maximum_torrents", body.daily_limit))
+        limits |= {
+            "limit_torrents": True,
+            "maximum_torrents": most,
+            "minimum_torrents": min(limits["minimum_torrents"], most),
+        }
+        return JobRequest(kind="plan", **(self.destination(body) | limits))
 
     def view(self) -> dict:
         saved = self.saved(self.path.parent)
@@ -92,6 +162,11 @@ class PlanSchedule:
         following = today if last < today.isoformat() else today + timedelta(days=1)
         return {
             **saved.model_dump(),
+            "options": self.request(saved).model_dump(
+                mode="json", include={*DESTINATION, *current_limits(Settings())}
+            )
+            if saved.options.get("client_id")
+            else {},
             "timezone": now.tzname() or "",
             "last": last,
             "next": following.isoformat() if saved.enabled else "",
@@ -109,7 +184,10 @@ class PlanSchedule:
 
     def save(self, body: DailyPlan) -> dict:
         if body.enabled:
-            self.check_clients(body.build_request())
+            owner = self.check_clients(body.build_request())
+            with self.jobs.lock:
+                self.keep_limits(owner.setup, body.options)
+        body = body.model_copy(update={"options": self.destination(body)})
         now = self.now()
         # Saving never sends at once for a time that has already passed: the first run is
         # the next day's, and a day that already ran stays done.
@@ -168,9 +246,10 @@ class PlanSchedule:
     def execute(self, body, authorized, stop, progress):
         if not authorized() or stop.is_set():
             return {"added": [], "skipped": True}
-        request = body.build_request()
+        self.adopt()  # Fails rather than send without the limits it was given.
+        request = self.request(body)
         owner = self.check_clients(request)
-        # Keep the Owner's editable Plan and preferences intact. Use the same
+        # Keep the Owner's editable Plan intact. Use the same
         # operations class so desktop coordination and client checks still run.
         ops = type(owner)(owner.setup)
         ops.planner = PlanSession(ops.setup, ops.library, persistent=False)

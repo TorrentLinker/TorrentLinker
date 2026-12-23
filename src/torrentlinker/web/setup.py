@@ -23,6 +23,7 @@ from torrentlinker.indexer import Caps, Indexer
 from torrentlinker.library import known_files
 from torrentlinker.login_guard import LoginRefused
 from torrentlinker.paths import PathMapper
+from torrentlinker.plan import PlanOptions
 from torrentlinker.profile_history import ProfileHistory
 from torrentlinker.profile_workspace import ProfileWorkspace
 from torrentlinker.qbit import ClientApi
@@ -32,6 +33,16 @@ from torrentlinker.trackers import DEFAULT_TRACKER, TRACKERS, tracker_of_url
 from torrentlinker.web.security import ServerSecrets
 
 Connector = Callable[..., ClientApi]
+
+
+class SettingsNotSaved(ValueError):
+    """settings.json is locked, read-only or on a full disk: say so, never "Operation failed"."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "TorrentLinker cannot write settings.json. Check that the file is not locked or "
+            "read-only, and that its disk has free space."
+        )
 
 
 class StorageUnavailableError(ValueError):
@@ -1360,5 +1371,24 @@ class Setup:
                 root.save()
             return
         temporary = self.path.with_suffix(".new")
-        self.settings.save(temporary)
-        temporary.replace(self.path)
+        try:
+            self.settings.save(temporary)
+            temporary.replace(self.path)
+        except OSError as error:
+            raise SettingsNotSaved from error
+
+    def keep_plan_limits(self, options: PlanOptions, categories: list[int] | None) -> None:
+        """Make these the current Plan limits. Unchanged limits write nothing, so a locked
+        settings file does not stop a Plan; limits that cannot be saved are not used either."""
+        root = self._root or self
+        with root.lock:
+            before = root.settings.plan_options, root.settings.plan_categories
+            if before != (options, categories):
+                root.settings.plan_options, root.settings.plan_categories = options, categories
+                try:
+                    root.save()
+                except SettingsNotSaved:
+                    root.settings.plan_options, root.settings.plan_categories = before
+                    raise
+            self.settings.plan_options = options
+            self.settings.plan_categories = categories

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -57,6 +57,8 @@ class DownloadFolderRequired(ValueError):
 
 
 class JobRequest(BaseModel):
+    # The Owner's own Plan sets the current Plan limits, which the daily schedule follows.
+    sets_plan_limits: ClassVar[bool] = True
     client_id: str = Field(default="", max_length=64)
     client_ids: list[str] = Field(default_factory=list, max_length=32)
     client_budgets: dict[str, int] = Field(default_factory=dict, max_length=32)
@@ -922,12 +924,10 @@ class Operations:
 
             return update_catalogue(self.setup, stop, progress, root=request.catalogue_root)
         if request.kind == "plan":
-            root = self.setup._root or self.setup
-            if self.planner.persistent:
-                for settings in (root.settings, self.setup.settings):
-                    settings.plan_options = request.planning_options()
-                    settings.plan_categories = request.planning_categories()
-                root.save()
+            if self.planner.persistent and request.sets_plan_limits:
+                self.setup.keep_plan_limits(
+                    request.planning_options(), request.planning_categories()
+                )
             self.planner.clear()
             from torrentlinker.web.planning import (
                 catalogue_status,

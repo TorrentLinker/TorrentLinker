@@ -4,6 +4,7 @@ import os
 import socket
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -349,6 +350,76 @@ def test_review_sort_send_and_resume_plan_in_browser(tmp_path):
             expect(catalogue.locator("#catalogue-fetch")).to_be_enabled(timeout=15000)
             expect(catalogue.locator("#catalogue-pause")).to_be_hidden()
             assert not errors
+            browser.close()
+    finally:
+        server.should_exit = True
+        thread.join(5)
+
+
+@pytest.mark.usefixtures("roomy_test_disk")
+def test_the_schedule_follows_the_form_and_a_locked_settings_file_is_named(tmp_path, monkeypatch):
+    import uvicorn
+    from playwright.sync_api import expect, sync_playwright
+
+    from tests.test_daily_plan_limits import lock_settings, served
+
+    app, setup, client, rows = served(tmp_path)
+    schedule = app.state.plan_schedule
+    clock = [datetime(2026, 12, 10, 8, 0)]
+    schedule.now = lambda: clock[0]
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.02)
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 1600, "height": 1100}, locale="fr-FR")
+            page.goto(f"http://127.0.0.1:{port}/")
+            page.locator("#login-password").fill("test-password-long")
+            page.locator("#login-form button").click()
+            shell_navigate(page, "zen")
+            page.locator("#zen-plan-tab").click()
+            panel = page.frame_locator("#plan-frame")
+            leechers = panel.locator("#plan-limit-min-leechers")
+            expect(leechers).to_be_enabled()
+            panel.locator("#plan-category").select_option(["7000"])
+            panel.locator("#plan-schedule > summary").click()
+            panel.locator("#plan-schedule-on").check()
+            with page.expect_response("**/api/zen/plan/schedule") as saved:
+                panel.locator("#plan-schedule-save").click()
+            assert saved.value.ok and saved.value.json()["options"]["min_leechers"] is None
+            # The limits change afterwards, with an ordinary Plan and no new save.
+            panel.locator("#plan-cached").check()
+            leechers.check()
+            panel.locator("#plan-min-leechers").fill("6")
+            panel.locator("#plan").click()
+            expect(panel.locator("#plan")).to_be_enabled()
+            expect(panel.locator("body")).to_contain_text("Gamma")
+            clock[0] = datetime(2026, 12, 10, 8, 30)
+            assert schedule.tick()
+            for _ in range(200):
+                if client.downloads:
+                    break
+                page.wait_for_timeout(50)
+            page.wait_for_timeout(300)
+            assert set(client.downloads) == {rows[2].infohash}
+
+            lock_settings(monkeypatch, setup)
+            panel.locator("#plan-min-leechers").fill("4")
+            panel.locator("#plan").click()
+            expect(panel.locator("#plan-progress")).to_contain_text(
+                "TorrentLinker ne peut pas écrire settings.json"
+            )
+            if shot := os.getenv("TL_SHOT"):
+                page.screenshot(path=shot)
+            assert setup.settings.plan_options.min_leechers == 6
             browser.close()
     finally:
         server.should_exit = True

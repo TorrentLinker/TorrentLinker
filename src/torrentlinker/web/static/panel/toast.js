@@ -77,6 +77,8 @@ const TLToast = (() => {
       "Le test TMDb a échoué. Vérifiez votre connexion et réessayez.",
     "Operation failed. Check the connection, folder permissions and available space before retrying.":
       "L’opération a échoué. Vérifiez la connexion, les droits sur les dossiers et l’espace disponible avant de réessayer.",
+    "TorrentLinker cannot write settings.json. Check that the file is not locked or read-only, and that its disk has free space.":
+      "TorrentLinker ne peut pas écrire settings.json. Vérifiez que le fichier n’est pas verrouillé ou en lecture seule, et qu’il reste de l’espace sur son disque.",
     "Candidates were found, but none match this item's files.":
       "Des candidats ont été trouvés, mais aucun ne correspond aux fichiers de cet élément.",
     "No candidate found. Try another search.":

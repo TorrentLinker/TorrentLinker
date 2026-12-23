@@ -51,7 +51,8 @@ def _draft(frames: list[str], category: str) -> dict[str, str]:
     }
 
 
-def exception_draft(error: BaseException) -> dict[str, str]:
+def app_frames(error: BaseException) -> list[str]:
+    """Where the app's own code was when it failed: file and line only."""
     # PyInstaller ships bytecode with relative source names. The installed wheel's RECORD
     # identifies those files even when the bundle contains no loose Python source.
     frozen = getattr(sys, "frozen", False)
@@ -83,4 +84,8 @@ def exception_draft(error: BaseException) -> dict[str, str]:
         if "c411" in label.lower():
             label = "[private module]"
         frames.append(f"{label}:{lineno}")
-    return _draft(frames, "application")
+    return frames
+
+
+def exception_draft(error: BaseException) -> dict[str, str]:
+    return _draft(app_frames(error), "application")

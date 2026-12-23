@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -13,9 +15,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from torrentlinker.crash_reports import app_frames
 from torrentlinker.fair_lock import FairRLock
 from torrentlinker.job_lanes import job_lane
 from torrentlinker.sqlite_support import concurrent
+
+log = logging.getLogger(__name__)
 
 
 class JobStop(threading.Event):
@@ -189,6 +194,16 @@ class Jobs:
             result = work(stop, report)
         except Exception as error:
             # Never persist raw network exception text, which may include credentials.
+            if not stop.is_set() and not isinstance(error, ValueError):
+                # A ValueError tells the owner what to do; the others need their place in the code.
+                code = errno.errorcode.get(error.errno or 0) if isinstance(error, OSError) else None
+                log.warning(
+                    "Job %s failed: %s%s at %s",
+                    self.get(identifier)["kind"],
+                    type(error).__name__,
+                    f" ({code})" if code else "",
+                    " > ".join(app_frames(error)[-6:]) or "unknown",
+                )
             self._update(
                 identifier,
                 status="cancelled" if stop.is_set() else "failed",

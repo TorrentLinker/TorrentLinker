@@ -7,7 +7,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from uuid import uuid4
 
 from pydantic import ConfigDict, Field, model_validator
@@ -87,6 +87,8 @@ def kept_rows(rows: list[dict[str, Any]], keep: list[str]) -> list[dict[str, Any
 
 
 class AgentRequest(JobRequest):
+    # A Plan an assistant builds for its goal leaves the Owner's limits alone.
+    sets_plan_limits: ClassVar[bool] = False
     trust_decision: TrustVotes | None = None
     trust_account: str = ""
     count_scope: Literal["global", "per_client"] = "global"

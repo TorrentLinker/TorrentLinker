@@ -184,7 +184,7 @@ async function finishPlanJob(client, error, id, report) {
     planEnvironment();
   }
   if (error && planHost.value) {
-    planHost.value.message = error;
+    planHost.value.message = TLToast.translate(error);
     planEnvironment();
   }
   guard(refreshCatalogue);
