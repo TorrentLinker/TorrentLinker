@@ -355,13 +355,34 @@ async function mediaStart(ids, index = 0) {
   if (!mediaRequestCurrent(request)) return;
   request.session = {...media.session}; request.queue = [...ids]; request.index = index;
   const loaded = await mediaLoad(ids[index], null, false, null, request);
+  if (loaded && $("media-player-shell").dataset.kind === "music") { media.ordered = null; if (media.shuffle) { mediaShuffleQueue(true); mediaQueueRender(); } }
   if (loaded && mediaRequestCurrent(request)) await mediaHeartbeat();
 }
 async function mediaEnqueue(ids) { if (media.session && media.playerClient !== mediaClient()) throw Error("Choose the playing client before adding to its queue."); await mediaSession(); media.queue.push(...ids); mediaQueueRender(); await mediaHeartbeat(); }
+// Shuffled music is a shuffled queue, so what comes next is what the queue shows; turned off, the
+// tracks go back to their order. A video queue keeps its order and picks the next one at random.
+function mediaSetShuffle(on) {
+  if (on === media.shuffle) return;
+  media.shuffle = on;
+  if ($("media-player-shell").dataset.kind === "music") mediaShuffleQueue(on);
+}
+function mediaShuffleQueue(on) {
+  const playing = media.queue[media.index];
+  if (on) {
+    media.ordered = [...media.queue];
+    const rest = media.queue.filter((_, i) => i !== media.index);
+    for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    media.queue = media.queue.length ? [playing, ...rest] : []; media.index = 0;
+  } else if (media.ordered) {
+    // What was added or removed since stays so.
+    const left = [...media.queue], kept = media.ordered.filter(id => { const at = left.indexOf(id); if (at < 0) return false; left.splice(at, 1); return true; });
+    media.queue = [...kept, ...left]; media.index = Math.max(0, media.queue.indexOf(playing)); media.ordered = null;
+  }
+}
 async function mediaAdvance(delta) {
   if (!media.queue.length) return;
   let index = media.index + delta;
-  if (media.shuffle && delta > 0 && media.queue.length > 1) index = (media.index + 1 + Math.floor(Math.random() * (media.queue.length - 1))) % media.queue.length;
+  if (media.shuffle && $("media-player-shell").dataset.kind !== "music" && delta > 0 && media.queue.length > 1) index = (media.index + 1 + Math.floor(Math.random() * (media.queue.length - 1))) % media.queue.length;
   if (media.repeat === "all") index = (index + media.queue.length) % media.queue.length;
   if (index < 0 || index >= media.queue.length) return;
   media.index = index; await mediaLoad(media.queue[index], 0); mediaQueueRender();
@@ -419,7 +440,7 @@ async function mediaCommands(commands) {
     }
     if (command.action === "next") await mediaAdvance(1);
     if (command.action === "previous") await mediaAdvance(-1);
-    if (command.action === "shuffle") media.shuffle = !!command.shuffle;
+    if (command.action === "shuffle") mediaSetShuffle(!!command.shuffle);
     if (command.action === "repeat") media.repeat = command.repeat || "off";
     media.ack = command.sequence;
   }

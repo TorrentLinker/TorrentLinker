@@ -265,3 +265,46 @@ def test_an_older_database_gains_the_playlist_columns(server):
     columns = {r[1] for r in media.db.execute("PRAGMA table_info(media_playlists)")}
     assert {"description", "rules", "sort", "updated"} <= columns
     assert media.shelf.albums(CLIENT, OWNER_ACTOR) is media.shelf.albums(CLIENT, OWNER_ACTOR)
+
+
+def test_a_playlist_file_goes_out_and_comes_back(server, tmp_path):
+    _, _, media = server
+    ids = ["v2", "h2", "a1"]
+    text = media.shelf.export(CLIENT, OWNER_ACTOR, [*ids, "gone"])
+    assert text.splitlines()[:3] == [
+        "#EXTM3U",
+        "#EXTINF:200,The Skatalites - Titre 2",
+        "Ska/2.mp3",
+    ]
+    assert str(tmp_path) not in text
+    assert media.shelf.imported(CLIENT, OWNER_ACTOR, text) == {"media_ids": ids, "missing": []}
+
+
+def test_another_players_playlist_is_read_by_path_then_by_name(server):
+    _, _, media = server
+    text = "\ufeff" + "\r\n".join([
+        "#EXTM3U",
+        "D:\\Musique\\Hebron\\CD2\\01.mp3",  # the disc's folder tells the two 01.mp3 apart
+        "/ailleurs/01.mp3",  # any of three
+        "#EXTINF:200,daft punk - Robot Rock",
+        "/ailleurs/robot.flac",
+        "file:///mnt/Divers/seul.mp3",
+        "#EXTINF:100,Inconnu - Rien",
+        "x/rien.mp3",
+    ])  # fmt: skip
+    found = media.shelf.imported(CLIENT, OWNER_ACTOR, text)
+    assert found == {"media_ids": ["h2", "a1", "x1"], "missing": ["01.mp3", "Inconnu - Rien"]}
+
+
+def test_a_track_that_is_gone_does_not_lock_its_playlist(server):
+    _, browser, media = server
+    login(browser)
+    new = {"name": "Route", "media_ids": ["h1", "a1", "v1"]}
+    saved = browser.post("/api/media/playlists", json=new).json()
+    with media.lock, media.db:
+        media.db.execute("DELETE FROM media_items WHERE id='a1'")
+    changed = {"id": saved["id"], "name": "Route", "media_ids": ["v1", "a1", "h1"]}
+    answer = browser.post("/api/media/playlists", json=changed)
+    assert answer.status_code == 200 and answer.json()["media_ids"] == ["v1", "h1"]
+    changed["media_ids"] = ["v1", "never-there"]
+    assert browser.post("/api/media/playlists", json=changed).status_code >= 400

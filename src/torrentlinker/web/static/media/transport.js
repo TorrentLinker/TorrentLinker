@@ -62,6 +62,8 @@ async function applyEnvironment(){
   // A Member's Médias has none of the Owner's tools: no library refresh, no Assistant (#138
   // declares its route) and no tracker download: they ask instead (requests.js).
   if (env.owner === false) $("media-processors").hidden = true;
+  // The Web's Musique has its own pages (music-pages.js); the desktop keeps its three lists.
+  if (env.mode === "web") mediaViewsByKind.music = ["home", ...MUSIC_VIEWS.slice(1), "check", "tracker"];
   $("media-live-players").hidden = env.mode !== "web" || !!env.viewer;
   $("media-live-players").onclick = () => guard(() => host("live-players"));
   state.setup={adult_content:!!env.adult_content,owner:env.owner!==false,permissions:env.permissions||[],web:env.mode==="web",viewer:!!env.viewer,asks:!!env.asks,members:!!env.members};
@@ -91,8 +93,9 @@ async function applyEnvironment(){
   // arrive before the host has received the panel's latest selection.
   if (env.mode === "web" && env.navigation && env.navigation.revision !== appliedNavigationRevision) {
     appliedNavigationRevision = env.navigation.revision;
+    // Coming back to Musique finds the album, artist, genre or playlist it was left on.
+    if (env.navigation.kind !== media.kind || env.navigation.view !== MUSIC_INSIDE[media.view]) media.view = env.navigation.view;
     media.kind = env.navigation.kind;
-    media.view = env.navigation.view;
     media.gridMode = false;
     media.films = null;
   }
@@ -100,7 +103,7 @@ async function applyEnvironment(){
     const preferences=await panelRequest("preferences",{});
     if(version!==environmentVersion)return;
     media.layout=mediaLayoutValue(preferences.layout);media.horizon=mediaHorizonValue(preferences.horizon);
-    if(!env.navigation&&mediaViewsByKind[env.kind]&&(env.kind!==media.kind||env.view)){media.kind=env.kind;media.view=mediaViewsByKind[env.kind].includes(env.view)||env.view==="adult"&&state.setup.adult_content?env.view:mediaViewsByKind[env.kind][0]}
+    if(!env.navigation&&mediaViewsByKind[env.kind]&&(env.kind!==media.kind||env.view&&env.view!==MUSIC_INSIDE[media.view])){media.kind=env.kind;media.view=mediaViewsByKind[env.kind].includes(env.view)||env.view==="adult"&&state.setup.adult_content?env.view:mediaViewsByKind[env.kind][0]}
     translate();mediaViews();$("view-media").inert=false;
     await loadMedia();
     if(version===environmentVersion)loadedEnvironment=key;

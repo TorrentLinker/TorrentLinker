@@ -258,34 +258,18 @@ html[data-theme="light"] #media-details > button:first-of-type { color: white; }
 .media-track-duration { color: var(--muted); font-variant-numeric: tabular-nums; }
 #view-media .media-track-play { border: 0; background: none; padding: 8px 0; color: var(--muted); }
 .media-track-actions button { font-size: 9px; padding: 5px 7px; }
-/* Audio uses a compact transport bar while the same native element keeps playing. */
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) { left: 228px; right: 18px; bottom: 16px; width: auto; max-width: none; max-height: 55dvh; display: grid; grid-template-columns: 52px minmax(150px,1fr) minmax(230px,1.4fr); column-gap: 16px; row-gap: 6px; align-items: center; padding: 14px 18px; border-color: #ffffff26; background: var(--panel); }
-.media-view #media-player-shell[data-kind="music"][hidden] { display: none; }
+/* In Médias, music is driven from the page's own bar (media/music-player.js); on every other page this one shows. */
+.media-view #media-player-shell[data-kind="music"] { display: none; }
 .media-playing-art { width: 52px; aspect-ratio: 1; border-radius: 5px; grid-column: 1; grid-row: 1/4; }
 .media-playing-art .media-art-title { display: none !important; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > .media-player-heading { grid-column: 2; margin: 0; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) #media-now-playing { font-size: 12px; line-height: 1.5; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > .media-player-actions { grid-column: 2; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > .media-player-transport { grid-column: 3; grid-row: 2; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) #media-audio { grid-column: 3; grid-row: 1; height: 34px; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > details { grid-column: 2/4; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) #media-codec-error { grid-column: 2/4; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) #media-player-expand { display: none; }
-.media-view.navigation-collapsed #media-player-shell[data-kind="music"]:not(:fullscreen), .media-center-mode #media-player-shell[data-kind="music"]:not(:fullscreen) { left: 18px; }
-.media-chat-open #media-player-shell[data-kind="music"]:not(:fullscreen) { right: calc(var(--media-chat-width,min(540px,45vw)) + 18px); grid-template-columns: 40px minmax(0,1fr); }
-.media-chat-open #media-player-shell[data-kind="music"]:not(:fullscreen) #media-audio, .media-chat-open #media-player-shell[data-kind="music"]:not(:fullscreen) > .media-player-transport, .media-chat-open #media-player-shell[data-kind="music"]:not(:fullscreen) > details { grid-column: 2; grid-row: auto; }
 html[data-theme="light"] .media-music-card { background: #ffffff70; }
 html[data-theme="light"] .media-artist-art { background: radial-gradient(circle at 35% 25%,#d0e2d6,#a4c4bb); color: #28564f; }
 @media (max-width: 1200px) { .media-topbar { gap: 16px; } .media-topbar .media-browse-nav { order: initial; width: auto; gap: 15px; } .media-music-nav { gap: 18px; } #view-media[data-kind="music"] .media-library-layout { grid-template-columns: minmax(0,1fr) 210px; gap: 24px; } .media-track-heading, .media-track-row { grid-template-columns: 26px minmax(0,1.6fr) minmax(55px,1fr) 45px 90px; gap: 9px; } }
 @media (max-width: 950px) { #view-media[data-kind="music"] .media-library-layout { grid-template-columns: minmax(0,1fr); } #media-playlists { border-left: 0; border-top: 1px solid var(--line); padding: 24px 0 0; margin-top: 10px; } #media-playlist-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; } #media-save-playlist { max-width: 300px; } .media-playlist-empty { grid-column: 1/-1; } .media-view #media-player-shell[data-kind="music"]:not(:fullscreen) { left: 16px; right: 16px; } }
 @media (max-width: 600px) { .media-music-nav { gap: 17px; order: 5; width: 100%; } .media-topbar .media-browse-nav { order: 5; width: 100%; } .media-topbar { gap: 12px; } #view-media[data-kind="music"] .media-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; } .media-track-heading, .media-track-row { grid-template-columns: 23px minmax(0,1fr) 40px 75px; gap: 8px; } .media-track-album, .media-track-heading > span:nth-child(3) { display: none; } .media-track-title .media-art { display: none; } .media-track-actions button { font-size: 8px; } .media-view #media-player-shell[data-kind="music"]:not(:fullscreen) { grid-template-columns: 38px minmax(0,1fr); gap: 8px; padding: 10px; } .media-playing-art { width: 38px; } .media-view #media-player-shell[data-kind="music"]:not(:fullscreen) #media-audio, .media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > .media-player-transport, .media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > details { grid-column: 2; grid-row: auto; } .media-options-panel { position: fixed; top: 165px; right: 20px; } }
 
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > .toolbar { margin: 0; min-width: 0; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > details { margin: 0; min-width: 0; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) #media-audio { min-width: 0; max-width: 100%; }
 html[data-theme="light"] #media-player-shell button, html[data-theme="light"] .media-view main > header #navigation-toggle { color: #214e4c; background: #edf4ef; border-color: #bdd0c7; }
 html[data-theme="light"] #media-playlists .media-eyebrow { color: #17685c; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) label { flex-direction: row; align-items: center; margin: 0; }
 html[data-theme="light"] .media-view #media-player-shell { box-shadow: 0 8px 30px #183d3024; }
 .media-track-support { color: var(--muted); font-size: 11px; line-height: 1.6; }
 .media-track-support a { color: var(--accent); }
@@ -363,7 +347,6 @@ html[data-theme="light"] .media-view #media-player-shell { box-shadow: 0 8px 30p
 #media-video-stage[data-playing="true"]:focus-within > #player-frame,
 #media-video-stage[data-menu-open="true"] > #player-frame,
 #media-video-stage.media-controls-revealed > #player-frame { opacity:1; pointer-events:auto; }
-.media-view #media-player-shell[data-kind="music"]:not(:fullscreen) > #player-frame { grid-column:2/-1; }
 #media-audio { display:none; }
 @media (prefers-reduced-motion:reduce) { #player-frame { transition:none; } }
 #media-video::cue { color:#fff; background:#000b; }

@@ -238,6 +238,7 @@ def test_suivre_on_the_film_panels_under_a_search_and_the_suivis_tab(served):
         # -- Médias: the Suivre switch on a Tracker Film, and « Sur TMDb » under a search --------
         shell_navigate(page, "media")
         frame = page.frame_locator("#media-frame")
+        expect(frame.locator("#view-media")).to_have_js_property("inert", False)
         frame.locator("#media-search").fill("avengers")
         section = frame.locator(".follows-tmdb")
         expect(section.get_by_role("heading", name="Sur TMDb")).to_be_visible(timeout=15000)
@@ -285,7 +286,7 @@ def test_suivre_on_the_film_panels_under_a_search_and_the_suivis_tab(served):
         # -- the Tracker Film's panel -------------------------------------------------------------
         frame.locator("#media-search").fill("")
         page.goto(base + "#/media/video/tracker")
-        card = frame.locator(".media-row-card", has_text="Monte-Cristo").first
+        card = frame.locator(".mu-card", has_text="Monte-Cristo").first
         expect(card).to_be_visible(timeout=20000)
         card.click()
         expect(

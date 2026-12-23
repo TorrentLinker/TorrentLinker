@@ -95,6 +95,31 @@ function mediaPlaybackSnapshot() {
     external_url: snapshot.media_id ? new URL(mediaURL(snapshot.media_id),location.href).href : "",
   };
 }
+// Musique draws its own bar and full-screen player, from this. Its queue is the environment's.
+function mediaMusicSnapshot() {
+  const player = $("media-audio"), id = player.dataset.mediaId, shell = $("media-player-shell");
+  if (shell.hidden || shell.dataset.kind !== "music" || !id) return null;
+  const snapshot = mediaPlayerSnapshot(), row = mediaItems.get(id) || {};
+  return {
+    client_id: snapshot.client_id,
+    media_id: id,
+    source_token: snapshot.source_token,
+    queue_revision: snapshot.queue_revision,
+    title: row.title || "",
+    artist: row.artist || "",
+    album: row.album || "",
+    artwork_url: row.artwork_url || "",
+    playing: snapshot.playing,
+    position: snapshot.position,
+    duration: snapshot.duration || row.duration || 0,
+    volume: snapshot.volume,
+    shuffle: snapshot.shuffle,
+    repeat: snapshot.repeat,
+    index: snapshot.index,
+    error: $("media-codec-error").hidden ? "" : $("media-codec-message").textContent,
+    external_url: snapshot.external_url,
+  };
+}
 function mediaPlayerEnvironment() {
   if (typeof mediaPositionCaptions !== "function") return;
   mediaPositionCaptions();
@@ -151,7 +176,7 @@ function mediaPlayerValidate(body) {
     if (body[key] !== snapshot[key])
       throw Error("Player source changed. Use the current controls.");
   if (
-    ["queue-play", "queue-remove", "playlist-save"].includes(body.action) &&
+    ["queue-play", "queue-remove", "queue-set", "playlist-save"].includes(body.action) &&
     body.queue_revision !== snapshot.queue_revision
   )
     throw Error("The playback queue changed. Use the current controls.");
@@ -180,7 +205,7 @@ async function mediaPlayerControl(body) {
       output.volume = Math.max(0, Math.min(1, numeric("volume")));
   else if (action === "previous" || action === "next")
     await mediaAdvance(action === "previous" ? -1 : 1);
-  else if (action === "shuffle") media.shuffle = !!values.shuffle;
+  else if (action === "shuffle") mediaSetShuffle(!!values.shuffle);
   else if (action === "repeat") {
     if (!["off", "one", "all"].includes(values.repeat))
       throw Error("Invalid repeat mode.");
@@ -199,6 +224,13 @@ async function mediaPlayerControl(body) {
     $("media-player-shell").classList.toggle("media-player-expanded");
   else if (action === "refresh-preview") {
     if (media.preview) await mediaPreview(media.preview.item_id, true);
+  } else if (action === "queue-set") {
+    // The queue in another order, longer or shorter: the playing track goes on.
+    const { ids, index } = values;
+    if (!Array.isArray(ids) || ids.length > 1000 || ids.some((id) => typeof id !== "string") || ids[index] !== media.queue[media.index])
+      throw Error("Queue item is unavailable.");
+    media.queue = [...ids];
+    media.index = index;
   } else if (action === "queue-play" || action === "queue-remove") {
     const index = numeric("index");
     if (!Number.isInteger(index) || index < 0 || index >= media.queue.length)

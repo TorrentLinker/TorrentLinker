@@ -86,6 +86,14 @@ class PlaylistMatch(MediaClient):
     rules: PlaylistRules
 
 
+class PlaylistExport(MediaClient):
+    media_ids: list[str] = Field(max_length=1000)
+
+
+class PlaylistImport(MediaClient):
+    text: str = Field(max_length=2_000_000)
+
+
 class Favourite(MediaClient):
     kind: Literal["track", "album"]
     id: str = Field(min_length=1, max_length=64)
@@ -1015,12 +1023,14 @@ def media_routes(app, agent, assistant):
     @app.post("/api/media/playlists")
     @needs(*WATCH)
     def save_playlist(body: PlaylistSave, request: Request):
-        watchable(request, body.media_ids)
+        chosen = target(request, body.client_id)
+        tracks = media.playlist_left(chosen, body.id, body.media_ids, **who(request))
+        watchable(request, tracks)
         try:
             return media.save_playlist(
-                target(request, body.client_id),
+                chosen,
                 body.name,
-                body.media_ids,
+                tracks,
                 body.id,
                 **who(request),
                 description=body.description,
@@ -1041,6 +1051,18 @@ def media_routes(app, agent, assistant):
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
         return {"media_ids": found}
+
+    @app.post("/api/media/playlists/export")
+    @needs(Permission.MUSIC)
+    def playlist_export(body: PlaylistExport, request: Request):
+        chosen = target(request, body.client_id)
+        return {"text": media.shelf.export(chosen, actor(request), body.media_ids)}
+
+    @app.post("/api/media/playlists/import")
+    @needs(Permission.MUSIC)
+    def playlist_import(body: PlaylistImport, request: Request):
+        """The tracks a playlist file names; nothing is saved."""
+        return media.shelf.imported(target(request, body.client_id), actor(request), body.text)
 
     @app.get("/api/media/music")
     @needs(Permission.MUSIC)

@@ -11,8 +11,10 @@ import json
 import re
 import time
 from collections import Counter
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from torrentlinker import media_artwork
 from torrentlinker.accounts import OWNER, Actor
@@ -328,3 +330,78 @@ class MusicShelf:
             if every(passes(album, track, rule) for rule in rules["rules"])
         ]
         return found[: rules["limit"] or MAX_TRACKS]
+
+    # -- Files other players read ----------------------------------------------------------------
+
+    def _paths(self, client_id: str, seen: set[str]) -> dict[str, str]:
+        """Each track's file, relative to its Library Folder and with forward slashes."""
+        with self.media.reading() as db:
+            rows = db.execute(
+                "SELECT id, path, folder FROM media_items WHERE client=? AND c_kind='music'",
+                (client_id,),
+            ).fetchall()
+        return {
+            r["id"]: Path(r["path"]).relative_to(r["folder"]).as_posix()
+            for r in rows
+            if r["id"] in seen
+        }
+
+    def export(self, client_id: str, actor: Actor, media_ids: list[str]) -> str:
+        """An .m3u8 of these tracks. Its paths start at the Library Folder: saved there, the file
+        plays in any player."""
+        client_id = client_id or self.media.agent.setup.settings.default_client_id
+        tracks = {t[0]: (a, t) for a in self.albums(client_id, actor) for t in a["tracks"]}
+        paths, lines = self._paths(client_id, set(media_ids) & set(tracks)), ["#EXTM3U"]
+        for item in media_ids:
+            if item in paths:
+                album, track = tracks[item]
+                name = " - ".join(filter(None, (track[4] or album["artist"], track[1])))
+                lines += [f"#EXTINF:{track[2]},{' '.join(name.split())}", paths[item]]
+        return "\n".join(lines) + "\n"
+
+    def imported(self, client_id: str, actor: Actor, text: str) -> dict[str, Any]:
+        """The tracks an .m3u or .m3u8 names, in its order: by the end of their path, else by
+        artist and title. `missing` are the lines the library has nothing for."""
+        client_id = client_id or self.media.agent.setup.settings.default_client_id
+        albums = self.albums(client_id, actor)
+        names: dict[tuple[str, str], str] = {}
+        for album in albums:
+            for track in album["tracks"]:
+                names.setdefault((plain(track[4] or album["artist"]), plain(track[1])), track[0])
+        files: dict[str, list[tuple[list[str], str]]] = {}
+        seen = {t[0] for a in albums for t in a["tracks"]}
+        for item, path in self._paths(client_id, seen).items():
+            parts = path.lower().split("/")
+            files.setdefault(parts[-1], []).append((parts, item))
+
+        def by_path(line: str) -> str:
+            parts = unquote(line).replace("\\", "/").lower().split("/")
+
+            def shared(known: list[str]) -> int:
+                pairs = zip(reversed(parts), reversed(known), strict=False)
+                return sum(1 for _ in takewhile(lambda p: p[0] == p[1], pairs))
+
+            found = sorted(((shared(known), item) for known, item in files.get(parts[-1], [])))
+            # Two files of the same name, equally far from the line: neither is the one meant.
+            if not found or (len(found) > 1 and found[-1][0] == found[-2][0]):
+                return ""
+            # "01.mp3" alone says nothing of the track.
+            telling = found[-1][0] > 1 or re.search(r"[^\W\d_]{3}", Path(parts[-1]).stem)
+            return found[-1][1] if telling else ""
+
+        kept: list[str] = []
+        missing: list[str] = []
+        label = ""
+        for line in map(str.strip, text.lstrip("\ufeff").splitlines()):
+            if line.startswith("#EXTINF:"):
+                label = line.partition(",")[2].strip()
+            if not line or line.startswith("#"):
+                continue
+            artist, _, title = label.partition(" - ")
+            item = names.get((plain(artist), plain(title)), "") if title else ""
+            if item := by_path(line) or item:
+                kept.append(item)
+            else:
+                missing.append(label or re.split(r"[\\/]", unquote(line))[-1])
+            label = ""
+        return {"media_ids": list(dict.fromkeys(kept))[:MAX_TRACKS], "missing": missing}

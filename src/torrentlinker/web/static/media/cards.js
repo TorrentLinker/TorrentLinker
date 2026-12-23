@@ -45,7 +45,7 @@ function cardMenu(anchor, items) {
     const entry = button(label, () => { close(); return action(); });
     entry.setAttribute("role", "menuitem"); entries.push(entry); menu.append(entry);
   }
-  $("view-media").append(menu);
+  document.body.append(menu);
   const at = anchor.getBoundingClientRect(), below = at.bottom + menu.offsetHeight + 8 <= innerHeight;
   menu.style.left = `${Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, at.right - menu.offsetWidth))}px`;
   menu.style.top = `${Math.max(8, below ? at.bottom + 4 : at.top - menu.offsetHeight - 4)}px`;

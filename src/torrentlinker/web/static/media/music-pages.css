@@ -1,0 +1,1550 @@
+/* Musique: its pages, playlists, player bar and full-screen player. The cards and rows are cards.css's. */
+html[data-theme] :is(#view-media, body).mu-listening .mu-page {
+  padding-bottom: 130px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-page button,
+html[data-theme] :is(#view-media, body) .mu-bar button,
+html[data-theme] :is(#view-media, body) .mu-queue button,
+html[data-theme] :is(#view-media, body) .mu-menu button {
+  font: inherit;
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .mu-partial {
+  color: #8a5200;
+  font-size: 12.5px;
+}
+
+html[data-theme="dark"] :is(#view-media, body) .mu-partial {
+  color: #edbf73;
+}
+
+html[data-theme] :is(#view-media, body) .mu-heart.on {
+  color: #d6456b;
+}
+
+html[data-theme] :is(#view-media, body) .mu-heart:not(.on) svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+html[data-theme] :is(#view-media, body) .mu-mixes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-mix {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 92px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  color: #fff;
+  text-align: left;
+}
+
+html[data-theme] :is(#view-media, body) .mu-mix strong {
+  font-size: 17px;
+  color: #fff;
+}
+
+html[data-theme] :is(#view-media, body) .mu-mix span {
+  font-size: 12.5px;
+  opacity: .9;
+}
+
+html[data-theme] :is(#view-media, body) .mu-mix:hover {
+  filter: brightness(1.1);
+}
+
+html[data-theme] :is(#view-media, body) .mu-play {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 4px 14px #0006;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .15s, transform .15s;
+}
+
+html[data-theme] :is(#view-media, body) .mu-play:hover {
+  color: var(--accent-text);
+  filter: brightness(1.08);
+}
+
+html[data-theme] :is(#view-media, body) .mu-card:hover .mu-play,
+html[data-theme] :is(#view-media, body) .mu-play:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: none) {
+  html[data-theme] :is(#view-media, body) .mu-play {
+    opacity: 1;
+    transform: none;
+    width: 38px;
+    height: 38px;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .mu-get {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 7px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity .15s;
+}
+
+html[data-theme] :is(#view-media, body) .mu-get:disabled {
+  opacity: 1;
+  background: #10181ecc;
+  color: #fff;
+}
+
+html[data-theme] :is(#view-media, body) :is(.mu-card:hover .mu-get, .mu-get:focus-visible) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  html[data-theme] :is(#view-media, body) .mu-get {
+    opacity: 1;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .mu-quad {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+html[data-theme] :is(#view-media, body) .mu-quad img:only-of-type {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+
+html[data-theme] :is(#view-media, body) .mu-artist {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: center;
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-artist img,
+html[data-theme] :is(#view-media, body) .mu-artist .mu-noart {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 8px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-artist:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-back {
+  padding: 4px 10px 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 26px;
+  margin: 10px 0 24px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head > :is(img, .mu-noart) {
+  width: 200px;
+  height: 200px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex: none;
+  box-shadow: 0 10px 30px #0003;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head.round > :is(img, .mu-noart) {
+  border-radius: 50%;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head > div {
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head h1 {
+  font-size: clamp(28px, 4vw, 46px);
+  line-height: 1.08;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head p {
+  font-size: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head .mu-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  vertical-align: bottom;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tools > button:not(.mu-icon) {
+  padding: 9px 20px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tools > button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+html[data-theme] :is(#view-media, body) .mu-tools > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks li:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks li > :is(img, .mu-noart) {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+  font-size: 15px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-n {
+  width: 24px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .mu-s {
+  width: 42px;
+  text-align: right;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks .mu-t {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks button.mu-t {
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .mu-t small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks .now .mu-t {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks .missing .mu-t {
+  color: var(--muted);
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar {
+  position: fixed;
+  z-index: 40;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 34px #0003;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar-track > div {
+  min-width: 0;
+  display: grid;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar-track > :is(img, .mu-noart) {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .mu-keys {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-main {
+  background: var(--accent);
+  color: var(--accent-text);
+  width: 40px;
+  height: 40px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-main:hover {
+  color: var(--accent-text);
+}
+
+html[data-theme] :is(#view-media, body) .mu-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar input[type="range"] {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent) var(--done, 0%), color-mix(in srgb, var(--text) 18%, transparent) var(--done, 0%));
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar-right {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bar-right input[type="range"] {
+  flex: 0 1 96px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-queue {
+  position: fixed;
+  z-index: 39;
+  right: 12px;
+  bottom: 108px;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 34px #0004;
+}
+
+html[data-theme] :is(#view-media, body) .mu-queue h2 {
+  font-size: 17px;
+  padding-left: 8px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-x {
+  all: unset;
+  cursor: pointer;
+  width: 28px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body) .mu-mixes {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-mix {
+    min-height: 74px;
+    padding: 11px 12px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-mix strong {
+    font-size: 15px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-head > :is(img, .mu-noart) {
+    width: 150px;
+    height: 150px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-tracks li {
+    padding: 3px 0;
+    gap: 8px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+    padding: 8px 10px;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar-right {
+    display: contents;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar-right > :not(:first-child) {
+    display: none !important;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar-right > :first-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar-mid {
+    grid-column: 1 / -1;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-queue {
+    right: 6px;
+    left: 6px;
+    width: auto;
+    bottom: 142px;
+  }
+
+  html[data-theme] :is(#view-media, body).mu-listening .mu-page {
+    padding-bottom: 170px;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .mu-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-title-row h1 {
+  margin: 0 auto 0 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-title-row > button,
+html[data-theme] :is(#view-media, body) .mu-bulk > button:not(.mu-link),
+html[data-theme] :is(#view-media, body) .mu-add {
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-title-row > button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .mu-card-line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-top: 5px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-card-line strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme] :is(#view-media, body) .mu-head > .mu-head-art {
+  width: 200px;
+  height: 200px;
+  flex: none;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px #0003;
+}
+
+html[data-theme] :is(#view-media, body) .mu-list-tools {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-list-tools input {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-list-tools select {
+  flex: none;
+  width: auto;
+  margin-left: auto;
+}
+
+html[data-theme] :is(#view-media, body) .mu-editable input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks li.picked {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-grip {
+  flex: none;
+  width: 26px;
+  text-align: center;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-size: 17px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks li.dragged {
+  background: var(--panel);
+  box-shadow: 0 6px 20px #0004;
+}
+
+html[data-theme] :is(#view-media, body) .mu-tracks li.dragged .mu-grip {
+  cursor: grabbing;
+}
+
+html[data-theme] :is(#view-media, body) .mu-bulk {
+  position: sticky;
+  top: 74px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog {
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100vh - 40px);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  overflow-y: auto;
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog::backdrop {
+  background: #0009;
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog h2 {
+  margin: 0 0 14px;
+  font-size: 19px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog > .mu-facts {
+  margin-bottom: 12px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-field {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+html[data-theme] :is(#view-media, body) .mu-field :is(input, select),
+html[data-theme] :is(#view-media, body) .mu-rule :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog-actions button {
+  padding: 9px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .mu-dialog-actions button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .mu-picks {
+  display: grid;
+  gap: 2px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick .mu-art {
+  width: 44px;
+  flex: none;
+  border-radius: 6px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick > span {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick :is(strong, small) {
+  display: block;
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+html[data-theme] :is(#view-media, body) .mu-pick.new {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  text-align: left;
+}
+
+html[data-theme] :is(#view-media, body) .mu-rules {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-rule {
+  display: grid;
+  grid-template-columns: 1fr 1fr 30px;
+  gap: 8px;
+  align-items: center;
+}
+
+html[data-theme] :is(#view-media, body) .mu-undo {
+  position: fixed;
+  z-index: 70;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(100vw - 24px);
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: #18232b;
+  color: #fff;
+  box-shadow: 0 8px 26px #0005;
+  font-size: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-undo button {
+  all: unset;
+  cursor: pointer;
+  color: #8ed8ce;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body) .mu-title-row h1 {
+    flex-basis: 100%;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-head > .mu-head-art {
+    width: 150px;
+    height: 150px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-editable li > :is(img, .mu-noart) {
+    display: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-editable li > .mu-heart {
+    display: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-undo {
+    bottom: 158px;
+    width: max-content;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bulk {
+    top: 70px;
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  html[data-theme] :is(#view-media, body) .mu-icon,
+  html[data-theme] :is(#view-media, body) .mu-icon.small,
+  html[data-theme] :is(#view-media, body) .mu-x {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-grip {
+    width: 44px;
+    line-height: 48px;
+    font-size: 21px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-back,
+  html[data-theme] :is(#view-media, body) .mu-link {
+    min-height: 44px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar .mu-link {
+    min-height: 0;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-title-row > button,
+  html[data-theme] :is(#view-media, body) .mu-bulk > button:not(.mu-link),
+  html[data-theme] :is(#view-media, body) .mu-add,
+  html[data-theme] :is(#view-media, body) .mu-tools > button:not(.mu-icon),
+  html[data-theme] :is(#view-media, body) .mu-dialog-actions button {
+    min-height: 44px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-list-tools :is(input, select) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-editable li {
+    padding-block: 5px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-editable input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    margin: 10px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-pick {
+    min-height: 48px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-pick input {
+    width: 24px;
+    height: 24px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-rule {
+    grid-template-columns: 1fr 1fr 44px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-rule :is(input, select),
+  html[data-theme] :is(#view-media, body) .mu-field :is(input, select) {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-play {
+    width: 46px;
+    height: 46px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-undo button {
+    padding: 12px 4px;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .mu-quad:has(> :only-child),
+html[data-theme] :is(#view-media, body) .mu-quad:not(:has(> img:nth-child(4), > .mu-noart:nth-child(4))) {
+  display: block;
+}
+
+html[data-theme] :is(#view-media, body) .mu-quad > .mu-noart:only-child {
+  width: 100%;
+  height: 100%;
+}
+
+html[data-theme] :is(#view-media, body) .ma-quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 6px 0 30px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile:hover {
+  background: color-mix(in srgb, var(--text) 13%, transparent);
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile > .mu-art {
+  width: 64px;
+  flex: none;
+  border-radius: 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: left;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile-play {
+  position: relative;
+  z-index: 1;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  opacity: 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tile:hover .ma-tile-play,
+html[data-theme] :is(#view-media, body) .ma-tile-play:focus-visible {
+  opacity: 1;
+}
+
+html[data-theme] :is(#view-media, body) .ma-round .mu-strip > * {
+  width: 140px;
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tabs > button {
+  flex: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-col {
+  flex: 0 0 110px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme] :is(#view-media, body) .ma-col.link {
+  flex: 0 1 30%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-col.link:hover {
+  text-decoration: underline;
+  color: var(--text);
+}
+
+html[data-theme] :is(#view-media, body) .ma-hero {
+  padding: 26px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--mu-tint, transparent) 62%, transparent), color-mix(in srgb, var(--mu-tint, transparent) 14%, transparent));
+  transition: background .3s;
+}
+
+html[data-theme] :is(#view-media, body) .ma-quality {
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text) 30%, transparent);
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .ma-quality:empty {
+  display: none;
+}
+
+html[data-theme] :is(#view-media, body) .mu-title-row > h2 {
+  margin: 0 auto 0 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-title-row > .ma-tabs {
+  margin: 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-out .mu-art > img {
+  opacity: .5;
+  filter: saturate(.5);
+}
+
+html[data-theme] :is(#view-media, body) .ma-best {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+  margin: 22px 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-top {
+  position: relative;
+  padding: 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-top > :is(img, .mu-noart) {
+  width: 110px;
+  height: 110px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+html[data-theme] :is(#view-media, body) .ma-top-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 700;
+  text-align: left;
+}
+
+html[data-theme] :is(#view-media, body) .ma-top .mu-play {
+  opacity: 1;
+  transform: none;
+  right: 16px;
+  bottom: 16px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-elsewhere {
+  margin-top: 26px;
+  padding: 11px 20px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html[data-theme] :is(#view-media, body) .ma-expand {
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  flex: none;
+  line-height: 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-expand > :is(img, .mu-noart) {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+html[data-theme] :is(#view-media, body) .ma-expand:hover {
+  opacity: .8;
+}
+
+html[data-theme] :is(#view-media, body) .ma-mini {
+  display: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow-y: auto;
+  padding: 14px 24px 40px;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, var(--mu-tint, #234), color-mix(in srgb, var(--mu-tint, #234) 35%, #0c1216) 70%, #0c1216) fixed;
+  color: #fff;
+  --text: #fff;
+  --muted: #ffffffb8;
+  --line: #ffffff3d;
+  --accent: #fff;
+  --accent-text: #10181d;
+  animation: ma-up .22s ease-out;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full.still {
+  animation: none;
+}
+
+@keyframes ma-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] :is(#view-media, body) .ma-full {
+    animation: none;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .ma-full-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full-top p {
+  margin: 0;
+  text-align: center;
+  display: grid;
+  font-size: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full-top small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full-main {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 460px);
+  justify-content: center;
+  align-items: center;
+  gap: 56px;
+  margin: 5vh auto 36px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-art {
+  touch-action: pan-y;
+  user-select: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-art > * {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px #0008;
+  pointer-events: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-art > .mu-noart {
+  font-size: 90px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-names {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-names > div {
+  flex: 1;
+  min-width: 0;
+}
+
+html[data-theme] :is(#view-media, body) .ma-names h2 {
+  margin: 0 0 4px;
+  font-size: 28px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme] :is(#view-media, body) .ma-names .mu-link {
+  font-size: 17px;
+  color: var(--muted);
+}
+
+html[data-theme] :is(#view-media, body) .ma-line {
+  margin: 26px 0 14px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-seek {
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #fff var(--done, 0%), #ffffff40 var(--done, 0%));
+  cursor: pointer;
+}
+
+html[data-theme] :is(#view-media, body) .ma-seek::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+html[data-theme] :is(#view-media, body) .ma-times {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full .mu-keys {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full .mu-keys svg {
+  width: 28px;
+  height: 28px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full .mu-keys .mu-main {
+  width: 68px;
+  height: 68px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-next {
+  max-width: 936px;
+  margin: 0 auto;
+}
+
+html[data-theme] :is(#view-media, body) .ma-next h3 {
+  margin: 0 auto 0 0;
+  font-size: 18px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-nav {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body).ma-music .media-music-nav {
+    visibility: hidden;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-quick {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-tile > .mu-art {
+    width: 54px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-tile-name {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-tile-play {
+    display: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-col {
+    display: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-hero {
+    padding: 16px;
+    margin-inline: -8px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-best {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-nav {
+    position: fixed;
+    z-index: 41;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 4px 4px max(6px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-nav > .mu-icon {
+    display: grid;
+    justify-items: center;
+    gap: 1px;
+    width: auto;
+    height: 52px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-nav > .mu-icon.on {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-nav svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music .mu-bar {
+    bottom: 68px;
+    display: flex;
+    gap: 6px;
+    padding: 7px 6px 9px 8px;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music .mu-bar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 3px;
+    width: var(--done, 0%);
+    background: var(--accent);
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music .mu-bar > :is(.mu-bar-mid, .mu-bar-right) {
+    display: none;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar-track {
+    flex: 1;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar-track > .mu-heart {
+    margin-left: auto;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-mini {
+    display: flex;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-expand > :is(img, .mu-noart) {
+    width: 44px;
+    height: 44px;
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music .mu-page {
+    padding-bottom: 90px;
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music.mu-listening .mu-page {
+    padding-bottom: 160px;
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music .mu-undo {
+    bottom: 140px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-full {
+    padding: 10px 22px 30px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-full-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+    margin: 18px 0 28px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-names h2 {
+    font-size: 23px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-full .mu-keys > button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+}
+
+html[data-theme] :is(#view-media, body) .ma-phone {
+  display: none;
+}
+
+html[data-theme] :is(#view-media, body) .ma-left > button:first-child {
+  margin-right: 4px;
+}
+
+html[data-theme] :is(#view-media, body) .mu-page > .mu-list-tools {
+  margin-bottom: 18px;
+}
+
+html[data-theme] :is(#view-media, body) .ma-tabs + .mu-title-row {
+  margin-bottom: 20px;
+}
+
+html[data-theme] :is(#view-media, body).ma-music.mu-listening .tl-toast {
+  bottom: 116px;
+}
+
+@media (min-width: 721px) {
+  #view-media [data-media-music-view="search"] {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  html[data-theme] :is(#view-media, body) .ma-phone {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-tabs {
+    margin-inline: -20px;
+    padding-inline: 20px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-tabs > button {
+    min-height: 44px;
+    padding-inline: 18px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-hero .mu-tools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-hero .mu-tools > button:not(.mu-icon) {
+    padding-inline: 13px;
+    font-size: 14px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-title-row > .ma-tabs {
+    flex-basis: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-facts > .mu-link {
+    min-height: 0;
+    padding: 12px 0;
+    margin: -12px 0;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-card > .mu-link {
+    min-height: 0;
+    padding: 4px 0;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-get {
+    min-height: 44px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-list-tools input {
+    flex: 1;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-list-tools select {
+    max-width: 46%;
+  }
+
+  html[data-theme] :is(#view-media, body) .ma-tile {
+    min-height: 54px;
+  }
+
+  html[data-theme] :is(#view-media, body).ma-music.mu-listening .tl-toast {
+    bottom: 140px;
+  }
+}
+
+/* An error says itself in two lines in the bar, in full in the full-screen player. */
+html[data-theme] :is(#view-media, body) .mu-bar .mu-partial {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+html[data-theme] :is(#view-media, body) .ma-full .mu-partial {
+  color: #ffd08a;
+}
+
+html[data-theme] :is(#view-media, body) .mu-partial {
+  margin: 0;
+}
+
+html[data-theme] :is(#view-media, body) .mu-partial a {
+  color: inherit;
+}
+
+@media (max-width: 760px) {
+  /* A notice stands above the pages under the thumb. */
+  html[data-theme] :is(#view-media, body).ma-music:not(.mu-listening) .tl-toast {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+}

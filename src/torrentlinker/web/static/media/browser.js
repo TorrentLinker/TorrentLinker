@@ -26,17 +26,19 @@ function mediaViews() {
   $("media-search").placeholder = say("Search your media", "Rechercher dans vos médias");
   $("media-playlist-name").placeholder = say("Playlist name", "Nom de la playlist");
   const select = $("media-view"); select.replaceChildren();
-  const choices = media.kind === "video" ? [["recent", say("Recent", "Récents")], ["continue", say("Continue watching", "Reprendre")], ["films", say("Films", "Films")], ["series", say("Series", "Séries")], ["rated", say("Highly rated", "Les mieux notés")], ["unwatched", say("Not watched yet", "Pas encore vus")], ["all", say("All videos", "Toutes les vidéos")], ...(typeof filmsAllowed === "function" && filmsAllowed() ? [["tracker", say("On the tracker", "Sur le tracker")]] : []), ...(state.setup?.adult_content ? [["adult", "XXX"]] : [])] : [["albums", say("Albums", "Albums")], ["artists", say("Artists", "Artistes")], ["tracks", say("Tracks", "Pistes")], ...(musicLookupHere() ? [["check", say("To check", "À vérifier")]] : [])];
+  const choices = media.kind === "video" ? [["recent", say("Recent", "Récents")], ["continue", say("Continue watching", "Reprendre")], ["films", say("Films", "Films")], ["series", say("Series", "Séries")], ["rated", say("Highly rated", "Les mieux notés")], ["unwatched", say("Not watched yet", "Pas encore vus")], ["all", say("All videos", "Toutes les vidéos")], ...(typeof filmsAllowed === "function" && filmsAllowed() ? [["tracker", say("On the tracker", "Sur le tracker")]] : []), ...(state.setup?.adult_content ? [["adult", "XXX"]] : [])] : [...(state.setup?.web ? [["home", say("Home", "Accueil")], ...Object.entries(musicSections()), ["search", say("Search", "Chercher")]] : [["albums", say("Albums", "Albums")], ["artists", say("Artists", "Artistes")], ["tracks", say("Tracks", "Pistes")]]), ...(musicLookupHere() ? [["check", say("To check", "À vérifier")]] : [])];
   for (const [value, label] of choices) mediaOption(select, value, label);
-  select.value = media.view;
+  select.value = MUSIC_INSIDE[media.view] || media.view;
   $("media-video-tab").setAttribute("aria-selected", String(media.kind === "video"));
   $("media-music-tab").setAttribute("aria-selected", String(media.kind === "music"));
   $("media-music-nav").hidden = media.kind !== "music";
   $("media-music-nav").setAttribute("aria-label", say("Music browsing", "Navigation musicale"));
-  for (const item of document.querySelectorAll("[data-media-music-view]")) if (item.dataset.mediaMusicView !== "check") item.textContent = ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes"), tracker: say("On the tracker", "Sur le tracker")})[item.dataset.mediaMusicView];
+  for (const item of document.querySelectorAll("[data-media-music-view]")) if (item.dataset.mediaMusicView !== "check") item.textContent = ({home: say("Home", "Accueil"), search: say("Search", "Chercher"), albums: state.setup?.web ? say("My music", "Ma musique") : say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes"), tracker: say("On the tracker", "Sur le tracker")})[item.dataset.mediaMusicView];
   document.querySelector('[data-media-view="tracker"]').hidden = !state.setup?.web || !exploreAllowed();
   document.querySelector('[data-media-music-view="tracker"]').hidden = !state.setup?.web || !filmsOwner();
+  for (const view of ["home", "search", "artists", "tracks"]) document.querySelector(`[data-media-music-view="${view}"]`).hidden = ["home", "search"].includes(view) === !state.setup?.web;
   if (media.kind === "music") musicCheckCount().catch(() => {});
+  musicNav();
   $("media-playlists").hidden = media.kind !== "music";
 }
 function rememberMediaView() {
@@ -50,6 +52,7 @@ async function loadMedia(append = false) {
   // "On the tracker" is the Tracker Films' own page: genre rows, or one genre's grid.
   // On the Web it is « Sur le tracker », films, series and albums on one page (explore.js).
   if (exploreOn()) return explorePage();
+  if (musicOn()) return musicView();
   if (media.kind === "video" && media.view === "tracker") return filmsLoad(append);
   const version = ++media.request;
   if (media.kind === "music" && media.view === "check") { media.rows = []; mediaRender(); return musicCheckPage($("media-results")); }
@@ -715,7 +718,7 @@ function mediaRender(opening = false) {
   $("media-horizon-control").hidden = media.layout !== "horizon"; $("media-horizon-switch").value = media.horizon;
   // Horizon is a cinema skin: dark whatever the app's theme, like Kodi's.
   document.documentElement.dataset.theme = media.layout === "horizon" ? "dark" : environment.theme || "dark";
-  $("view-media").dataset.musicView = media.view; $("view-media").dataset.explore = String(exploreOn());
+  $("view-media").dataset.musicView = media.view; $("view-media").dataset.explore = String(exploreOn() || musicOn());
   $("view-media").dataset.empty = String(media.rows.length === 0);
   for (const item of document.querySelectorAll("[data-media-view]")) { item.classList.toggle("active", item.dataset.mediaView === media.view); item.setAttribute("aria-current", item.dataset.mediaView === media.view ? "page" : "false"); }
   for (const item of document.querySelectorAll("[data-media-music-view]")) { item.classList.toggle("active", item.dataset.mediaMusicView === media.view); item.setAttribute("aria-current", item.dataset.mediaMusicView === media.view ? "page" : "false"); if (item.dataset.mediaMusicView === "check") item.hidden = media.view !== "check" && !item.querySelector(".music-count"); }
@@ -742,7 +745,8 @@ function mediaRender(opening = false) {
     back.id = "media-home-back"; $("media-shelf-count").after(back);
   }
   const root = $("media-results");
-  if (exploreOn()) { if (!explore.page.isConnected) root.replaceChildren(explore.page); return; }
+  if (exploreOn()) { if (!explore.page.isConnected) root.replaceChildren(explore.page); musicNav(); return; }
+  if (musicOn()) return musicPage(root);
   root.replaceChildren();
   if (!media.rows.length && media.gridMode && media.homeReturn?.tracker) {
     root.append(element("p", say("No matching tracker films.", "Aucun film du tracker ne correspond."), "media-empty"));

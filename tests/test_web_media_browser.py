@@ -786,64 +786,88 @@ def test_media_playback_survives_browsing_and_contextual_chat(tmp_path):
             other.close()
             media_option(page, "#media-music-tab").click()
             expect(page.locator("#media-frame")).to_be_visible()
-            expect(media_locator(page, "#media-results article")).to_have_count(2)
-            assert video.get_attribute("src") == source
+            # Musique: the pages, the queue, playlists, and the bar that follows the host's player.
             music_nav = media_browse(page).get_by_role("navigation", name="Music browsing")
-            expect(music_nav.get_by_role("button", name="Albums", exact=True)).to_be_visible()
-            music_nav.get_by_role("button", name="Artists", exact=True).click()
-            expect(media_locator(page, "#media-results article")).to_have_count(1)
-            expect(media_locator(page, "#media-results")).to_contain_text("Daft Punk")
-            music_nav.get_by_role("button", name="Tracks", exact=True).click()
-            expect(media_locator(page, ".media-track-row")).to_have_count(3)
-            expect(media_locator(page, ".media-track-row").first).to_contain_text("Discovery")
-            expect(media_locator(page, ".media-track-row").first).to_contain_text("Daft Punk")
-            expect(
-                media_locator(page, ".media-track-row").first.locator(".media-track-duration")
-            ).to_have_text("<0:01")
-            music_nav.get_by_role("button", name="Albums", exact=True).click()
-            expect(media_locator(page, "#media-results article")).to_have_count(2)
-            media_locator(page, ".media-card").filter(has_text="2 tracks").get_by_role(
-                "button", name="Details", exact=True
-            ).click()
-            expect(media_browse(page).get_by_role("dialog", name="Media details")).to_be_visible()
-            expect(media_locator(page, "#media-details li")).to_have_count(2)
-            media_browse(page).get_by_role("button", name="Close details").click()
-            media_locator(page, ".media-card").filter(has_text="1 track").get_by_role(
-                "button", name="Play", exact=True
-            ).click()
+            tabs = media_locator(page, ".ma-tabs")
+            cards = media_locator(page, ".mu-grid .mu-card")
+            rows = media_locator(page, ".mu-page .mu-tracks li")
+            bar = media_locator(page, "#mu-bar")
+            queue = media_locator(page, ".mu-queue .mu-tracks li")
+            audio = page.locator("#media-audio")
+
+            def my_music(section):
+                music_nav.get_by_role("button", name="My music", exact=True).click()
+                tabs.get_by_role("button", name=section, exact=True).click()
+
+            def more(place, choice):
+                place.get_by_role("button", name="More", exact=True).first.click()
+                media_locator(page, ".mu-menu").get_by_role(
+                    "menuitem", name=choice, exact=True
+                ).click()
+
+            def open_album(tracks):
+                for index in range(2):
+                    my_music("Albums")
+                    expect(cards).to_have_count(2)
+                    cards.nth(index).locator(".mu-open").click()
+                    expect(rows).not_to_have_count(0)
+                    if rows.count() == tracks:
+                        return
+                raise AssertionError(f"No album of {tracks} tracks")
+
+            def save_queue(name):
+                media_locator(page, ".mu-queue").get_by_role(
+                    "button", name="Save as a playlist"
+                ).click()
+                dialog = media_locator(page, "dialog[open]")
+                dialog.get_by_role("button", name="+ New playlist").click()
+                dialog.get_by_label("Name").fill(name)
+                with page.expect_response(
+                    lambda r: "/api/media/playlists" in r.url and r.request.method == "POST"
+                ) as saved:
+                    dialog.get_by_role("button", name="Create", exact=True).click()
+                assert saved.value.ok
+
+            my_music("Artists")
+            artists = media_locator(page, ".mu-grid .mu-artist")
+            expect(artists).to_have_text([re.compile("Daft Punk")])
+            assert video.get_attribute("src") == source
+            my_music("Tracks")
+            expect(rows).to_have_count(3)
+            expect(rows.first).to_contain_text("Daft Punk")
+            open_album(2)
+            open_album(1)
+            media_locator(page, ".mu-head").get_by_role("button", name="Play", exact=True).click()
             page.wait_for_function("() => document.querySelector('#media-audio').currentTime > 0")
+            expect(bar).to_be_visible()
+            expect(page.locator("#media-player-shell")).to_be_hidden()
+            audio.evaluate("node => node.pause()")
+            bar.get_by_role("button", name="Queue", exact=True).click()
+            expect(queue).to_have_count(1)
+            # A removal decided on an older queue is refused, never applied to another track.
+            shell_navigate(page, "setup")
+            expect(page.locator("#media-player-shell")).to_be_visible()
             player_locator(page, "#player-options").click()
             player_locator(page, "#player-queue-details summary").click()
             expect(player_locator(page, "#player-queue li")).to_have_count(1)
-            page.locator("#media-audio").evaluate("node => node.pause()")
             player_locator(page, "#player-queue li button").last.evaluate(
                 "node => window.staleRemove = node.onclick"
             )
             player_locator(page, "#player-menu-close").click()
-            media_locator(page, ".media-card").filter(has_text="1 track").get_by_role(
-                "button", name="Add to queue"
-            ).click()
-            expect(player_locator(page, "#player-queue li")).to_have_count(2)
+            shell_navigate(page, "media")
+            more(media_locator(page, ".mu-head"), "Add to queue")
+            expect(queue).to_have_count(2)
+            shell_navigate(page, "setup")
             player_locator(page, "#player-options").click()
             player_locator(page, "#player-queue").evaluate("() => window.staleRemove()")
             expect(player_locator(page, "#player-error")).to_contain_text("queue changed")
             expect(player_locator(page, "#player-queue li")).to_have_count(2)
-            player_locator(page, "#player-queue li").nth(1).get_by_role(
-                "button", name="Remove"
-            ).click()
-            expect(player_locator(page, "#player-queue li")).to_have_count(1)
-            assert page.locator("#media-audio").evaluate("node => node.paused") is True
-
-            def save_playlist(control):
-                with page.expect_response(
-                    lambda r: "/api/media/playlists" in r.url and r.request.method == "POST"
-                ) as saved:
-                    control.click()
-                assert saved.value.ok
-
-            page.once("dialog", lambda dialog: dialog.accept("Evening listening"))
-            save_playlist(player_locator(page, "#player-playlist-save"))
-            expect(media_locator(page, "#media-playlist-list")).to_contain_text("Evening listening")
+            player_locator(page, "#player-menu-close").click()
+            shell_navigate(page, "media")
+            queue.nth(1).get_by_role("button", name=re.compile("^Remove")).click()
+            expect(queue).to_have_count(1)
+            assert audio.evaluate("node => node.paused") is True
+            save_queue("Evening listening")
             cache_check = page.evaluate("""async () => {
               const owner = playerPlaylistsClient, queue = [...media.queue];
               try {
@@ -851,7 +875,7 @@ def test_media_playback_survives_browsing_and_contextual_chat(tmp_path):
                 const snapshot = mediaPlayerSnapshot();
                 let error = '';
                 try { await mediaPlayerControl({...snapshot, action:'playlist-load',
-                  values:{id:playerPlaylists[0].id}});
+                  values:{id:'any'}});
                 } catch (failure) { error = failure.message; }
                 return {hidden:snapshot.playlists.length === 0, error,
                   unchanged:JSON.stringify(queue) === JSON.stringify(media.queue)};
@@ -859,80 +883,46 @@ def test_media_playback_survives_browsing_and_contextual_chat(tmp_path):
             }""")
             assert cache_check["hidden"] and cache_check["unchanged"]
             assert "this client" in cache_check["error"]
-            player_locator(page, "#player-menu-close").click()
-            if screenshots:
-                page.evaluate("window.scrollTo(0, 0)")
-                page.screenshot(path=str(Path(screenshots) / "media-music-albums.png"))
-            music_nav.get_by_role("button", name="Artists", exact=True).click()
-            expect(media_locator(page, ".media-artist-card")).to_have_count(1)
-            if screenshots:
-                page.screenshot(path=str(Path(screenshots) / "media-music-artists.png"))
-            music_nav.get_by_role("button", name="Tracks", exact=True).click()
-            expect(media_locator(page, ".media-track-row")).to_have_count(3)
-            media_locator(page, ".media-track-row").first.get_by_role(
-                "button", name="Add to queue"
-            ).click()
-            expect(media_locator(page, "#media-show-queue")).to_have_text("Playback queue · 2")
-            assert page.locator("#media-audio").evaluate("node => node.paused") is True
+            my_music("Tracks")
+            expect(rows).to_have_count(3)
+            more(rows.first, "Add to queue")
+            expect(queue).to_have_count(2)
+            assert audio.evaluate("node => node.paused") is True
             # Paused music leaves its bar behind when switching to Video, and finds it again.
-            expect(page.locator("#media-player-shell")).to_be_visible()
             media_option(page, "#media-video-tab").click()
             expect(page.locator("#media-frame")).to_be_visible()
+            expect(bar).to_have_count(0)
             expect(page.locator("#media-player-shell")).to_be_hidden()
             media_option(page, "#media-music-tab").click()
-            expect(page.locator("#media-frame")).to_be_visible()
-            expect(page.locator("#media-player-shell")).to_be_visible()
-            music_nav.get_by_role("button", name="Tracks", exact=True).click()
-            expect(media_locator(page, ".media-track-row")).to_have_count(3)
+            expect(bar).to_be_visible()
             if screenshots:
+                my_music("Tracks")
                 page.screenshot(path=str(Path(screenshots) / "media-music-tracks.png"))
-                page.frame_locator("#shell-navigation-frame").locator("#theme").select_option(
-                    "light"
-                )
-                page.wait_for_timeout(250)
-                page.screenshot(path=str(Path(screenshots) / "media-music-light.png"))
-                page.frame_locator("#shell-navigation-frame").locator("#theme").select_option(
-                    "dark"
-                )
-                page.wait_for_timeout(250)
-                media_locator(page, "#media-center-mode").click()
-                page.wait_for_function(
-                    "() => document.fullscreenElement === document.documentElement"
-                )
-                music_nav.get_by_role("button", name="Albums", exact=True).click()
-                expect(media_locator(page, "#media-results article")).to_have_count(2)
-                page.screenshot(path=str(Path(screenshots) / "media-music-center.png"))
-                media_locator(page, "#media-center-mode").click()
-                page.wait_for_function("() => document.fullscreenElement === null")
-            music_nav.get_by_role("button", name="Tracks", exact=True).click()
-            media_locator(page, ".media-track-row").filter(has_text="Aerodynamic").get_by_role(
-                "button", name="Add to queue"
-            ).click()
-            expect(media_locator(page, "#media-show-queue")).to_have_text("Playback queue · 3")
-            media_locator(page, "#media-playlist-name").fill("Full listening")
-            save_playlist(media_locator(page, "#media-save-playlist button"))
-            expect(media_locator(page, "#media-playlist-list")).to_contain_text("Full listening")
+            my_music("Tracks")
+            more(rows.filter(has_text="Aerodynamic").first, "Add to queue")
+            expect(queue).to_have_count(3)
+            save_queue("Full listening")
+            my_music("Playlists")
+            expect(media_locator(page, ".mu-page")).to_contain_text("Full listening")
             page.wait_for_timeout(1300)
             page.reload()
             shell_navigate(page, "media")
             media_option(page, "#media-music-tab").click()
-            expect(page.locator("#media-frame")).to_be_visible()
-            expect(media_locator(page, "#media-playlist-list")).to_contain_text("Evening listening")
-            expect(media_locator(page, "#media-show-queue")).to_have_text("Playback queue · 3")
+            my_music("Playlists")
+            expect(media_locator(page, ".mu-page")).to_contain_text("Evening listening")
+            expect(bar).to_be_visible()
+            bar.get_by_role("button", name="Queue", exact=True).click()
+            expect(queue).to_have_count(3)
             assert not player_locator(page, "#player-queue-details").evaluate("node => node.open")
-            expect(media_locator(page, "#media-save-playlist button")).to_be_enabled()
-            media_locator(page, "#media-playlist-name").fill("Restored listening")
-            save_playlist(media_locator(page, "#media-save-playlist button"))
-            expect(media_locator(page, "#media-playlist-list")).to_contain_text(
-                "Restored listening"
-            )
-            # A saved queue belongs to its playback client even while browsing another.
+            save_queue("Restored listening")
+            # The queue belongs to its playback client: another client's page cannot keep it.
             media_option(page, "#media-client").select_option("other")
-            expect(media_option(page, "#media-music-tab")).to_be_visible()
             media_option(page, "#media-music-tab").click()
-            media_locator(page, "#media-playlist-name").fill("Original client queue")
-            save_playlist(media_locator(page, "#media-save-playlist button"))
-            assert "Original client queue" in [
+            expect(media_locator(page, ".mu-page")).not_to_contain_text("Evening listening")
+            expect(
+                media_locator(page, ".mu-queue").get_by_role("button", name="Save as a playlist")
+            ).to_have_count(0)
+            assert "Restored listening" in [
                 p["name"]
                 for p in page.request.get(
                     f"http://127.0.0.1:{port}/api/media/playlists?client_id=default"

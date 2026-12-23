@@ -201,6 +201,8 @@ def test_every_existing_route_without_a_declaration_is_the_owners(server):
         "/api/media/previews/{preview_id}",
         "/api/media/previews/{preview_id}/stream",
         "/api/media/playlists",
+        "/api/media/playlists/export",
+        "/api/media/playlists/import",
         "/api/media/playlists/match",
         "/api/media/music",
         "/api/media/music/favourites",

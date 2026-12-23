@@ -13,7 +13,7 @@ const mediaPreview=id=>host("preview",{media_id:id});
 const mediaToggleChat=async()=>{await mediaSelectionChanged(media.selected);return host("chat",{selected_ids:media.selected?[media.selected.id]:[]})};
 function mediaSelectionChanged(row){
   return guard(async()=>{
-    await host("context",{kind:media.kind,view:media.view,q:$("media-search").value,...Object.fromEntries(["genre","year","language","availability"].map(key=>[key,$(`media-${key}`).value]))});
+    await host("context",{kind:media.kind,view:MUSIC_INSIDE[media.view]||media.view,q:$("media-search").value,...Object.fromEntries(["genre","year","language","availability"].map(key=>[key,$(`media-${key}`).value]))});
     await host("selection",{selected_ids:row&&!row.tracker&&!row.film?[row.id]:[]}); // a tracker film is not in the library
   });
 }

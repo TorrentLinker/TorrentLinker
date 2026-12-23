@@ -78,17 +78,16 @@ def test_the_owner_turns_the_lookup_on_checks_an_album_and_sees_what_is_missing(
             media.locator('[data-media-music-view="albums"]').click()
             expect(checks).to_be_hidden()
 
-            expect(media.locator(".music-partial")).to_have_text(["5 of 6 tracks"])
-            media.get_by_role("button", name="Incomplete 1").click()
-            expect(media.locator(".media-music-card")).to_have_count(1)
-            media.locator(".media-music-card .media-poster-button").click()
-            expect(media.locator("#media-details li.missing")).to_contain_text("Night Ferry")
+            expect(media.locator(".mu-grid .mu-partial")).to_have_text(["5 of 6 tracks"])
+            media.get_by_role("button", name="Incomplete · 1").click()
+            expect(media.locator(".mu-grid .mu-card")).to_have_count(1)
+            media.locator(".mu-grid .mu-open").click()
+            expect(media.locator(".mu-tracks li.missing")).to_contain_text("Night Ferry")
             media.get_by_role("button", name="Search for the album").click()
             query = page.frame_locator("iframe[src*='search/view.html']").locator("#search-query")
             expect(query).to_have_value("The Tides Harbour Songs")
 
             shell_navigate(page, "media")
-            media.locator(".media-music-card .media-poster-button").click()
             media.get_by_role("button", name=re.compile("Other edition")).click()
             expect(media.locator(".music-why")).to_have_text("Edition to choose")
             assert errors == []

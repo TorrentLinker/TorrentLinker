@@ -3740,6 +3740,24 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
             )
         return found
 
+    def playlist_left(self, client_id, identifier, media_ids, *, account=OWNER, viewer=""):
+        """`media_ids` without the tracks of this saved playlist whose files are gone: they must
+        not keep it from being changed. Any other unknown track is still refused."""
+        if not identifier:
+            return media_ids
+        with self.reading() as db:
+            row = db.execute(
+                "SELECT items FROM media_playlists WHERE client=? AND id=? AND account=?"
+                " AND viewer=?",
+                (client_id, identifier, account, viewer),
+            ).fetchone()
+            saved = set(json.loads(row["items"])) if row else set()
+            here = {
+                r["id"]
+                for r in db.execute("SELECT id FROM media_items WHERE client=?", (client_id,))
+            }
+        return [item for item in media_ids if item in here or item not in saved]
+
     def save_playlist(
         self,
         client_id,
