@@ -284,6 +284,14 @@ A replacement is ready when its completed download and its entry in the assigned
 A standing wish for a title (film, series and its seasons, artist or album, book or author, adult title, comic series) that keeps looking for releases on every Indexer, and upgrades them until a cutoff when its Switch says so (ADR-0034). The Owner's follows may download on their own; a Member's follow is Suivre la série.
 _Avoid_: Monitor, watchlist, subscription (an RSS rule)
 
+**Missing Album**:
+An album of a followed artist, of the types its Follow takes, that the Library does not have, from MusicBrainz's list read weekly. The Owner may ask the Follow for it; until then an old one is only shown.
+_Avoid_: Wanted album, discography gap
+
+**Automatic Playlist**:
+A playlist of rules (genre, artist, year, favourites) instead of chosen tracks, worked out from the Library each time it is opened.
+_Avoid_: Smart playlist, dynamic playlist
+
 **Switch**:
 An option on an existing feature that makes it behave like Sonarr, Radarr or the apps around them: Download automatically, Episodes as they air, Upgrade automatically, Try another release, Each title keeps its library, Trust release names, Link into the library, Keep my naming, Unpack on completion, Cross-seed on completion. Off by default; an Import ticks them for a migrating user.
 _Avoid_: Mode, compatibility setting

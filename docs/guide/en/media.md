@@ -91,6 +91,16 @@ The desktop player uses the codecs available to QtMultimedia. Its audio and subt
 
 Configure a model connection in Assistant settings before sending a message. You can open the panel and browse your library without a model connection.
 
+## Browse films, series and albums on the tracker
+
+*From the next version after beta.52*, **On the tracker** in the web app is one page for films, series and, for the Owner, music albums. Open it from the bar at the top of **Media**. The desktop application keeps the page described in the next section.
+
+- Search a title, an actor, a director or an artist. Choosing a person shows everything they are in.
+- **Browse by genre** opens a genre. Without a search, rows show what is new, most shared and well rated.
+- **Filters** narrows the grid by genre, year, language, quality and rating. **Hide what I have** leaves out what your library already holds.
+
+A film or series opens the same panel as before, with its releases. The names of its actors and director lead to their other titles. The Owner downloads an album from its card. If nothing fits, **Search every tracker in Search** passes your words to the Search page.
+
 ## Films on the tracker
 
 The Home and Films views add a row of films only, **On the tracker**, right after your recent additions, and the Owner also gets **Better versions on the tracker**. **On the tracker** lists every film c411 seeds, one poster per film with its releases grouped, drawn from the Catalogue: **See all** opens its page of rows, **New on the tracker**, **Most shared**, then one row per genre. A grid always shows one genre: **See all** on a genre row opens it, the small line **On the tracker · Genre** switches genre, **Narrow with…** keeps films of two genres, and the sort offers new, most shared, year and title. The grid loads from the server as you scroll, with **Load more** as a fallback; searching looks at the French title, the original title and the release names. A film with no TMDb match yet shows its title on a plain poster; a background job identifies each film once (poster, synopsis, genres, runtime and Age Rating), then only new Catalogue entries. The Owner's films already in the Library carry an **In the Library** badge; films the job cannot identify, or whose year the release does not name, stay with the Owner (**Not identified**).
@@ -121,11 +131,33 @@ If preview reports that sequential mode is disabled, enable it in qBittorrent an
 
 On desktop it plays the file while it downloads, like qBittorrent's preview: it reads only verified pieces, and when playback catches up with the download it waits for the next pieces, then carries on. In the web player the byte window stays fixed until **Refresh preview**. Films and series TorrentLinker sends download in order, first and last pieces first. Turn this off under **Settings → Download Folders → Download films and series in order**. Other Torrent Clients and multi-file torrents do not have a proven preview layout yet. Files using qBittorrent's `.!qB` suffix are included. A format that needs the missing end of the file can remain unplayable until more is downloaded. Preview does not transcode or read download gaps.
 
-## Music queue and playlists
+## Listen to your music
 
-Open **Music → Tracks** to choose individual tracks. **Add to queue** builds the playback queue; enter a playlist name and choose **Save playlist** to keep it. This queue is separate from the Download Queue.
+*From the next version after beta.52*, **Media → Music** in the web app has a home page, a player that stays with you and full playlist management. The desktop application keeps its **Albums**, **Artists** and **Tracks** lists, with **Add to queue** and **Save playlist**.
 
-![Music tracks, playback queue and playlist controls](../images/en/media-music-tracks.png)
+- **Home** shows shortcuts, a **Mix** that shuffles your music, your artists, recently added albums and, once you have listened to something, what you played recently, what you play most and what you have not played for a long time.
+- **My music** holds your playlists, albums, artists and tracks, with a filter and a sort.
+- **On the tracker** opens [the Trackers' albums](#browse-films-series-and-albums-on-the-tracker).
+
+![Music home page with shortcuts, artists and the player](../images/en/media-music-home.png)
+
+The player stays at the bottom while you browse, also over films. It has shuffle, repeat, volume and the heart that adds a track to **Favourites**. Open **Queue** to reorder or remove what comes next, or to choose **Save as a playlist**. On a phone, tap the bar for the full-screen player. Music is played as it is, never converted: when the browser cannot read a format, such as WMA, choose **Open the file in another player**.
+
+This playback queue is separate from the Download Queue.
+
+### Make and manage playlists
+
+In **My music → Playlists**, choose **New playlist**, or **Add to a playlist…** in the **⋯** menu of a track, an album or an artist. In a playlist:
+
+- Drag a track by its handle to move it, or use the arrow keys. Tick several tracks to move or remove them together. **Undo** reverses the last change.
+- **Suggestions from your library** adds tracks close to those already there.
+- The **⋯** menu renames, duplicates or deletes the playlist. **Export (.m3u8)** saves it for another player, and **Import a file (.m3u8)…** reads one, keeping the tracks your library has.
+
+An **Automatic playlist** fills itself with the tracks that follow your rules: genre, artist, release year or favourites. It stays up to date when music is added.
+
+![A playlist with its tracks, their hearts and handles](../images/en/media-music-playlist.png)
+
+Playlists, favourites and what you played belong to your account, or to the Viewer on a Shared Screen. Deleting a playlist never deletes files.
 
 ## Complete your albums
 

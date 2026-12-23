@@ -72,6 +72,16 @@ ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=24 -t 1 -c:v h264_videot
 
 Si le serveur tourne dans un conteneur, suivez le [guide GPU de Docker Desktop](web-docker.md#accès-au-gpu-pour-la-lecture).
 
+## Parcourir films, séries et albums sur le tracker
+
+*À partir de la version qui suit la bêta 52*, **Sur le tracker** est dans l’application web une seule page pour les films, les séries et, pour le propriétaire, les albums de musique. Ouvrez-la depuis la barre en haut de **Médias**. L’application de bureau garde la page décrite dans la section suivante.
+
+- Cherchez un titre, un acteur, un réalisateur ou un artiste. Choisir une personne montre tout ce où elle apparaît.
+- **Parcourir par genre** ouvre un genre. Sans recherche, des rangées montrent les nouveautés, les plus partagés et les mieux notés.
+- **Filtres** restreint la grille par genre, année, langue, qualité et note. **Masquer ce que j’ai** retire ce que votre bibliothèque possède déjà.
+
+Un film ou une série ouvre la même fiche qu’avant, avec ses releases. Les noms des acteurs et du réalisateur mènent à leurs autres titres. Le propriétaire télécharge un album depuis sa carte. Si rien ne convient, **Chercher sur tous les trackers dans Recherche** reprend vos mots dans la page Recherche.
+
 ## Films sur le tracker
 
 Les vues Accueil et Films ajoutent une rangée de films seulement, **Sur le tracker**, juste après vos ajouts récents ; le propriétaire a aussi **Meilleures versions sur le tracker**. **Sur le tracker** liste tous les films que c411 partage, une affiche par film avec ses releases regroupées, d'après le Catalogue : **Tout voir** ouvre sa page de rangées, **Nouveautés sur le tracker**, **Les plus partagés**, puis une rangée par genre. Une grille montre toujours un seul genre : **Tout voir** sur une rangée de genre l'ouvre, la petite ligne **Sur le tracker · Genre** change de genre, **Affiner avec…** garde les films de deux genres, et le tri propose nouveautés, plus partagés, année et titre. La grille se charge depuis le serveur en défilant, avec **Afficher la suite** en secours ; la recherche porte sur le titre français, le titre original et les noms de release. Un film sans correspondance TMDb s'affiche pour l'instant sur une affiche simple avec son titre ; une tâche de fond identifie chaque film une fois (affiche, synopsis, genres, durée et classification d'âge), puis seulement les nouvelles entrées du Catalogue. Pour le propriétaire, les films déjà dans la bibliothèque portent le badge **Dans la bibliothèque** ; les films que la tâche ne sait pas identifier, ou dont la release n'indique pas l'année, restent chez le propriétaire (**Non identifié**).
@@ -95,6 +105,34 @@ Le validateur approuve ou refuse les suivis dans **Demandes → Suivis de série
 Pour un téléchargement qBittorrent à fichier vidéo unique en mode séquentiel, le bouton **Prévisualiser la partie téléchargée** est directement accessible sur la carte, la fiche principale et les choix d’épisodes ou de versions. Il reste disponible dans les détails. Les autres clients ne proposent pas cette action : le téléchargement séquentiel ne suffit pas à garantir une prévisualisation sûre.
 
 Le lecteur vérifie les pièces disponibles avant de lire. Sur le bureau, il attend les nouvelles pièces ; sur le web, utilisez **Actualiser l’aperçu** pour étendre la portion accessible. Une vérification de hash en cours, un début de fichier non téléchargé ou un torrent multifichier peuvent empêcher l’aperçu. Consultez le [tableau des clients](clients.md#compatibilité-des-clients).
+
+## Écouter votre musique
+
+*À partir de la version qui suit la bêta 52*, **Médias → Musique** a dans l’application web une page d’accueil, un lecteur qui vous suit et une vraie gestion des playlists. L’application de bureau garde ses listes **Albums**, **Artistes** et **Pistes**.
+
+- **Accueil** montre des raccourcis, un **Mix** qui lit votre musique en aléatoire, vos artistes, les albums ajoutés récemment et, dès que vous avez écouté quelque chose, vos écoutes récentes, les plus fréquentes et ce que vous n’avez pas écouté depuis longtemps.
+- **Ma musique** réunit vos playlists, albums, artistes et pistes, avec un filtre et un tri.
+- **Sur le tracker** ouvre [les albums des trackers](#parcourir-films-séries-et-albums-sur-le-tracker).
+
+![Accueil de la musique avec les raccourcis, les artistes et le lecteur](../images/media-music-home.png)
+
+Le lecteur reste en bas pendant que vous naviguez, même au-dessus des films. Il propose la lecture aléatoire, la répétition, le volume et le cœur qui range une piste dans **Favoris**. Ouvrez **File de lecture** pour réordonner ou retirer la suite, ou pour choisir **Enregistrer en playlist**. Sur un téléphone, touchez la barre pour passer en plein écran. La musique est lue telle quelle, jamais convertie : si le navigateur ne sait pas lire un format, comme le WMA, choisissez **Ouvrir le fichier dans un autre lecteur**.
+
+Cette file de lecture n’a pas de lien avec la file de téléchargement.
+
+### Créer et gérer des playlists
+
+Dans **Ma musique → Playlists**, choisissez **Nouvelle playlist**, ou **Ajouter à une playlist…** dans le menu **⋯** d’une piste, d’un album ou d’un artiste. Dans une playlist :
+
+- Glissez une piste par sa poignée pour la déplacer, ou utilisez les flèches du clavier. Cochez plusieurs pistes pour les déplacer ou les retirer ensemble. **Annuler** défait le dernier changement.
+- **Suggestions de votre bibliothèque** ajoute des pistes proches de celles déjà présentes.
+- Le menu **⋯** renomme, duplique ou supprime la playlist. **Exporter (.m3u8)** l’enregistre pour un autre lecteur ; **Importer un fichier (.m3u8)…** en lit une et garde les pistes que votre bibliothèque possède.
+
+Une **playlist automatique** se remplit avec les pistes qui suivent vos règles : genre, artiste, année de sortie ou favoris. Elle reste à jour quand de la musique arrive.
+
+![Une playlist avec ses pistes, leurs cœurs et leurs poignées](../images/media-music-playlist.png)
+
+Les playlists, les favoris et les écoutes appartiennent à votre compte, ou au spectateur sur un écran partagé. Supprimer une playlist ne supprime jamais de fichiers.
 
 ## Compléter vos albums
 

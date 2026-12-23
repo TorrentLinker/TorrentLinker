@@ -104,7 +104,10 @@ WEB_FILES = {
     ("web-active-players", "en"): "web-active-players-en.png",
     ("web-active-players", "fr"): "web-active-players-fr.png",
     ("c411-owner-notification", "fr"): "./c411-owner-notification-fr.png",
-    ("media-music-tracks", "en"): "en/media-music-tracks.png",
+    ("media-music-home", "en"): "en/media-music-home.png",
+    ("media-music-home", "fr"): "./media-music-home.png",
+    ("media-music-playlist", "en"): "en/media-music-playlist.png",
+    ("media-music-playlist", "fr"): "./media-music-playlist.png",
     ("book-follow", "en"): "en/book-follow.png",
     ("book-follow", "fr"): "./book-follow.png",
     ("web-archive-confirmation", "en"): "web-archive-confirmation-en.png",
@@ -578,7 +581,7 @@ def scenarios(folder):
     guide_scenarios.radarr_preview(root / "radarr", shoot)
     guide_scenarios.active_players(root / "players", shoot)
     guide_scenarios.c411_notice(root / "notice", shoot)
-    guide_scenarios.music_tracks(root / "music", shoot)
+    guide_scenarios.music_pages(root / "music", shoot)
 
 
 EXTRAS = {"community": community, "catalogue": catalogue_fetch}

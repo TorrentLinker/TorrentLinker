@@ -97,7 +97,11 @@ def settle(page: Page, seconds: float = 1.0) -> None:
     page.wait_for_load_state("networkidle")
     for frame in page.frames:
         frame.evaluate(
-            "async () => { await Promise.all([...document.images].map(i => i.decode().catch(() => 0))); }"
+            # A lazy image out of view never loads, so its decoding would never end.
+            """async () => {
+                const shown = [...document.images].map(i => i.decode().catch(() => 0));
+                await Promise.race([Promise.all(shown), new Promise(r => setTimeout(r, 3000))]);
+            }"""
         )
     for frame in page.frames:
         frame.evaluate("() => window.scrollTo(0, 0)")
@@ -664,70 +668,106 @@ def c411_notice(root: Path, shoot: Callable[..., None]) -> None:
         shoot(page, "fr", "c411-owner-notification", pause=0)
 
 
-def music_tracks(root: Path, shoot: Callable[..., None]) -> None:
-    """Media → Music → Tracks with generated tracks of real lengths, a queue and a playlist."""
+def album_cover(path: Path, number: int) -> None:
+    """A drawn cover: a sky, a sun and hills, in the colours of its number."""
+    from colorsys import hls_to_rgb
+
+    from PIL import Image, ImageDraw
+
+    def colour(hue: float, light: float) -> tuple[int, ...]:
+        return tuple(int(part * 255) for part in hls_to_rgb(hue % 1, light, 0.45))
+
+    hue = number * 0.17 + 0.05
+    image = Image.new("RGB", (500, 500), colour(hue, 0.82))
+    draw = ImageDraw.Draw(image)
+    left = 60 + number * 97 % 300
+    draw.ellipse((left, 70, left + 110, 180), fill=colour(hue + 0.5, 0.6))
+    for layer in range(4):
+        step = 90 + 37 * ((number + layer) % 4)
+        hills = [(x, 260 + layer * 55 + abs(x % step - step / 2) * 0.6) for x in range(0, 501, 10)]
+        draw.polygon([(0, 500), *hills, (500, 500)], fill=colour(hue, 0.6 - layer * 0.12))
+    image.save(path, "PNG")
+
+
+def music_pages(root: Path, shoot: Callable[..., None]) -> None:
+    """Media → Music: its home page, then a playlist, with made-up albums and drawn covers."""
     import wave
 
     import httpx
-    from mutagen.id3 import TALB, TIT2, TPE1, TRCK
+    from mutagen.id3 import TALB, TCON, TDRC, TIT2, TPE1, TRCK
     from mutagen.wave import WAVE
 
-    from tests.shell_support import media_option
-    from tests.test_media_api import login, scan
+    from tests.test_media_api import login
+    from tests.test_media_api import scan as scan_media
     from torrentlinker.config import Settings
     from torrentlinker.domain import ContentKind, LibraryFolder
     from torrentlinker.web.app import create_app
 
-    music, config = root / "Music", root / "config"
-    for folder in (music, config):
-        folder.mkdir(parents=True)
-    tracks = (
-        ("Example Album", "First Track", 1, 215),
-        ("Example Album", "Second Track", 2, 187),
-        ("Another Album", "Third Track", 1, 243),
+    music = root / "Music"
+    music.mkdir(parents=True)
+    albums = (
+        ("The Tides", "Harbour Songs", "Folk", "1998", ("Low Water", "Night Ferry", "Lanterns")),
+        ("The Tides", "Second Light", "Folk", "2004", ("Breakwater", "Salt on Glass")),
+        ("King Echo", "Dub Plates", "Dub", "1979", ("Version One", "Version Two")),
+        ("Nora Vale", "Small Hours", "Jazz", "2011", ("Last Train", "Blue Kitchen")),
+        ("Nora Vale", "Paper Moons", "Jazz", "2016", ("Paper Moons", "Slow Rain")),
+        ("Copper Lane", "Signal Fires", "Rock", "1987", ("Signal Fires", "Long Road")),
+        ("Owls at Noon", "Daylight", "Electronic", "2020", ("Daylight", "Glasshouse")),
+        ("Marée Basse", "Grand Large", "Folk", "2019", ("Grand Large", "Les Digues")),
     )
-    for album, title, number, seconds in tracks:
-        path = music / f"{album} {number}.wav"
-        with wave.open(str(path), "wb") as track:
-            track.setparams((1, 1, 4000, 0, "NONE", "not compressed"))
-            track.writeframes(bytes([128]) * 4000 * seconds)
-        tagged = WAVE(path)
-        tagged.add_tags()
-        for frame in (
-            TPE1(text="Example Artist"),
-            TALB(text=album),
-            TIT2(text=title),
-            TRCK(text=str(number)),
-        ):
-            tagged.tags.add(frame)
-        tagged.save()
-    Settings(library_folders=[LibraryFolder(music, kind=ContentKind.MUSIC)]).save(
-        config / "settings.json"
-    )
-    app = create_app(config, password=PASSWORD, roots=(music,), monitor_verifications=False)
-    app.state.agent_service.setup.secrets.update({"indexer-api-key": "example-key"})
-    with browsing(app, root, "en", size=(1280, 900)) as page:
-        base = page.url.split("#")[0].rstrip("/")
-        with httpx.Client(base_url=base) as api:
-            login(api)
-            scan(api)
-        page.reload()
-        shell_navigate(page, "media")
-        media_option(page, "#media-music-tab").click()
-        media = page.frame_locator("#media-frame")
-        nav = media.get_by_role("navigation", name="Music browsing")
-        nav.get_by_role("button", name="Tracks", exact=True).click()
-        rows = media.locator(".media-track-row")
-        expect(rows).to_have_count(3)
-        rows.first.get_by_role("button", name="Play").click()
-        page.wait_for_function("() => document.querySelector('#media-audio').currentTime > 0")
-        page.locator("#media-audio").evaluate("node => node.pause()")
-        rows.nth(1).get_by_role("button", name="Add to queue").click()
-        media.get_by_placeholder("Playlist name").fill("Evening listening")
-        with page.expect_response(
-            lambda r: "/api/media/playlists" in r.url and r.request.method == "POST"
-        ):
-            media.get_by_role("button", name="Save playlist").click()
-        media.get_by_text("Evening listening").first.wait_for()
-        settle(page)
-        shoot(page, "en", "media-music-tracks", pause=0)
+    for n, (artist, album, genre, year, titles) in enumerate(albums):
+        (music / album).mkdir()
+        album_cover(music / album / "cover.png", n)
+        for number, title in enumerate(titles, 1):
+            path = music / album / f"{number:02} {title}.wav"
+            with wave.open(str(path), "wb") as track:
+                track.setparams((1, 1, 4000, 0, "NONE", "not compressed"))
+                track.writeframes(bytes([128]) * 4000 * (170 + n * 7 + number * 23))
+            tagged = WAVE(path)
+            tagged.add_tags()
+            for frame in (
+                TPE1(text=artist),
+                TALB(text=album),
+                TCON(text=genre),
+                TDRC(text=year),
+                TIT2(text=title),
+                TRCK(text=str(number)),
+            ):
+                tagged.tags.add(frame)
+            tagged.save()
+    for language, listening in (("en", "Evening listening"), ("fr", "Écoute du soir")):
+        config = root / f"config-{language}"
+        config.mkdir()
+        Settings(library_folders=[LibraryFolder(music, kind=ContentKind.MUSIC)]).save(
+            config / "settings.json"
+        )
+        app = create_app(config, password=PASSWORD, roots=(music,), monitor_verifications=False)
+        app.state.agent_service.setup.secrets.update({"indexer-api-key": "example-key"})
+        with browsing(app, root, language, size=(1280, 900)) as page:
+            base = page.url.split("#")[0].rstrip("/")
+            with httpx.Client(base_url=base, headers={"X-TorrentLinker": "1"}) as api:
+                login(api)
+                scan_media(api)
+                tracks = api.get("/api/media/music", params={"client_id": "default"}).json()
+                ids = [t[0] for a in tracks["albums"] for t in a["tracks"]]
+                body = {"client_id": "default", "name": listening, "media_ids": ids[2:9]}
+                assert api.post("/api/media/playlists", json=body).is_success
+            page.goto(f"{base}/#/media/music")
+            page.reload()
+            media = page.frame_locator("#media-frame")
+            media.locator(".ma-quick").first.wait_for()
+            media.locator('[data-media-music-view="albums"]').click()
+            media.locator(".mu-grid .mu-open").nth(3).click()
+            media.locator(".mu-tracks .mu-t").first.click()
+            page.wait_for_function("() => document.querySelector('#media-audio').currentTime > 0")
+            page.locator("#media-audio").evaluate("node => { node.pause(); node.currentTime = 64 }")
+            media.locator('[data-media-music-view="home"]').click()
+            media.locator(".ma-quick").first.wait_for()
+            settle(page)
+            shoot(page, language, "media-music-home", pause=0)
+            media.locator('[data-media-music-view="albums"]').click()
+            media.locator(".ma-tabs button", has_text="Playlists").click()
+            media.locator(".mu-card", has_text=listening).locator(".mu-open").click()
+            media.locator(".mu-editable li").first.wait_for()
+            settle(page)
+            shoot(page, language, "media-music-playlist", pause=0)
