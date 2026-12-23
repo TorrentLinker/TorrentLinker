@@ -727,6 +727,9 @@ class TrackerRows:
         series = self.series_release_entry(infohash)  # type: ignore[attr-defined]
         if series is not None:
             return series
+        album = self.browse.album_release(infohash)  # type: ignore[attr-defined]
+        if album is not None:
+            return album
         raise ValueError("This tracker release is no longer suggested.")
 
     def tracker_poster_entries(self, client_id) -> list[dict[str, Any]]:

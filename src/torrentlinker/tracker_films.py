@@ -1209,6 +1209,17 @@ class TrackerFilms(TrackerRows, AgeRatings):
                 return cached[1]
             return self._film_index_build()
 
+    @staticmethod
+    def _listed_as(facts) -> list[tuple[str, ...]]:
+        """What tells that two listings of c411 are the same film."""
+        year = facts["year"] or ""
+        found: list[tuple[str, ...]] = []
+        if facts["poster"]:
+            found.append(("poster", year, facts["poster"]))
+        if year and facts["title"] and facts["original_title"]:
+            found.append(("title", year, plain(facts["title"]), plain(facts["original_title"])))
+        return found
+
     def _film_index_build(self) -> list[dict[str, Any]]:
         generation = self._films_generation
         with self._bulk() as db:
@@ -1223,23 +1234,41 @@ class TrackerFilms(TrackerRows, AgeRatings):
                 )
             }
         films: dict[str, dict[str, Any]] = {}
+        # Release names spell one film several ways ("Dune", "Dune Part One"): what c411 lists
+        # with the same poster, or the same two titles, and the same year is one film. Those
+        # TMDb identified come first, and two TMDb ids are never one film.
+        works = {tkey: self._listed_as(facts) for tkey, facts in c411s.items()}
+        known: dict[tuple[str, ...], dict[str, Any]] = {}
+        releases.sort(key=lambda r: not (r["manual"] or r["tkey"] in titles))
         for row in releases:
             tmdb = row["manual"] or titles.get(row["tkey"], "")
             identifier = film_id(tmdb, row["tkey"], row["tracker"], row["infohash"])
+            listed = c411s.get(row["tkey"])
             film = films.get(identifier)
+            same = [] if row["manual"] else works.get(row["tkey"], [])
+            if film is None and not tmdb:
+                film = next((known[k] for k in same if k in known), None)
+                if film is not None:
+                    films[identifier] = film
+                    film["ids"].add(identifier)
+                    # The same id whichever release is read first; TMDb's when it has one.
+                    film["id"] = min(film["ids"], key=lambda i: (not i.startswith("tmdb-"), i))
             if film is None:
                 # TMDb's facts, when it identified the film, take precedence over c411's.
                 meta = metas.get(tmdb)
-                facts = meta or c411s.get(row["tkey"])
+                facts = meta or listed
                 genres = json.loads(facts["genres"] or "[]") if facts else []
                 film = films[identifier] = {
                     "id": identifier,
+                    "ids": {identifier},
                     "tmdb": tmdb if meta else "",
                     "c411": "" if meta or not facts else row["tkey"],
                     "identified": bool(facts),
                     "credits": json.loads(facts["credits"])
                     if not tmdb and facts and facts["credits"]
                     else {},
+                    # What c411 says of its cast, whoever identified the film (tracker_browse).
+                    "listed": json.loads(listed["credits"]) if listed and listed["credits"] else {},
                     "title": (facts["title"] if facts else "") or row["title"] or row["name"],
                     "original_title": (facts["original_title"] if facts else "") or "",
                     "year": (facts["year"] if facts else "") or row["year"],
@@ -1251,6 +1280,8 @@ class TrackerFilms(TrackerRows, AgeRatings):
                     "poster": (facts["poster"] if facts else "") or "",
                     "releases": [],
                 }
+            for work in same:
+                known.setdefault(work, film)
             film["releases"].append(
                 {
                     "tracker": row["tracker"],
@@ -1265,7 +1296,8 @@ class TrackerFilms(TrackerRows, AgeRatings):
                     "download_url": row["download_url"],
                 }
             )
-        for film in films.values():
+        index = list({id(film): film for film in films.values()}.values())
+        for film in index:
             members = film["releases"]
             film["published_at"] = max((r["published_at"] or 0 for r in members), default=0)
             film["seeders"] = sum(r["seeders"] for r in members)
@@ -1279,7 +1311,6 @@ class TrackerFilms(TrackerRows, AgeRatings):
                 if title
             )
             film["genre_set"] = frozenset(film["genres"])
-        index = list(films.values())
         if generation == self._films_generation:
             self._films_cache = (generation, index)
         return index
@@ -1288,7 +1319,7 @@ class TrackerFilms(TrackerRows, AgeRatings):
         self, client_id, setup, identifier: str, stale_ok: bool = False
     ) -> dict[str, Any]:
         for film in self._film_index(stale_ok):
-            if film["id"] == identifier:
+            if identifier in film["ids"]:
                 return film
         raise KeyError(identifier)
 
@@ -1558,6 +1589,18 @@ class TrackerFilms(TrackerRows, AgeRatings):
                     film.pop(name, None)
         page["rows"] = [self._film_card(film, actor.owner) for film in page["rows"]]
         return page
+
+    def film_cards(self, setup, actor, films: list[tuple[dict[str, Any], bool]]) -> list[dict]:
+        """The cards of films already found, in their order, under the same rules as `_seen`."""
+        cards = []
+        for film, held in films:
+            row = self._film_row(setup, film, held, True)
+            row["quote"] = row["preselected"]["size"]
+            if not actor.owner:
+                for name in ("preselected", "releases", "below_threshold", "threshold"):
+                    row.pop(name, None)
+            cards.append(self._film_card(row, actor.owner))
+        return cards
 
     @staticmethod
     def film_traits(film: dict[str, Any]) -> tuple[bool, bool]:

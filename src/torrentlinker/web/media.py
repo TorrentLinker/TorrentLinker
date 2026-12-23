@@ -584,6 +584,10 @@ def media_routes(app, agent, assistant):
         series_scope(request, found["series_kind"])
         return found
 
+    from torrentlinker.web.tracker_browse import tracker_browse_routes
+
+    tracker_browse_routes(app, agent, target)
+
     @app.post("/api/media/tracker/{infohash}/download")
     def tracker_download(infohash: str, body: TrackerDownload, request: Request):
         from torrentlinker.library_replace import FinRule
@@ -861,7 +865,7 @@ def media_routes(app, agent, assistant):
         size: Literal["grid", "hero"] | None = None,
         v: str = "",
     ):
-        if not identifier.startswith(("tracker-", "film-", "tseries-")):
+        if not identifier.startswith(("tracker-", "film-", "tseries-", "album-")):
             client_id = item(request, client_id, identifier)
         elif (
             not (
@@ -872,6 +876,7 @@ def media_routes(app, agent, assistant):
                     or actor(request).holds(Permission.ANIME)
                 )
             )
+            or (identifier.startswith("album-") and not actor(request).owner)
             or (
                 identifier.startswith("film-")
                 and not media.film_visible(

@@ -169,6 +169,9 @@ def test_every_existing_route_without_a_declaration_is_the_owners(server):
         # Médias with visibility (#131).
         "/api/media",
         "/api/media/home",
+        "/api/media/explore",
+        "/api/media/explore/titles",
+        "/api/media/explore/search",
         "/api/media/tracker-films",
         "/api/media/tracker-films/landing",
         "/api/media/tracker-films/revision",

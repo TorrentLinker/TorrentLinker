@@ -33,6 +33,7 @@ from torrentlinker.film_names import FILM_PART, VOLUME, split_film_title, volume
 from torrentlinker.library_series import SeriesAliases, library_name, name_key
 from torrentlinker.media_usage import MediaUsage
 from torrentlinker.sqlite_support import migration
+from torrentlinker.tracker_browse import TrackerBrowse
 from torrentlinker.tracker_films import TrackerFilms
 from torrentlinker.tracker_series import TrackerSeries
 
@@ -463,6 +464,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         self.create_ratings()
         self.create_films()
         self.create_series()
+        self.browse = TrackerBrowse(self)
         self.forget_tr4ker()
         from torrentlinker.curated_catalogue import import_media
 
@@ -3354,6 +3356,8 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         return "asset:" + key
 
     def artwork(self, client_id, identifier, *, for_variant=False):
+        if identifier.startswith("album-"):
+            return self.browse.cover(identifier[6:])
         if identifier.startswith("film-"):
             return self.film_artwork(client_id, identifier[5:])
         if identifier.startswith("tracker-"):
