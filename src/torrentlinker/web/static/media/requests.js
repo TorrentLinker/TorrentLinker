@@ -5,8 +5,9 @@
    The server checks the Permissions and caps again; hiding is only presentation. */
 const requests = {rows: [], follows: [], following: [], household: [], quota: null, unread: 0, loaded: false, timer: 0, sequence: 0};
 const requestPermission = name => state.setup?.owner === false && (state.setup.permissions || []).includes(name);
-// An account holder (the Owner too, on the Web) also answers the asks of their Viewers.
-const requestsHolder = () => !!state.setup?.web && !state.setup.viewer && (state.setup.owner || requestPermission("request"));
+// An account holder (the Owner too, on the Web) also answers the asks of their Viewers. Without
+// Members there is nobody to ask, and the server has no such route.
+const requestsHolder = () => !!state.setup?.web && !!state.setup.members && !state.setup.viewer && (state.setup.owner || requestPermission("request"));
 const requestsShown = () => requestPermission("request") || requestPermission("wish") || requestsHolder();
 const requestStates = () => ({
   pending: [say("Pending", "En attente"), "wait"], accepted: [say("Accepted", "Acceptée"), ""], sent: [say("Accepted", "Acceptée"), ""],
@@ -65,9 +66,12 @@ function requestsWatch() {
 function requestsDrawer() {
   const root = $("media-requests"), header = element("div", undefined, "media-home-row-header");
   header.append(element("h2", say("My Requests", "Mes demandes")), button(say("Close", "Fermer"), () => { root.hidden = true; }, "quiet"));
+  // A refresh that comes while a title is typed leaves the cursor where it was.
+  const typed = document.activeElement?.closest?.("#media-requests .media-titles input"), cursor = typed && [typed.selectionStart, typed.selectionEnd];
   root.replaceChildren(header);
   if (requestPermission("request")) root.append(requestQuotaLine());
   if (requestTitleTypes().length) root.append(requestTitleSearch());
+  if (typed) { const input = root.querySelector(".media-titles input"); input?.focus({preventScroll: true}); input?.setSelectionRange(...cursor); }
   if (requests.follows.length) root.append(requestMyFollows());
   if (requests.household.length) root.append(householdSection());
   if (!requests.rows.length && state.setup?.owner === false) root.append(element("p", say("Your Requests will appear here.", "Vos demandes apparaîtront ici."), "media-row-note"));

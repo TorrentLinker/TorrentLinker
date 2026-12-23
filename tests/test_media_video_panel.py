@@ -176,12 +176,18 @@ def test_desktop_video_browsing_details_and_host_playback(qtbot, tmp_path, reque
                 "watched"
             ]
         )
-        js(
+        # The details are drawn again once the video is marked.
+        play = (
+            "[...document.querySelectorAll('#media-details button')]"
+            ".find(b=>b.textContent==='Play')"
+        )
+        wait_js(
             qtbot,
             panel,
-            "[...document.querySelectorAll('#media-details button')]"
-            ".find(b=>b.textContent==='Play').click()",
+            f"!!{play} && !document.querySelector('#media-details')"
+            ".innerText.includes('Mark watched')",
         )
+        js(qtbot, panel, f"{play}.click()")
         qtbot.waitUntil(lambda: any(action == "play" for action, _ in actions))
         assert ("play", {"media_ids": [item["id"]], "index": 0}) in actions
         tab.stop()

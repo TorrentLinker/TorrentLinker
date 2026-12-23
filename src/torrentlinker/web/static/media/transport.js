@@ -64,7 +64,7 @@ async function applyEnvironment(){
   if (env.owner === false) $("media-processors").hidden = true;
   $("media-live-players").hidden = env.mode !== "web" || !!env.viewer;
   $("media-live-players").onclick = () => guard(() => host("live-players"));
-  state.setup={adult_content:!!env.adult_content,owner:env.owner!==false,permissions:env.permissions||[],web:env.mode==="web",viewer:!!env.viewer,asks:!!env.asks};
+  state.setup={adult_content:!!env.adult_content,owner:env.owner!==false,permissions:env.permissions||[],web:env.mode==="web",viewer:!!env.viewer,asks:!!env.asks,members:!!env.members};
   if(typeof noticesApply==="function")noticesApply();
   // requests.js is the Web's alone: the desktop stays the Owner's.
   if(typeof requestsWatch==="function"){requestsWatch();if(requestsShown()&&!requests.loaded)guard(()=>requestsLoad());if(typeof householdLoad==="function")guard(householdLoad)}

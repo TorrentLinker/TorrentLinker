@@ -348,7 +348,12 @@ def test_a_member_asks_for_a_tracker_film_and_follows_it_in_the_bell(tmp_path):
 
                 open_my_requests(frame)
                 drawer = frame.locator("#media-requests")
-                drawer.get_by_role("searchbox").fill("Dune")
+                # The drawer is refreshed while the Member types: nothing typed is lost.
+                drawer.get_by_role("searchbox").click()
+                page.keyboard.type("Du")
+                frame.locator("body").evaluate("() => requestsDrawer()")
+                page.keyboard.type("ne")
+                expect(drawer.get_by_role("searchbox")).to_have_value("Dune")
                 result = drawer.locator(".media-title").first
                 result.get_by_role("button", name="Ask", exact=True).click()
                 expect(result.get_by_role("button", name="Asked")).to_be_disabled()
@@ -650,7 +655,8 @@ def test_member_search_can_request_but_cannot_download_directly(tmp_path):
                 feature = panel.locator("#media-feature")
                 expect(feature.get_by_role("button", name="Download", exact=True)).to_have_count(0)
                 feature.get_by_role("button", name="Ask the owner").click()
-                expect(feature.get_by_text("Pending", exact=True)).to_be_visible()
+                # The ask takes its snapshot before answering in tests, slowly on a busy machine.
+                expect(feature.get_by_text("Pending", exact=True)).to_be_visible(timeout=15000)
                 assert len(app.state.requests.review()) == 1
                 shell_navigate(page, "member-queue")
                 expect(
