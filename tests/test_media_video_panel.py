@@ -294,7 +294,7 @@ def test_web_video_library_uses_the_shared_panel(tmp_path):
             page.frame_locator("#shell-navigation-frame").locator("#language").select_option("en")
             media_option(page, "#media-music-tab").click()
             expect(page.locator("#media-frame")).to_be_visible()
-            expect(panel.locator("#media-results")).to_contain_text("track")
+            expect(panel.locator("#media-results")).to_contain_text("Recently added")
             media_option(page, "#media-video-tab").click()
             expect(page.locator("#media-frame")).to_be_visible()
             expect(panel.locator("#media-home-rows")).to_contain_text("Show")
