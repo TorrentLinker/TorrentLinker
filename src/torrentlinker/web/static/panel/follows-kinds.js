@@ -111,6 +111,7 @@ function followKindsPanel() {
     name.append(title, el("div", subOf(f), "muted"));
     cell.append(glyph(f), name); film.append(cell);
     stateCell.append(badge(f));
+    if (f._k === "music" && f.missing) stateCell.append(btn(say(`${f.missing} missing album${f.missing > 1 ? "s" : ""}`, `${f.missing} album${f.missing > 1 ? "s" : ""} manquant${f.missing > 1 ? "s" : ""}`), () => missingAlbums(f), "follow-missing"));
     if (f.note === "failed") stateCell.append(el("div", F.failLine(f), "follow-failed"));
     const found = f.targets.filter((t) => t.state === "found");
     if (found.length > 1) for (const t of found) { const row = el("div", undefined, "follow-target-row"); row.append(line(f, t), review(f, t)); releaseCell.append(row); }
@@ -203,6 +204,34 @@ function followKindsPanel() {
     }
     return box;
   };
+
+  // ---- The albums of a followed artist the library does not have ----
+  async function missingAlbums(f) {
+    let found = await api(`follows/music/${f.id}/missing`), changedSome = false;
+    const dialog = el("dialog", undefined, "follow-dialog follow-dialog-kind follow-albums");
+    const head = el("div", undefined, "follow-head"), title = el("div"), h2 = el("h2", say("Missing albums", "Albums manquants")), sub = el("p", "", "follow-sub");
+    h2.append(" ", info(say("The artist’s albums on MusicBrainz that your library does not have, of the types chosen in Edit…. The list is read again every week. Follow makes this follow look for the album as it does for a new one: the release found waits for your approval, or is sent within your daily limits when Download automatically is on.",
+      "Les albums de l’artiste sur MusicBrainz que votre bibliothèque n’a pas, parmi les types choisis dans Modifier…. La liste est relue chaque semaine. Suivre : ce suivi cherche l’album comme il le fait pour une nouveauté ; la release trouvée attend votre validation, ou part dans vos limites journalières si « Télécharger automatiquement » est actif.")));
+    title.append(h2, sub); head.append(glyph({ ...f, _k: "music" }), title);
+    const list = el("div", undefined, "follow-album-list"), actions = el("div", undefined, "follow-actions");
+    const want = async (groups, on) => { found = await api(`follows/music/${f.id}/want`, { groups, on }); changedSome = true; draw(); };
+    const draw = () => {
+      const left = found.albums.filter((a) => !a.wanted && !a.sent);
+      sub.textContent = `${f.artist} · ${say(`${found.owned} in the library, ${left.length} missing`, `${found.owned} dans la bibliothèque, ${left.length} manquant${left.length > 1 ? "s" : ""}`)}`;
+      list.replaceChildren(...found.albums.map((a) => {
+        const row = el("div", undefined, "follow-album"), name = el("div", undefined, "follow-album-name");
+        name.append(el("strong", a.title), el("span", a.release ? `${[a.release.indexer, a.release.format].filter(Boolean).join(" · ")} · ${sz(a.release.size)} · ${say(`${a.release.seeders} seeders`, `${a.release.seeders} sources`)}` : say("Not on the Indexers yet", "Pas encore sur les Indexers"), a.release ? "follow-album-has" : "muted"));
+        const act = btn(a.sent ? say("Sent", "Envoyé") : a.wanted ? say("Followed", "Suivi") : say("Follow", "Suivre"), () => want([a.group], !a.wanted), a.wanted ? "on" : "");
+        act.disabled = a.sent; act.setAttribute("aria-pressed", String(a.wanted)); act.setAttribute("aria-label", `${act.textContent} · ${a.title}`);
+        row.append(el("span", a.year, "muted follow-album-year"), name, act); return row;
+      }));
+      const every = btn(say(`Follow all ${left.length}`, `Suivre les ${left.length}`), () => want(left.map((a) => a.group), true), "primary");
+      actions.replaceChildren(...(left.length > 1 ? [every] : []), btn(say("Close", "Fermer"), () => dialog.close()));
+    };
+    draw(); dialog.append(head, list, actions);
+    dialog.addEventListener("close", async () => { dialog.remove(); if (changedSome) await changed(); });
+    document.body.append(dialog); dialog.showModal();
+  }
 
   // ---- Modifier… ---------------------------------------------------------------------------------------
   const HEAD = { music: (f) => (f.kind === "album" ? say("Album follow", "Suivi de l’album") : say("Artist follow", "Suivi de l’artiste")), books: (f) => (f.kind === "author" ? say("Author follow", "Suivi de l’auteur") : say("Book follow", "Suivi du livre")), comics: () => say("Comic series follow", "Suivi de la série de comics"), adult: () => say("Title follow", "Suivi du titre") };

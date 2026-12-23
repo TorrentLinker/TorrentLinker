@@ -291,3 +291,152 @@ def test_a_listing_without_a_type_takes_musicbrainzs_and_a_live_album_is_live(so
     assert type_of({}, {"type": "EP"}) == "ep"
     assert type_of({}, {"type": "Album", "secondary_types": ["Live"]}) == "live"
     assert type_of({"type": "soundtrack"}, {}) == "other"
+
+
+# -- The albums the Library does not have (#46) ------------------------------------------------
+
+
+def group(n, title, date, kind="Album", *secondary):
+    return {
+        "id": f"cccc0000-0000-0000-0000-{n:012}", "title": title, "first-release-date": date,
+        "primary-type": kind, "secondary-types": list(secondary),
+    }  # fmt: skip
+
+
+HOMEWORK, HUMAN, TRON, ALIVE, SINGLE, NEXT = (
+    group(1, "Homework", "1997-01-20"),
+    group(2, "Human After All", "2005-03-14"),
+    group(3, "TRON: Legacy", "2010", "Album", "Soundtrack"),
+    group(4, "Alive 2007", "2007-11-19", "Album", "Live"),
+    group(5, "Around the World", "1997-03-17", "Single"),
+    group(6, "Next Year", "2100-01-01"),
+)
+
+
+@pytest.fixture
+def discography(songs):
+    """The lookup is on, and MusicBrainz lists six releases of Daft Punk."""
+    from torrentlinker.musicbrainz import Busy
+
+    songs.music_follows = songs.service.feed_control.follows.music
+    songs.music_follows.lookup.save_config(on=True)
+    songs.mb.rows, songs.mb.down, songs.mb.reads = (
+        [HUMAN, HOMEWORK, TRON, ALIVE, SINGLE, NEXT],
+        0,
+        0,
+    )
+
+    def read(artist):
+        songs.mb.reads += 1
+        if songs.mb.down:
+            raise Busy("MusicBrainz is busy.")
+        return songs.mb.rows if artist == ARTIST else []
+
+    songs.mb.discography = read
+    return songs
+
+
+def missing(world, identifier):
+    answer = world.browser.get(f"/api/follows/music/{identifier}/missing")
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_the_albums_a_followed_artist_made_and_the_library_lacks(discography):
+    world = discography
+    hold(world, album="Homework")
+    follow = follow_music(world, artist_mbid=ARTIST)
+    assert follow["missing"] == 0  # not read yet, and nothing waited for it
+    world.follows.tick()
+    row = listed(world)
+    # The three studio albums, one held; the one to come is new: the follow takes it anyway.
+    assert row["missing"] == 2 and row["targets"] == []
+    found = missing(world, row["id"])
+    assert found["owned"] == 1
+    assert [(a["year"], a["title"], a["wanted"]) for a in found["albums"]] == [
+        ("2005", "Human After All", False),
+        ("2010", "TRON: Legacy", False),
+        ("2100", "Next Year", True),
+    ]
+    assert all(a["release"] is None for a in found["albums"])
+    # Other types join with the follow's own choice.
+    changed = world.browser.patch(
+        f"/api/follows/music/{row['id']}", json={"types": ["album", "live"]}
+    )
+    assert changed.json()["missing"] == 3
+
+
+def test_an_album_asked_for_is_found_by_its_title_when_the_listing_has_no_group(discography):
+    world = discography
+    follow = follow_music(world, artist_mbid=ARTIST)
+    world.follows.tick()
+    old = world.music.add(
+        "Daft.Punk.Human.After.All.2005.FLAC-GRP", group="", artist=None,
+        album="Human After All", artistKey="",
+    )  # fmt: skip
+    world.follows.tick()
+    assert listed(world)["targets"] == []  # an old album is not new: nobody asked for it
+    media = world.service.media
+    media.browse.refresh_albums()
+    album = next(a for a in missing(world, follow["id"])["albums"] if a["year"] == "2005")
+    assert album["release"] == {
+        "name": "Daft.Punk.Human.After.All.2005.FLAC-GRP", "size": 400_000_000, "seeders": 20,
+        "indexer": "c411", "format": "FLAC",
+    }  # fmt: skip
+    want = f"/api/follows/music/{follow['id']}/want"
+    after = world.browser.post(want, json={"groups": [album["group"], "unknown"], "on": True})
+    assert [a["title"] for a in after.json()["albums"] if a["wanted"]] == [
+        "Human After All", "Next Year",
+    ]  # fmt: skip
+    row = listed(world)
+    assert [t["release"]["hash"] for t in row["targets"]] == [old] and row["missing"] == 2
+    # No longer wanted: the proposal goes.
+    world.browser.post(want, json={"groups": [album["group"]], "on": False})
+    assert listed(world)["targets"] == [] and listed(world)["missing"] == 3
+    # Sent, the album is neither missing nor asked for again.
+    world.browser.post(want, json={"groups": [album["group"]], "on": True})
+    sent = world.browser.post(
+        f"/api/follows/music/{follow['id']}/validate", json={"target": album["group"]}
+    )
+    assert sent.status_code == 200, sent.text
+    album = next(a for a in missing(world, follow["id"])["albums"] if a["year"] == "2005")
+    assert album["sent"] and listed(world)["missing"] == 2
+    world.follows.tick()
+    assert listed(world)["targets"] == []
+
+
+def test_the_discography_is_read_weekly_and_only_with_the_lookup_on(discography):
+    world = discography
+    lookup = world.music_follows.lookup
+    lookup.save_config(on=False)
+    follow = follow_music(world, artist_mbid=ARTIST)
+    url = f"/api/follows/music/{follow['id']}"
+    world.follows.tick()
+    assert world.mb.reads == 0 and world.browser.get(f"{url}/missing").status_code >= 400
+    lookup.save_config(on=True)
+    world.mb.down = 1
+    world.follows.tick()
+    refused = world.browser.get(f"{url}/missing")
+    assert refused.status_code >= 400 and "busy" in refused.text
+    world.mb.down, world.mb.reads = 0, 0
+    world.follows.tick()
+    world.follows.tick()
+    assert world.mb.reads == 1
+    world.clock.advance(8 * 86400)
+    world.mb.rows = [*world.mb.rows, group(7, "Found Later", "1995")]
+    world.follows.tick()
+    # An old album MusicBrainz learns of afterwards is shown, and is still not a new one.
+    late = missing(world, follow["id"])["albums"][0]
+    assert world.mb.reads == 2 and (late["title"], late["wanted"]) == ("Found Later", False)
+    assert world.browser.post(f"{url}/want", json={"groups": "all"}).status_code == 422
+    # Stopping the follow forgets the list.
+    world.browser.delete(url)
+    assert world.music_follows.discographies.of(ARTIST) is None
+
+
+def test_a_follow_that_takes_everything_shows_its_albums_as_followed(discography):
+    world = discography
+    follow = follow_music(world, artist_mbid=ARTIST, existing=True)
+    world.follows.tick()
+    assert listed(world)["missing"] == 0
+    assert all(a["wanted"] for a in missing(world, follow["id"])["albums"])

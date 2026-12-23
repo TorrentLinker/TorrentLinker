@@ -109,6 +109,17 @@ def follow_routes(app: FastAPI, service):
     def music_search(identifier: str):
         return follows.music.search_now(identifier)
 
+    @app.get("/api/follows/music/{identifier}/missing")
+    def music_missing(identifier: str):
+        return follows.music.missing(identifier)
+
+    @app.post("/api/follows/music/{identifier}/want")
+    def music_want(identifier: str, body: dict):
+        groups = body.get("groups")
+        if not isinstance(groups, list) or len(groups) > 1000:
+            raise HTTPException(422, "Give the albums to follow.")
+        return follows.music.want(identifier, groups, bool(body.get("on")))
+
     @app.get("/api/follows/books")
     def books_listing():
         return follows.books.listing()

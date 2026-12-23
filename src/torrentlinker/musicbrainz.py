@@ -121,6 +121,20 @@ class MusicBrainz:
             self._ask("release-group", query=query, limit=str(limit)).get("release-groups") or []
         )
 
+    def discography(self, artist: str) -> list[dict[str, Any]]:
+        """Every release group of an artist, bootlegs and promos apart, a hundred a request."""
+        found: list[dict[str, Any]] = []
+        while len(found) < 1000:
+            page = self._ask(
+                "release-group", artist=artist, limit="100", offset=str(len(found)),
+                **{"release-group-status": "website-default"},
+            )  # fmt: skip
+            rows = page.get("release-groups") or []
+            found += rows
+            if not rows or len(found) >= int(page.get("release-group-count") or 0):
+                break
+        return found
+
     def editions(self, group: dict[str, Any]) -> list[dict[str, Any]]:
         """The editions of a release group, each with its tracklist: one request."""
         found = self._ask(

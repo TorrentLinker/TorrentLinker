@@ -9,6 +9,9 @@ Catalogue enrichment made); a title alone never makes a release this album.
 * An artist follow wants one release of each album of the artist that was not out when the
   follow was made (its baseline), unless the Owner chose "existing": then every album it finds.
 * An album the Library holds, or that the follow already sent, is not taken again.
+* With the music lookup on, MusicBrainz says what else the artist made (#46): the Owner asks for
+  older albums one by one ("wanted"). Such an album is also found by its artist and title, since
+  most listings carry no release group.
 * "Lossless" or "lossy" is part of the follow's rules (a preferred `format`); the rules' own
   requirements, size and seeders apply as for a film.
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -29,6 +33,7 @@ from typing import Any
 from torrentlinker.feeds import Preferences as Rules
 from torrentlinker.feeds import evaluate
 from torrentlinker.indexer import Candidate
+from torrentlinker.music_discography import Discographies
 from torrentlinker.music_matching import artist_id, base_music_key
 
 MUSIC_CATEGORY = 3000
@@ -95,6 +100,7 @@ class OwnerMusic:
         # MusicBrainz, as a factory: tests put a fake here, so nothing reaches the network.
         self.client: Callable[[], Any] = _musicbrainz
         self.lookup: Any = None  # the Library's music lookup (#46), when it runs here
+        self.discographies = Discographies(self.db, self.lock, lambda: follows.clock())
         with self.lock, self.db:
             self.db.executescript(
                 """
@@ -106,7 +112,8 @@ class OwnerMusic:
                     retry INTEGER DEFAULT 0, upgrade INTEGER DEFAULT 0, cutoff INTEGER DEFAULT 90,
                     upgrade_to TEXT DEFAULT '', rules TEXT DEFAULT '', keep_library INTEGER
                     DEFAULT 0, baseline TEXT DEFAULT '[]', created REAL,
-                    types TEXT DEFAULT '["album"]',
+                    types TEXT DEFAULT '["album"]', wanted TEXT DEFAULT '[]',
+                    recent INTEGER DEFAULT 0,
                     held_by TEXT DEFAULT '', note TEXT DEFAULT '', detail TEXT DEFAULT '');
                 CREATE TABLE IF NOT EXISTS owner_music_target (
                     follow TEXT, target TEXT, first REAL, release TEXT,
@@ -118,6 +125,10 @@ class OwnerMusic:
                     auto INTEGER, adopted INTEGER DEFAULT 0, PRIMARY KEY(follow, hash));
                 """
             )
+            known = {r["name"] for r in self.db.execute("PRAGMA table_info(owner_music)")}
+            for column, ddl in (("wanted", "TEXT DEFAULT '[]'"), ("recent", "INTEGER DEFAULT 0")):
+                if column not in known:
+                    self.db.execute(f"ALTER TABLE owner_music ADD COLUMN {column} {ddl}")
 
     # -- Reading -----------------------------------------------------------------------------
 
@@ -128,6 +139,7 @@ class OwnerMusic:
             found[key] = bool(found[key])
         found["baseline"] = json.loads(found["baseline"] or "[]")
         found["types"] = json.loads(found["types"] or '["album"]')
+        found["wanted"] = json.loads(found["wanted"] or "[]")
         found["rules"] = json.loads(found["rules"]) if found.get("rules") else {}
         return found
 
@@ -153,8 +165,9 @@ class OwnerMusic:
         return self.follow(row["id"]) if row else None
 
     def listing(self) -> dict[str, Any]:
+        owned: dict[str, Any] = {}  # the Library is read once for all of them
         return {
-            "follows": [self._public(r) for r in self._rows()],
+            "follows": [self._public(r, owned) for r in self._rows()],
             "settings": self.f.settings(),
             "options": self.f.options(),
         }
@@ -167,7 +180,7 @@ class OwnerMusic:
         formats = (rules.get("preferred") or {}).get("format") or []
         return "lossless" if formats[:1] == LOSSLESS[:1] else "lossy" if formats else ""
 
-    def _public(self, row: dict[str, Any]) -> dict[str, Any]:
+    def _public(self, row: dict[str, Any], owned: dict[str, Any] | None = None) -> dict[str, Any]:
         sent = self._sent(row["id"])
         targets = self._targets(row["id"])
         now = self.f.clock()
@@ -189,7 +202,9 @@ class OwnerMusic:
             "cutoff": row["cutoff"], "upgrade_to": row["upgrade_to"], "rules": row["rules"],
             "quality": self.quality_of(row["rules"]), "types": row["types"],
             "keep_library": row["keep_library"],
-            "baseline": len(row["baseline"]), "held_until_takeover": bool(row["held_by"]),
+            "baseline": len(row["baseline"]), "missing": sum(
+                not a["wanted"] and not a["sent"] for a in self._missing(row, owned)[1]
+            ), "held_until_takeover": bool(row["held_by"]),
             "held_source": row["held_by"].partition(":")[0],
             "targets": [
                 {**t, "state": "found" if t["ready_at"] <= now else "waiting"} for t in targets
@@ -308,6 +323,8 @@ class OwnerMusic:
             **self._checked(body, {}),
         }  # fmt: skip
         if not group and not body.get("existing"):
+            # MusicBrainz adds the old albums no Catalogue has to this list (_read_discography).
+            row["recent"] = int(not isinstance(body.get("baseline"), list))
             # An artist's albums already out are not "new": a Source's own list, else the
             # Catalogue's as it is now.
             known = body.get("baseline")
@@ -331,12 +348,14 @@ class OwnerMusic:
         return self.follow(identifier)
 
     def remove(self, identifier: str) -> None:
-        self._row(identifier)
+        artist = self._row(identifier)["artist_mbid"]
         with self.lock, self.db:
             self.db.execute("DELETE FROM owner_music WHERE id=?", (identifier,))
             for table in ("owner_music_target", "owner_music_sent", "owner_music_watch"):
                 self.db.execute(f"DELETE FROM {table} WHERE follow=?", (identifier,))
             self.db.execute("DELETE FROM follow_rejected WHERE follow=?", (identifier,))
+        if not self.by_mbid(artist=artist):
+            self.discographies.forget(artist)
 
     def facts(self, identifier: str) -> dict[str, Any]:
         """The Owner-set fields of a follow, to tell later which one changed."""
@@ -387,8 +406,17 @@ class OwnerMusic:
     # -- Finding -----------------------------------------------------------------------------
 
     def _releases(self, followed=None, *, search=False) -> list[dict[str, Any]]:
-        """Every music release the Catalogues and RSS know with a release group, as one list."""
+        """Every music release the Catalogues and RSS know with a release group, as one list; one
+        without is that of the album the follow wants, by its artist and title."""
         found: dict[str, dict[str, Any]] = {}
+        titles = self._titles(followed) if followed else {}
+
+        def named(facts: dict[str, Any]) -> dict[str, Any]:
+            key = base_music_key({"artist": facts["artist"], "title": facts["title"]})
+            if facts["group"] or key not in titles:
+                return facts
+            return {**facts, "group": titles[key], "artists": {followed["artist_mbid"]}}
+
         setup = self.f.service.setup
         media = self.f.service.media
         for site in media._catalogue_trackers(setup):
@@ -396,7 +424,7 @@ class OwnerMusic:
             if not hasattr(store, "catalogue_music"):
                 continue
             for row, meta in store.catalogue_music():
-                facts = _facts(meta)
+                facts = named(_facts(meta))
                 infohash = row.infohash.lower()
                 if facts["group"] and infohash not in found:
                     found[infohash] = {
@@ -408,7 +436,7 @@ class OwnerMusic:
                     }  # fmt: skip
         live = self.f.newznab.releases(followed, MUSIC_CATEGORY, force=search) if followed else []
         for raw in [*self.f._feed_releases(), *live]:
-            facts = _facts(raw.get("metadata") or {})
+            facts = named(_facts(raw.get("metadata") or {}))
             infohash = str(raw.get("infohash") or "").lower()
             if (
                 not facts["group"] or infohash in found
@@ -470,8 +498,7 @@ class OwnerMusic:
             wanted = (
                 r["group"] == row["group_mbid"] if row["kind"] == "album"
                 else row["artist_mbid"] in r["artists"]
-                and r["group"] not in row["baseline"]
-                and r["type"] in row["types"]
+                and self._sought(row, r["group"], r["type"])
             )  # fmt: skip
             if (
                 not wanted or r["hash"] in rejected or r["group"] in covered
@@ -480,24 +507,151 @@ class OwnerMusic:
             ):  # fmt: skip
                 continue
             by_group.setdefault(r["group"], []).append(r)
-        order = [c["id"] for c in self.f.service.setup.indexer_choices()]
         targets = []
         for group, pool in sorted(by_group.items()):
-            usable = self._allowed(row, pool)
-            if not usable:
-                continue
-            best = min(
-                usable,
-                key=lambda r: (
-                    r["fit"],
-                    order.index(r["indexer"]) if r["indexer"] in order else len(order),
-                    -r["seeders"],
-                ),
-            )
-            targets.append({"target": group, "release": {
-                k: v for k, v in best.items() if k not in ("fit", "artists")
-            }})  # fmt: skip
+            if best := self._best(row, pool):
+                targets.append({"target": group, "release": {
+                    k: v for k, v in best.items() if k not in ("fit", "artists")
+                }})  # fmt: skip
         return targets
+
+    def _best(self, row: dict[str, Any], pool: list[dict[str, Any]]) -> dict[str, Any] | None:
+        order = [c["id"] for c in self.f.service.setup.indexer_choices()]
+        return min(
+            self._allowed(row, pool),
+            key=lambda r: (
+                r["fit"],
+                order.index(r["indexer"]) if r["indexer"] in order else len(order),
+                -r["seeders"],
+            ),
+            default=None,
+        )
+
+    # -- The albums the Library does not have ------------------------------------------------
+
+    @staticmethod
+    def _sought(row: dict[str, Any], group: str, kind: str) -> bool:
+        """Whether an artist follow takes this album when it finds it."""
+        return group in row["wanted"] or (group not in row["baseline"] and kind in row["types"])
+
+    def _titles(self, row: dict[str, Any]) -> dict[tuple[str, str], str]:
+        """The albums asked for one by one, by artist and title."""
+        if not row["wanted"]:
+            return {}
+        return {
+            base_music_key({"artist": row["artist"], "title": a["title"]}): a["group"]
+            for a in self.discographies.of(row["artist_mbid"]) or []
+            if a["group"] in row["wanted"]
+        }
+
+    def _discography(self) -> bool:
+        """The discographies are read only by an Owner who turned the music lookup on."""
+        return bool(self.lookup and self.lookup.config()["on"])
+
+    def _missing(
+        self, row: dict[str, Any], owned: dict[str, Any] | None = None
+    ) -> tuple[int, list[dict[str, Any]]]:
+        """How many of the artist's albums the Library holds, and those it does not."""
+        if row["kind"] != "artist" or not self._discography():
+            return 0, []
+        albums = [
+            a for a in self.discographies.of(row["artist_mbid"]) or []
+            if a["type"] in row["types"] or a["group"] in row["wanted"]
+        ]  # fmt: skip
+        if not albums:
+            return 0, []
+        owned = {} if owned is None else owned
+        if row["client"] not in owned:
+            owned[row["client"]] = self._library(row["client"])
+        if "groups" not in owned:
+            owned["groups"] = self.lookup.groups()
+        covered = {g for s in self._sent(row["id"]) for g in self._groups(s["target"])}
+        missing = [
+            {
+                **a, "year": a["date"][:4], "sent": a["group"] in covered,
+                "wanted": self._sought(row, a["group"], a["type"]),
+            }
+            for a in albums
+            if a["group"] not in owned["groups"]
+            and base_music_key({"artist": row["artist"], "title": a["title"]})
+            not in owned[row["client"]]
+        ]  # fmt: skip
+        return len(albums) - len(missing), missing
+
+    def missing(self, identifier: str) -> dict[str, Any]:
+        """The albums of a followed artist the Library does not have, and the release the follow
+        would take of each."""
+        row = self._row(identifier)
+        if row["kind"] != "artist" or not self._discography():
+            raise ValueError("Turn the music lookup on to see an artist's missing albums.")
+        if self.discographies.of(row["artist_mbid"]) is None:
+            self._read_discography(row["artist_mbid"])
+            row = self._row(identifier)
+        owned, albums = self._missing(row)
+        browse = self.f.service.media.browse
+        if browse.unread():
+            browse.refresh_albums()
+        listed = {a.key: a.releases for a in browse.albums() or []}
+        proposed = {t["target"]: t["release"] for t in self._targets(identifier)}
+        for album in albums:
+            key = base_music_key({"artist": row["artist"], "title": album["title"]})
+            best = proposed.get(album["group"]) or self._best(row, [
+                {**r, "indexer": r["tracker"], "categories": [r["category"] or MUSIC_CATEGORY]}
+                for r in listed.get(key, [])
+            ])  # fmt: skip
+            album["release"] = best and {
+                "name": best["name"], "size": best["size"], "seeders": best["seeders"],
+                "indexer": best["indexer"], "format": format_of(best["name"]),
+            }  # fmt: skip
+        return {"owned": owned, "albums": albums}
+
+    def want(self, identifier: str, groups: list[str], on: bool) -> dict[str, Any]:
+        """The Owner asks for albums out before the follow, or no longer does."""
+        with self._busy:
+            row = self._row(identifier)
+            known = {a["group"] for a in self.discographies.of(row["artist_mbid"]) or []}
+            asked = {str(g).lower() for g in groups} & known
+            wanted, baseline = set(row["wanted"]), set(row["baseline"])
+            wanted, baseline = (
+                (wanted | asked, baseline) if on else (wanted - asked, baseline | asked)
+            )
+            self._write(identifier, {
+                "wanted": json.dumps(sorted(wanted)), "baseline": json.dumps(sorted(baseline)),
+            })  # fmt: skip
+            self.refresh(identifier)
+        return self.missing(identifier)
+
+    def _read_discography(self, artist: str) -> None:
+        """Read an artist's albums. Those out before a follow made for the new ones only join
+        its baseline: an old album that reaches a Tracker later is not new."""
+        from torrentlinker.musicbrainz import Busy
+
+        try:
+            albums = self.discographies.read(artist, self.client(), lambda g: type_of({}, g))
+        except Busy as error:
+            raise ValueError(f"{error} Try again in a moment.") from error
+        for row in self._rows():
+            if not row["recent"] or row["kind"] != "artist" or row["artist_mbid"] != artist:
+                continue
+            made = time.strftime("%Y-%m-%d", time.gmtime(row["created"]))
+            old = {
+                a["group"] for a in albums if a["date"] < made[: len(a["date"])] or not a["date"]
+            }
+            baseline = (set(row["baseline"]) | old) - set(row["wanted"])
+            if baseline != set(row["baseline"]):
+                self._write(row["id"], {"baseline": json.dumps(sorted(baseline))})
+                self.refresh(row["id"])
+
+    def _read_discographies(self) -> None:
+        """A few artists a tick, those never read first; each once a week."""
+        if not self._discography():
+            return
+        followed = {r["artist_mbid"] for r in self._rows() if r["kind"] == "artist"}
+        for artist in self.discographies.stale(followed)[:3]:
+            try:
+                self._read_discography(artist)
+            except ValueError:  # MusicBrainz is busy: the next tick asks again
+                return
 
     @staticmethod
     def _groups(target: str) -> list[str]:
@@ -688,6 +842,7 @@ class OwnerMusic:
             self._review_sent(row, queue.get(row["client"], {}))
             self.refresh(row["id"])
             read += 1
+        self._read_discographies()
         return read
 
     # -- Workspace ---------------------------------------------------------------------------
@@ -703,6 +858,10 @@ class OwnerMusic:
             return {"deleted": parts[0]}
         if len(parts) == 1 and method in ("PATCH", "POST"):
             return self.update(parts[0], body)
+        if len(parts) == 2 and parts[1] == "missing" and method == "GET":
+            return self.missing(parts[0])
+        if len(parts) == 2 and parts[1] == "want" and method == "POST":
+            return self.want(parts[0], list(body.get("groups") or []), bool(body.get("on")))
         if len(parts) == 2 and method == "POST":
             if parts[1] == "search":
                 return self.search_now(parts[0])

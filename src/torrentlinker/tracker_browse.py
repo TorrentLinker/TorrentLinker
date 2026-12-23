@@ -391,6 +391,9 @@ class TrackerBrowse:
         except Exception:  # the page keeps what it had and the next visit reads again
             logging.getLogger(__name__).warning("The album index was not read.", exc_info=True)
 
+    def unread(self) -> bool:
+        return self._albums is None
+
     def album(self, identifier: str) -> Album:
         if self._albums is None or identifier not in self._albums[2]:
             raise KeyError(identifier)

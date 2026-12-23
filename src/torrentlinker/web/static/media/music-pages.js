@@ -285,6 +285,7 @@ musicPages.artist = root => {
 async function musicFollow(tools, name) {
   if (!musicOwner()) return;
   try { music.follows ||= (await api("follows/music")).follows; } catch { return; } // Follows are off
+  await null; // the page this belongs to is attached right after it is drawn
   if (!tools.isConnected) return;
   const held = () => music.follows.find(follow => follow.kind === "artist" && musicKey(follow.artist) === musicKey(name));
   const start = async found => {

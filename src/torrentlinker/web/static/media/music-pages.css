@@ -1362,6 +1362,10 @@ html[data-theme] :is(#view-media, body) .ma-nav {
 
   html[data-theme] :is(#view-media, body).ma-music .mu-bar {
     bottom: 68px;
+  }
+
+  html[data-theme] :is(#view-media, body) .mu-bar {
+    bottom: 8px;
     display: flex;
     gap: 6px;
     padding: 7px 6px 9px 8px;
@@ -1369,7 +1373,7 @@ html[data-theme] :is(#view-media, body) .ma-nav {
     overflow: hidden;
   }
 
-  html[data-theme] :is(#view-media, body).ma-music .mu-bar::after {
+  html[data-theme] :is(#view-media, body) .mu-bar::after {
     content: "";
     position: absolute;
     left: 0;
@@ -1379,7 +1383,7 @@ html[data-theme] :is(#view-media, body) .ma-nav {
     background: var(--accent);
   }
 
-  html[data-theme] :is(#view-media, body).ma-music .mu-bar > :is(.mu-bar-mid, .mu-bar-right) {
+  html[data-theme] :is(#view-media, body) .mu-bar > :is(.mu-bar-mid, .mu-bar-right) {
     display: none;
   }
 

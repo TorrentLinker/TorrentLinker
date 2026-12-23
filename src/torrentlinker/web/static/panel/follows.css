@@ -84,6 +84,18 @@
 .follow-spacer { flex: 1; }
 
 /* Proposé (#253-#255): series follows. */
+.follow-missing { display: block; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent-ink, inherit); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.follow-album-list { max-height: min(52vh, 460px); overflow-y: auto; }
+.follow-album { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line, #33404b); }
+.follow-album:first-child { border-top: 0; }
+.follow-album-year { flex: none; width: 36px; font-variant-numeric: tabular-nums; }
+.follow-album-name { flex: 1; min-width: 0; }
+.follow-album-name strong, .follow-album-name span { display: block; }
+.follow-album-name span { font-size: 12px; margin-top: 2px; }
+.follow-album-has { color: #11633f; }
+:root[data-theme="dark"] .follow-album-has { color: #4ad394; }
+.follow-album button { flex: none; min-width: 76px; }
+.follow-album button.on { border-color: var(--accent, #80bdb6); background: var(--accent-soft, transparent); }
 .follow-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-width: 210px; }
 .follow-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line, #33404b); background: var(--raised, #26323c); color: var(--text, #cdd8df); white-space: nowrap; }
 .follow-chip.found { background: #fff3d6; border-color: #c98a1b; color: #7a4f00; }
