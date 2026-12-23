@@ -342,6 +342,20 @@ def missing(world, identifier):
     return answer.json()
 
 
+def test_the_desktop_app_reads_and_asks_for_missing_albums_too(discography):
+    from torrentlinker.feed_workspace import FeedWorkspace
+
+    world = discography
+    follow = follow_music(world, artist_mbid=ARTIST)
+    world.follows.tick()
+    desktop, path = FeedWorkspace(world.service.feed_control), f"follows/music/{follow['id']}"
+    found = desktop.request(f"{path}/missing")
+    assert found == missing(world, follow["id"])
+    group = next(a["group"] for a in found["albums"] if not a["wanted"])
+    after = desktop.request(f"{path}/want", {"groups": [group], "on": True}, "POST")
+    assert next(a for a in after["albums"] if a["group"] == group)["wanted"]
+
+
 def test_the_albums_a_followed_artist_made_and_the_library_lacks(discography):
     world = discography
     hold(world, album="Homework")
