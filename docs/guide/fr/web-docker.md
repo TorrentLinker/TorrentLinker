@@ -125,6 +125,26 @@ Le montage de l'exemple est en lecture seule : le client torrent, et non Torrent
 
 Les dossiers proposés par **Parcourir** appartiennent au serveur. Les chemins sortant des racines déclarées sont refusés. Les analyses web refusent les arbres contenant des liens symboliques ; choisissez directement le dossier réel.
 
+### Ajouter plusieurs dossiers partagés avec Docker Compose
+
+Docker rend chaque dossier visible grâce à un montage dans `volumes`. TorrentLinker autorise l’accès aux chemins indiqués dans `TL_STORAGE_ROOTS` et à leurs sous-dossiers. Si vous voyez « This path is outside the configured storage roots » pour `/data1`, vérifiez les deux réglages. Autoriser `/data` ne couvre pas `/data1`.
+
+Dans le service `torrentlinker` de votre fichier Compose, modifiez les sections existantes comme dans cet extrait. Remplacez les chemins à gauche par ceux de votre NAS. Conservez le montage de `/config`, le mot de passe et les autres réglages.
+
+```yaml
+services:
+  torrentlinker:
+    environment:
+      TL_STORAGE_ROOTS: "/data:/data1"
+    volumes:
+      - /volume1/video:/data:ro
+      - /volume2/films:/data1:ro
+```
+
+Séparez les chemins **dans le conteneur** par `:` dans une seule ligne `TL_STORAGE_ROOTS`. Le suffixe `:ro` garde les médias en lecture seule et figure uniquement dans `volumes`.
+
+Redéployez le projet dans Container Manager ou lancez `docker compose up -d` depuis le dossier du projet. Dans **Bibliothèque → Ajouter un dossier → Parcourir**, vérifiez que `/data` et `/data1` apparaissent. Ajoutez-les un par un et choisissez le type de contenu de chacun.
+
 ## Seedbox hébergée
 
 Utilisez l'adresse HTTPS et les identifiants fournis par l'hébergeur, en conservant le préfixe de chemin éventuel. **localhost** dans un conteneur désigne ce conteneur, pas votre navigateur ni le serveur de la seedbox.

@@ -140,6 +140,26 @@ Remove an old folder from Settings before disconnecting its storage. Folder remo
 
 Entering a path does not provide access. Missing storage is never treated as empty, and container free space is never substituted for seedbox capacity.
 
+### Add multiple shared folders with Docker Compose
+
+Docker makes each folder visible through a mount in `volumes`. TorrentLinker allows access to the paths in `TL_STORAGE_ROOTS` and their subfolders. If you see “This path is outside the configured storage roots” for `/data1`, check both settings. Allowing `/data` does not cover `/data1`.
+
+In your Compose file, update the existing sections of the `torrentlinker` service as shown in this excerpt. Replace the paths on the left with your NAS paths. Keep your `/config` mount, password settings and other options.
+
+```yaml
+services:
+  torrentlinker:
+    environment:
+      TL_STORAGE_ROOTS: "/data:/data1"
+    volumes:
+      - /volume1/video:/data:ro
+      - /volume2/films:/data1:ro
+```
+
+Separate the **container paths** with `:` on a single `TL_STORAGE_ROOTS` line. The `:ro` suffix keeps media read-only and belongs only in `volumes`.
+
+Redeploy the project in Container Manager or run `docker compose up -d` from the project directory. In **Library → Add folder → Browse**, check that both `/data` and `/data1` appear. Add them one at a time and choose a content type for each.
+
 ### Disks mounted after Docker starts
 
 A container sees a host disk only if the disk was mounted before the container started. A disk listed with `nofail` in `/etc/fstab` can finish mounting after Docker has already started its containers, for example a large hard disk that spins up slowly. The container then sees the empty folder under the mount point. TorrentLinker finds no media there, and anything the Torrent Client writes to that folder lands on the system disk.
