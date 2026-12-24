@@ -1,0 +1,34 @@
+/* Wide-shell preview (issue #165). Everything here applies only to the "Après" layout. */
+
+/* 1. The workspace uses the whole window width. */
+html[data-wide-shell="after"] #workspace main { max-width: none; }
+
+/* 2. One scroll owner per page: main is at least one window tall and hands the space
+   left under the header, notices and Zen band to the page's panel, which scrolls inside. */
+html[data-wide-shell="after"] #workspace main {
+  min-height: 100dvh; display: flex; flex-direction: column;
+}
+html[data-wide-shell="after"] #workspace main > * { flex: none; }
+/* The Zen band stays on the bottom edge, as today. */
+html[data-wide-shell="after"] #workspace main:has(> #shell-band-host:not([hidden])) { padding-bottom: 0; }
+html[data-wide-shell="after"] #workspace main :is(
+  .view, .view section, .view div
+):has(:is(
+  #documentation-frame, #settings-frame, #search-frame, #feeds-frame, #torrents-frame,
+  #upload-frame, #reseed-frame, #catalogue-frame, #plan-frame, #seeding-frame,
+  #profile-frame, #community-frame, #assistant-frame, #media-frame
+)) {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+}
+/* The panel fills what is left; the height each page script computes no longer counts. */
+html[data-wide-shell="after"] :is(
+  #documentation-frame, #settings-frame, #search-frame, #feeds-frame, #torrents-frame,
+  #upload-frame, #reseed-frame, #catalogue-frame, #plan-frame, #seeding-frame,
+  #profile-frame, #community-frame, #assistant-frame, #media-frame
+) {
+  flex: 1 1 0; height: auto !important; min-height: 240px !important;
+}
+/* Médias no longer subtracts the header it hides. */
+html[data-wide-shell="after"] #view-media { min-height: 0; }
+/* Full-screen Médias keeps its own rule (media.css). */
+html[data-wide-shell="after"] body.media-player-full #media-frame { height: 100% !important; }
