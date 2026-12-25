@@ -2310,6 +2310,8 @@ def create_app(
             "rows": target.reseed_workspace.rows(),
             "repair_sources": {r["id"]: r["source"] for r in target.library.repairs().rows()},
             "folder_errors": [str(e.path) for e in target.library.folder_errors],
+            "folder_scans": target.setup.store.folder_scans(),
+            "scanning_folders": list(target.library.scanning_folders),
             "link_root": target.setup.settings.profile().reseed_link_root,
             "paused_paths": sorted(target.reseed_workspace.paused_paths()),
         }

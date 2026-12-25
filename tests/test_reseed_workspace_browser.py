@@ -1,6 +1,7 @@
 """Browser acceptance of the real workflow; only the Torrent Client is simulated."""
 
 import os
+import re
 import socket
 import threading
 import time
@@ -508,3 +509,56 @@ def test_season_folders_show_their_series_and_the_filter_finds_it(tmp_path):
     finally:
         server.should_exit = True
         thread.join(timeout=5)
+
+
+@pytest.mark.skipif(os.getenv("TL_WEB_BROWSER") != "1", reason="opt-in browser test")
+@pytest.mark.parametrize("phone", [False, True], ids=["desktop", "phone"])
+def test_the_folders_tab_follows_the_scan(tmp_path, phone):
+    import uvicorn
+    from playwright.sync_api import expect, sync_playwright
+
+    app, board, _, _, _, _ = reseed_app(tmp_path)
+    jobs, release = app.state.agent_service.jobs, threading.Event()
+    folder = board.setup.settings.library_folders[0].path
+    shots = os.getenv("TL_WEB_SCREENSHOTS")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                size = {"width": 390, "height": 844} if phone else {"width": 1280, "height": 900}
+                page = browser.new_page(viewport=size, locale="en-US")
+                page.set_default_timeout(8000)
+                page.goto(f"http://127.0.0.1:{sock.getsockname()[1]}/#/library/reseed")
+                page.locator("#login-password").fill("test-password-long")
+                page.locator("#login-form button").click()
+                frame = page.frame_locator("#reseed-frame")
+                expect(frame.locator('[data-command="disk"] small')).to_contain_text("1 folder ·")
+                frame.locator('[data-tab="folders"]').click()
+                badge = frame.locator(".folder-entry .badge")
+                scan = frame.locator('.folder-list [data-command="disk"]')
+                expect(badge).to_have_text("Scan to check file access")
+                expect(scan).to_be_enabled()
+                jobs.submit("scan", lambda stop, report: release.wait(20) and {})
+                expect(badge).to_have_text("Scanning…")
+                expect(scan).to_have_text("Scanning…")
+                expect(scan).to_be_disabled()
+                if shots:
+                    page.screenshot(path=f"{shots}/folders-during-{size['width']}.png")
+                release.set()
+                expect(scan).to_be_enabled()
+                scan.click()
+                frame.locator('[data-command="scan"]').click()
+                expect(badge).to_contain_text(re.compile(r"^Scanned .*20\d\d"), timeout=15000)
+                if shots:
+                    page.screenshot(path=f"{shots}/folders-after-{size['width']}.png")
+                assert board.setup.store.folder_scans().keys() == {str(folder)}
+                browser.close()
+        finally:
+            release.set()
+            server.should_exit = True
+            thread.join(5)

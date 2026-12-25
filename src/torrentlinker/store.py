@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
@@ -83,6 +84,8 @@ CREATE TABLE IF NOT EXISTS tracker_host_answer (
     host TEXT PRIMARY KEY, last_ok REAL, last_seen REAL NOT NULL, silent_since REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS torrents_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- When each Library Folder was last read without an error (#55).
+CREATE TABLE IF NOT EXISTS folder_scan (path TEXT PRIMARY KEY, at REAL NOT NULL);
 -- What happened when the owner removed a notified torrent from a client (#323). `snapshot` is the
 -- row as it was listed, so a removed torrent stays listed under "done".
 CREATE TABLE IF NOT EXISTS c411_replacement_outcomes (
@@ -1499,6 +1502,22 @@ class Store:
         with self._lock:
             rows = self._db.execute("SELECT host, silent_since FROM tracker_host_answer").fetchall()
         return {host: since for host, since in rows}
+
+    def folder_scans(self) -> dict[str, float]:
+        """When each Library Folder was last read in full, without an error."""
+        with self._lock:
+            return dict(self._db.execute("SELECT path, at FROM folder_scan").fetchall())
+
+    def save_folder_scans(self, folders: Iterable[Path], errors: Iterable[Path]) -> None:
+        """Remember a scan that just ended, for the folders where nothing failed."""
+        failed, now = list(errors), time.time()
+        clean = [
+            (str(folder), now)
+            for folder in folders
+            if not any(path == folder or folder in path.parents for path in failed)
+        ]
+        with self._lock, self._db:
+            self._db.executemany("INSERT OR REPLACE INTO folder_scan(path, at) VALUES (?,?)", clean)
 
     def torrents_setting(self, key: str, default: str = "") -> str:
         with self._lock:

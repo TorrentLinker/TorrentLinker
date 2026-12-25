@@ -95,6 +95,8 @@ async function reseedRequest(action, body) {
         })),
       rows: data.rows,
       folder_errors: data.folder_errors,
+      folder_scans: data.folder_scans,
+      scanning_folders: data.scanning_folders,
       setup,
       running: !!current,
       paused: !!progress.paused,

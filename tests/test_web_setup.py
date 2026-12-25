@@ -526,3 +526,35 @@ def test_edit_folder_path_keeps_registration_during_pending_verification(tmp_pat
         assert response.json()["local"] == str(new)
         assert [f["local"] for f in browser.get("/api/setup").json()["folders"]] == [str(new)]
         assert old.is_dir()
+
+
+def test_each_folder_keeps_when_it_was_last_read_without_an_error(tmp_path):
+    import threading
+
+    from torrentlinker.domain import LibraryFolder
+    from torrentlinker.web.library import Library
+    from torrentlinker.web.setup import ServerSecrets, Setup
+
+    films, books = tmp_path / "Films", tmp_path / "Books"
+    for folder in (films, books):
+        folder.mkdir()
+        (folder / "one.epub").write_bytes(b"book")
+    config = tmp_path / "config"
+    config.mkdir()
+    setup = Setup(config, (films, books), ServerSecrets(config))
+    setup.settings.library_folders = [LibraryFolder(films), LibraryFolder(books)]
+    library, during = Library(setup), []
+    assert setup.store.folder_scans() == {}
+    stop = threading.Event()
+    library.scan(stop, lambda _: during.append(list(library.scanning_folders)), [str(films)])
+    assert during[-1] == [str(films)] and library.scanning_folders == []
+    assert setup.store.folder_scans().keys() == {str(films)}
+    books.rename(tmp_path / "gone")
+    library.scan(stop, lambda _: None)
+    first = setup.store.folder_scans()
+    assert first.keys() == {str(films)}
+    assert [e.path for e in library.folder_errors] == [books]
+    # A scan of the other folder does not hide that this one could not be read.
+    library.scan(stop, lambda _: None, [str(films)])
+    assert [e.path for e in library.folder_errors] == [books]
+    assert setup.store.folder_scans()[str(films)] >= first[str(films)]

@@ -2828,6 +2828,7 @@ class MainWindow(QMainWindow):
                 client_error = error
                 torrents = None
             result = build_library(folders, torrents, ignore, store, refresh, previous)
+            store.save_folder_scans([f.path for f in folders], [e.path for e in result.errors])
             result.client_error = client_error
             return result
 

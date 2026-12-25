@@ -97,7 +97,6 @@ window.TLPanel = (() => {
       "Find, verify and share. Step in only when needed.",
     Réglages: "Settings",
     Disque: "Disk",
-    " dossiers · ": " folders · ",
     "Les éléments avancent indépendamment. Les décisions attendues ne bloquent pas les autres.":
       "Items progress independently. Pending decisions do not block other items.",
     "Tous les éléments": "All items",

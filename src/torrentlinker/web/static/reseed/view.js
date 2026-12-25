@@ -302,6 +302,13 @@ function trackerOverview(row) {
   if (!groups.size) return "";
   return `<div class="tracker-overview"><b>${t("Résultats par tracker", "Results by tracker")}</b>${[...groups].map(([name, group]) => `<div>${trackerTag(name)} <small>${group.total} ${t("candidats", "candidates")} · ${group.full} ${t("complets", "full")} · ${group.partial} ${t("partiels", "partial")}</small>${name === trackerFor(row) ? ` <small>· ${esc(stateFor(row))}</small>` : ""}</div>`).join("")}</div>`;
 }
+function folderScan(path) {
+  const now = snapshot.scanning_folders || [], at = snapshot.folder_scans?.[path];
+  if (snapshot.scanning && (!now.length || now.includes(path))) return t("Analyse en cours…");
+  if ((snapshot.folder_errors || []).some(p => p === path || p.startsWith(path) && "/\\".includes(p[path.length]))) return t("Analyse incomplète · éléments précédents conservés");
+  if (!at) return t("Analyser pour vérifier l’accès aux fichiers");
+  return t("Analysé le ", "Scanned ") + new Date(at * 1000).toLocaleString(environment.language, {dateStyle: "medium", timeStyle: "short"});
+}
 function render() {
   const focusSearch = document.activeElement?.id === "search";
   const cursor = focusSearch ? document.activeElement.selectionStart : 0;
@@ -321,7 +328,7 @@ function render() {
     .forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   let folders = snapshot.setup.folders || [];
   if (tab === "folders") {
-    $("content").innerHTML = `<div class="row between"><h2>${t("Dossiers de bibliothèque")}</h2><button data-command="add-folder">${t("+ Ajouter un dossier")}</button></div><p class="muted">${t("Les emplacements analysés par le parcours.")}</p><div class="panel folder-list">${folders.map(f => `<div class="folder-entry"><div><b>${esc(f.local)}</b><small>${kindName(f.kind)} · ${f.depth == null ? t("Automatique") : t("Profondeur ")+f.depth}</small></div><span class="badge">${(snapshot.folder_errors || []).some(path=>path===f.local || path.startsWith(f.local+"/")) ? t("Analyse incomplète · éléments précédents conservés") : t("Analyser pour vérifier l’accès aux fichiers")}</span><button data-edit-folder="${esc(f.local)}">${t("Modifier")}</button><button data-remove-folder="${esc(f.local)}">${t("Retirer")}</button></div>`).join("") || `<p class="muted">${t("Aucun dossier configuré.")}</p>`}<p><button data-command="disk">${t("Analyser maintenant")}</button></p></div>`;
+    $("content").innerHTML = `<div class="row between"><h2>${t("Dossiers de bibliothèque")}</h2><button data-command="add-folder">${t("+ Ajouter un dossier")}</button></div><p class="muted">${t("Les emplacements analysés par le parcours.")}</p><div class="panel folder-list">${folders.map(f => `<div class="folder-entry"><div><b>${esc(f.local)}</b><small>${kindName(f.kind)} · ${f.depth == null ? t("Automatique") : t("Profondeur ")+f.depth}</small></div><span class="badge">${esc(folderScan(f.local))}</span><button data-edit-folder="${esc(f.local)}">${t("Modifier")}</button><button data-remove-folder="${esc(f.local)}">${t("Retirer")}</button></div>`).join("") || `<p class="muted">${t("Aucun dossier configuré.")}</p>`}<p><button data-command="disk" ${snapshot.scanning ? "disabled" : ""}>${snapshot.scanning ? t("Analyse en cours…") : t("Analyser maintenant")}</button></p></div>`;
     jobControls();
     window.scrollTo(0, scroll);
     return;
@@ -345,7 +352,7 @@ function render() {
     running = snapshot.running,
     current = Object.values(progress.active || {});
   $("content").innerHTML =
-    `<div class="intro row between"><div><h2>${t("Chaque fichier avance à son rythme.")}</h2><p class="muted">${t("Retrouvez, vérifiez et partagez. Intervenez seulement quand c’est nécessaire.")}</p></div><button class="primary" data-command="run">${running ? (snapshot.paused ? t("Reprendre le parcours") : t("Suspendre le parcours")) : t("Tout enchaîner")}</button></div><div class="guided"><button data-command="settings"><strong>01</strong><span>${t("Réglages")}<small>${esc(snapshot.setup.name || t("Client à configurer"))} · ${snapshot.setup.reseed_effective_layout === "client" ? t("Renommage dans le client · sans dossier de liens", "Client renames · no Link Folder") : snapshot.setup.reseed_link_root ? t("Dossier de liens configuré") : t("Dossier de liens à choisir")}</small></span></button><button data-command="disk"><strong>02</strong><span>${t("Disque")}<small>${folders.length}${t(" dossiers · ")}${snapshot.scanning ? t("Analyse en cours…") : t("parcourir et analyser")}</small></span></button><span class="hint">${t("Les éléments avancent indépendamment. Les décisions attendues ne bloquent pas les autres.")}</span></div><div class="stages"><button class="stage ${filter ? "" : "on"}" data-filter=""><b>${snapshot.rows.length}</b>${t("Tous les éléments")}<br><small>${t("Vue d’ensemble")}</small></button>${Object.entries(
+    `<div class="intro row between"><div><h2>${t("Chaque fichier avance à son rythme.")}</h2><p class="muted">${t("Retrouvez, vérifiez et partagez. Intervenez seulement quand c’est nécessaire.")}</p></div><button class="primary" data-command="run">${running ? (snapshot.paused ? t("Reprendre le parcours") : t("Suspendre le parcours")) : t("Tout enchaîner")}</button></div><div class="guided"><button data-command="settings"><strong>01</strong><span>${t("Réglages")}<small>${esc(snapshot.setup.name || t("Client à configurer"))} · ${snapshot.setup.reseed_effective_layout === "client" ? t("Renommage dans le client · sans dossier de liens", "Client renames · no Link Folder") : snapshot.setup.reseed_link_root ? t("Dossier de liens configuré") : t("Dossier de liens à choisir")}</small></span></button><button data-command="disk"><strong>02</strong><span>${t("Disque")}<small>${folders.length} ${folders.length > 1 ? t("dossiers", "folders") : t("dossier", "folder")} · ${snapshot.scanning ? t("Analyse en cours…") : t("parcourir et analyser")}</small></span></button><span class="hint">${t("Les éléments avancent indépendamment. Les décisions attendues ne bloquent pas les autres.")}</span></div><div class="stages"><button class="stage ${filter ? "" : "on"}" data-filter=""><b>${snapshot.rows.length}</b>${t("Tous les éléments")}<br><small>${t("Vue d’ensemble")}</small></button>${Object.entries(
       labels,
     )
       .map(

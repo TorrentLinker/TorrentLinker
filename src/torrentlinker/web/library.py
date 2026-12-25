@@ -41,6 +41,7 @@ class Library:
         self.selections: dict[str, list[str]] = {}
         self.selection_rows: dict[str, dict] = {}
         self.folder_errors: list[ScanError] = []
+        self.scanning_folders: list[str] = []
 
     def snapshot(self):
         """Pin the published Library for a one-item read while a scan builds its replacement."""
@@ -92,6 +93,12 @@ class Library:
         folders: list[str] | None = None,
         on_discovered: Callable[[list[LibraryEntry]], None] | None = None,
     ) -> dict:
+        try:
+            return self._scan(stop, progress, folders, on_discovered)
+        finally:
+            self.scanning_folders = []
+
+    def _scan(self, stop, progress, folders, on_discovered) -> dict:
         selected = self.setup.settings.library_folders
         if folders is not None:
             registered = {str(f.path) for f in selected}
@@ -99,6 +106,7 @@ class Library:
                 raise ValueError("Choose registered Library Folders to scan.")
             selected = [f for f in selected if str(f.path) in folders]
         selected_paths = {f.path for f in selected}
+        self.scanning_folders = [str(f.path) for f in selected]
         previous = list(self.entries)
         unavailable = {}
         for folder in selected:
@@ -173,7 +181,13 @@ class Library:
                 replace(entry, state=ItemState.UNKNOWN, hardlinked=False) for entry in result
             ]
         self.entries = result
-        self.folder_errors = list(result.errors)
+        # A folder left out of this scan keeps what its own last scan found.
+        self.folder_errors = [
+            e
+            for e in self.folder_errors
+            if any(e.path == kept or kept in e.path.parents for kept in retained_paths)
+        ] + list(result.errors)
+        self.setup.store.save_folder_scans(selected_paths, [e.path for e in result.errors])
         return {
             "count": len(result),
             "client_unavailable": client_unavailable,

@@ -242,6 +242,10 @@ class ReseedBoard(BundledView):
                     else []
                 ),
                 "folder_errors": self.scan_errors,
+                "folder_scans": self.owner.store.folder_scans(),
+                "scanning_folders": list(self.current_service.library.scanning_folders)
+                if self.current_service
+                else [],
                 "setup": setup,
                 "running": self.running,
                 "paused": self.stop.paused.is_set(),
@@ -430,7 +434,9 @@ class ReseedBoard(BundledView):
     def scan_finished(self, result):
         self.scanning = False
         if self.current_service:
-            self.owner.library_model.set_entries(list(self.current_service.library.entries))
+            library = self.current_service.library
+            self.scan_errors = [str(e.path) for e in library.folder_errors]
+            self.owner.library_model.set_entries(list(library.entries))
 
     def start(self, paths, action, key=""):
         if self.scanning or self.configuring:
