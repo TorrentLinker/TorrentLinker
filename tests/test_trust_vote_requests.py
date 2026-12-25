@@ -19,7 +19,9 @@ def test_mcp_lists_only_seeding_c411_and_binds_an_owner_review(tmp_path, monkeyp
     workspace.refresh(setup.settings.indexer.url, "fake-key")
 
     def torrent(c, title, state="uploading", tracker="https://c411.org/announce"):
-        return Torrent(c * 40, title, Path("/local"), state=state, tracker=tracker)
+        return Torrent(
+            c * 40, title, Path("/local"), state=state, tracker=tracker, seeding_time=30 * 86400
+        )
 
     found = [
         torrent("a", "One"),
@@ -126,11 +128,9 @@ def test_owner_reviews_selected_discovered_torrents_and_members_cannot_queue(tmp
         assert browser.post("/api/community/queue-votes", json=altered).status_code == 409
         assert not workspace.community.state("42")["items"]
         response = browser.post("/api/community/queue-votes", json=preview)
-        assert response.is_success and response.json() == {"queued": 1, "skipped": 0}
-        assert browser.post("/api/community/queue-votes", json=preview).json() == {
-            "queued": 0,
-            "skipped": 1,
-        }
+        assert response.is_success and response.json()["queued"] == 1
+        again = browser.post("/api/community/queue-votes", json=preview).json()
+        assert (again["queued"], again["not_queued"][0]["reason"]) == (0, "already_queued")
 
 
 def test_with_members_on_the_candidates_need_the_profile_grant_and_a_client(tmp_path, monkeypatch):

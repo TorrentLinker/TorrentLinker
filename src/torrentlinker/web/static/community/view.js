@@ -46,6 +46,9 @@
     restoreFocus = null;
   let picked = new Set(),
     review = null;
+  // Seconds a torrent must still seed before a vote, by hash (#51).
+  let waits = new Map(),
+    waitsRead = 0;
   const kinds = ["comment", "vote", "chat"],
     editable = ["draft", "queued", "paused", "refused", "cancelled"];
   const t = (fr, en) => window.TLPanel.t(fr, en);
@@ -197,6 +200,8 @@
     drafts = {};
     chatDraft = {};
     editing = null;
+    waits = new Map();
+    waitsRead = 0;
     closeDrawer();
     $("community-app").innerHTML = "";
   }
@@ -213,6 +218,7 @@
   }
   function render() {
     if (!data) return;
+    if (tab === "torrents") void readWaits();
     const focused = document.activeElement,
       focusId = focused?.id,
       selection = focused?.selectionStart,
@@ -335,7 +341,7 @@
         .slice(0, limit)
         .map(
           (c) =>
-            `<div class="torrent-line"><label class="pick ${voteLocked(c.hash) ? "locked" : ""}" title="${e(voteLocked(c.hash) ? t("Un vote existe déjà", "A vote already exists") : t("Sélectionner pour voter", "Select to vote"))}"><input type="checkbox" id="pick-${e(c.hash)}" data-command="pick" data-hash="${e(c.hash)}" ${picked.has(c.hash) ? "checked" : ""} ${voteLocked(c.hash) ? "disabled" : ""} aria-label="${e(t("Sélectionner ", "Select ") + c.title)}"></label><button type="button" class="torrent ${c.hash === selected ? "chosen" : ""}" data-command="select" data-hash="${e(c.hash)}" aria-label="${e(t("Ouvrir ", "Open ") + c.title)}"><span class="identity">${cover(c)}<span class="grow"><strong>${e(c.title)}</strong><span class="meta">${t("En seed · bibliothèque synchronisée", "Seeding · synchronized library")}</span></span></span><span>${badge(latest(c.hash, "comment")?.state || "none")}</span><span class="vote-cell">${badge(latest(c.hash, "vote")?.state || "none", latest(c.hash, "vote")?.vote)}</span></button></div>`,
+            `<div class="torrent-line"><label class="pick ${voteLocked(c.hash) ? "locked" : ""}" title="${e(voteWait(c.hash) || (voteLocked(c.hash) ? t("Un vote existe déjà", "A vote already exists") : t("Sélectionner pour voter", "Select to vote")))}"><input type="checkbox" id="pick-${e(c.hash)}" data-command="pick" data-hash="${e(c.hash)}" ${picked.has(c.hash) ? "checked" : ""} ${voteLocked(c.hash) ? "disabled" : ""} aria-label="${e(t("Sélectionner ", "Select ") + c.title)}"></label><button type="button" class="torrent ${c.hash === selected ? "chosen" : ""}" data-command="select" data-hash="${e(c.hash)}" aria-label="${e(t("Ouvrir ", "Open ") + c.title)}"><span class="identity">${cover(c)}<span class="grow"><strong>${e(c.title)}</strong><span class="meta">${voteWait(c.hash) || t("En seed · bibliothèque synchronisée", "Seeding · synchronized library")}</span></span></span><span>${badge(latest(c.hash, "comment")?.state || "none")}</span><span class="vote-cell">${badge(latest(c.hash, "vote")?.state || "none", latest(c.hash, "vote")?.vote)}</span></button></div>`,
         )
         .join("") ||
       `<div class="empty">${data.refresh_pending ? t("Recherche de vos torrents en seed…", "Discovering your seeded torrents…") : t("Aucun torrent correspondant.", "No matching torrents.")}</div>`
@@ -395,7 +401,26 @@
     }<div class="line"></div><div class="row between"><h3>${t("Sur ce torrent", "On this torrent")}</h3><span class="tiny muted">${items.length} ${t("actions", "actions")}</span></div>${items.length ? `<div class="timeline">${items.map((i) => `<div class="event"><small>${date(i.updated || i.created).toLocaleString(language)}</small><b>${kindName(i.kind)} · ${stateName(i.state)}</b><p>${e(i.content)}</p>${btn(t("Détails", "Details"), "inspect", "small ghost", `data-id="${e(i.id)}"`)}</div>`).join("")}</div>` : `<p class="help">${t("Aucune action enregistrée dans TorrentLinker. L’accès sera vérifié sur c411 avant l’envoi.", "No action recorded in TorrentLinker. Eligibility is checked on c411 before sending.")}</p>`}<a class="site-link" href="https://c411.org/torrents/${e(c.hash)}" ${location.protocol === "file:" ? "" : 'target="_blank" rel="noopener noreferrer"'}>${t("Ouvrir sur c411 ↗", "Open on c411 ↗")}</a>`;
   }
   // Bulk trust votes: tick torrents, then one vote for all of them through the waitlist.
-  const voteLocked = (hash) => Boolean(latest(hash, "vote"));
+  const voteLocked = (hash) => Boolean(latest(hash, "vote")) || waits.has(hash);
+  const voteWait = (hash) => {
+    const days = Math.ceil((waits.get(hash) || 0) / 86400);
+    return days && !latest(hash, "vote") ? t(`Vote possible dans ${days} j`, `Vote possible in ${days} d`) : "";
+  };
+  async function readWaits() {
+    if (Date.now() - waitsRead < 600000) return;
+    waitsRead = Date.now();
+    const current = generation;
+    try {
+      const found = await request("community/vote-candidates");
+      if (current !== generation) return;
+      const before = waits.size;
+      waits = new Map(found.rows.filter((r) => r.wait > 0).map((r) => [r.hash, r.wait]));
+      for (const hash of waits.keys()) picked.delete(hash);
+      if ((waits.size || before) && tab === "torrents") render();
+    } catch {
+      // Without a Torrent Client the durations are unknown: TorrentLinker checks them on queueing.
+    }
+  }
   const refusedForPermission = () =>
     data.items.filter(
       (i) =>
@@ -456,9 +481,27 @@
     notify(
       `${result.queued} ${t("vote(s) en file", "vote(s) queued")}` +
         (result.skipped
-          ? ` · ${result.skipped} ${t("ignoré(s)", "skipped")}`
+          ? ` · ${result.skipped} ${t("laissé(s) de côté", "left out")}`
           : ""),
     );
+    if (result.skipped) openDrawer(leftOutHTML(result.not_queued));
+  }
+  function leftOutHTML(rows) {
+    const why = {
+      waitlist_full: t("File d’attente pleine (500) : à remettre plus tard", "Waitlist full (500): queue them later"),
+      too_recent: t("Partagés depuis trop peu de temps", "Not seeded for long enough"),
+      already_voted: t("Déjà votés", "Already voted"),
+      already_queued: t("Déjà en file", "Already queued"),
+      refused: t("Déjà refusés par c411", "Already refused by c411"),
+      cancelled: t("Vote annulé auparavant", "Vote cancelled earlier"),
+      uncertain: t("Envoi à vérifier sur c411", "Check the send on c411"),
+    };
+    const groups = new Map();
+    for (const row of rows) {
+      const label = why[row.reason] || t("Vote modifié entre-temps", "Vote changed meanwhile");
+      groups.set(label, [...(groups.get(label) || []), row.title]);
+    }
+    return `<div class="vote-review" id="left-out"><div class="eyebrow">${t("Vote groupé", "Bulk vote")}</div><h2>${rows.length} ${rows.length > 1 ? t("torrents laissés de côté", "torrents left out") : t("torrent laissé de côté", "torrent left out")}</h2>${[...groups].map(([label, titles]) => `<h3>${label} · ${titles.length}</h3><ul class="titles">${titles.map((x) => `<li>${e(x)}</li>`).join("")}</ul>`).join("")}</div>`;
   }
   async function saveLibrary(queue) {
     capture();
@@ -936,7 +979,7 @@
     const s = data.settings,
       a = s.automation;
     if (!automatic)
-      return `<div class="settings-drawer" id="community-settings"><div class="eyebrow">${t("Communauté", "Community")}</div><h2>${t("Réglages & modèles", "Settings & templates")}</h2><p class="help">${t("Un rythme qui vous convient, dans les limites du site.", "Your own pace, within the site limits.")}</p>${a.enabled ? "" : toggle("community-enabled", t("Exécuter les actions programmées", "Run scheduled actions"), s.enabled)}<h3>${t("Rythme des publications", "Publication pace")}</h3><div class="settings-row tiny muted"><span>Action</span><span>${t("Par jour", "Per day")}</span><span>${t("Intervalle (s)", "Interval (s)")}</span></div>${kinds.map((k) => `<div class="settings-row"><label for="community-${k}-limit">${kindName(k)}</label>${input(`community-${k}-limit`, "number", s.limits[k], `min="0" max="5" step="1" aria-label="${kindName(k)} ${t("par jour", "per day")}"`)}${input(`community-${k}-interval`, "number", s.intervals[k], `min="30" max="86400" step="1" aria-label="${t("Intervalle", "Interval")} ${kindName(k)}"`)}</div>`).join("")}<p class="help">${t("Général et classe partagent la limite Chat. 0 désactive l’action. Les quotas sont remis à zéro à minuit, heure de Paris.", "General and class share the Chat limit. 0 disables the action. Daily quotas reset at midnight, Europe/Paris time.")}</p>${["comment", "chat"].map((k) => `<h3>${t("Votre modèle", "Your template")} · ${kindName(k)}</h3><textarea id="template-${k}" maxlength="500">${e(s.templates[k])}</textarea>`).join("")}<h3>${t("Synchronisation", "Synchronization")}</h3><p class="help">${t("La liste enregistrée apparaît immédiatement, puis se complète automatiquement via le compagnon.", "Your saved library appears immediately, then refreshes automatically through the companion.")}</p>${btn(t("Enregistrer les réglages", "Save settings"), "settings-save", "primary full")}</div>`;
+      return `<div class="settings-drawer" id="community-settings"><div class="eyebrow">${t("Communauté", "Community")}</div><h2>${t("Réglages & modèles", "Settings & templates")}</h2><p class="help">${t("Un rythme qui vous convient, dans les limites du site.", "Your own pace, within the site limits.")}</p>${a.enabled ? "" : toggle("community-enabled", t("Exécuter les actions programmées", "Run scheduled actions"), s.enabled)}<h3>${t("Rythme des publications", "Publication pace")}</h3><div class="settings-row tiny muted"><span>Action</span><span>${t("Par jour", "Per day")}</span><span>${t("Intervalle (s)", "Interval (s)")}</span></div>${kinds.map((k) => `<div class="settings-row"><label for="community-${k}-limit">${kindName(k)}</label>${input(`community-${k}-limit`, "number", s.limits[k], `min="0" max="5" step="1" aria-label="${kindName(k)} ${t("par jour", "per day")}"`)}${input(`community-${k}-interval`, "number", s.intervals[k], `min="30" max="86400" step="1" aria-label="${t("Intervalle", "Interval")} ${kindName(k)}"`)}</div>`).join("")}<div class="settings-row"><label for="community-vote-delay">${t("Jours de partage avant un vote", "Days seeded before a vote")} ${TLInfo.html(t("Un torrent partagé depuis moins longtemps attend hors de la file : c411 semble refuser ces votes, et chaque refus utilise un vote du jour. 0 : pas d’attente.", "A torrent seeded for less than this waits outside the queue: c411 seems to refuse those votes, and each refusal uses one of the day’s votes. 0: no wait."))}</label>${input("community-vote-delay", "number", s.vote_delay_days, 'min="0" max="365" step="1"')}</div><p class="help">${t("Général et classe partagent la limite Chat. 0 désactive l’action. Les quotas sont remis à zéro à minuit, heure de Paris.", "General and class share the Chat limit. 0 disables the action. Daily quotas reset at midnight, Europe/Paris time.")}</p>${["comment", "chat"].map((k) => `<h3>${t("Votre modèle", "Your template")} · ${kindName(k)}</h3><textarea id="template-${k}" maxlength="500">${e(s.templates[k])}</textarea>`).join("")}<h3>${t("Synchronisation", "Synchronization")}</h3><p class="help">${t("La liste enregistrée apparaît immédiatement, puis se complète automatiquement via le compagnon.", "Your saved library appears immediately, then refreshes automatically through the companion.")}</p>${btn(t("Enregistrer les réglages", "Save settings"), "settings-save", "primary full")}</div>`;
     return `<div class="auto-drawer"><div class="eyebrow">${t("Votre rythme de participation", "Your participation pace")}</div><h2>${t("Mode automatique", "Automatic mode")}</h2>${toggle("community-auto-enabled", `<b>${t("Planifier automatiquement", "Plan automatically")}</b><small class="muted" style="display:block">${t("Préparer les prochains créneaux", "Prepare the next slots")}</small>`, a.enabled)}<div class="line"></div><h3>${t("Quelles actions ?", "Which actions?")}</h3>${kinds
       .map(
         (k) =>
@@ -988,8 +1031,10 @@
       }
       for (const k of ["comment", "chat"])
         s.templates[k] = $("template-" + k).value;
+      s.vote_delay_days = Number($("community-vote-delay").value);
     }
     await change("settings", s);
+    waitsRead = 0;
     closeDrawer();
     if (automatic) {
       tab = "queue";

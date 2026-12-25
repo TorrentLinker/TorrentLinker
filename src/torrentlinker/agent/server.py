@@ -503,7 +503,8 @@ def make_server(service: AgentService):
     @safe
     def list_trust_vote_candidates() -> dict[str, object]:
         """List complete, seeding c411 torrents from the connection's allowed clients.
-        Includes known local receipts. The companion checks eligibility before sending."""
+        Includes known local receipts. `wait` is how many seconds a torrent must still seed
+        before its vote may be queued. The companion checks eligibility before sending."""
         require_profile()
         _, rows, unavailable = service.trust_inventory(ACTOR.get())
         return {"rows": rows, "unavailable_clients": unavailable}
@@ -518,7 +519,10 @@ def make_server(service: AgentService):
     ) -> dict[str, object]:
         """Ask the Owner to review these exact torrents and one explicit trust decision.
         Disapproval requires a reason. Requeue preserves the original votes refused for permission.
-        Only an approved proposal may change the journal; the companion handles sending."""
+        Only an approved proposal may change the journal; the companion handles sending.
+        The job's result lists each torrent left out in `not_queued` with its reason:
+        too_recent, waitlist_full, already_voted, already_queued, refused, cancelled, uncertain,
+        not_refused or changed. Ask again later for the ones left out by a full waitlist."""
         from torrentlinker.trust_votes import TrustVotes
 
         actor = ACTOR.get()

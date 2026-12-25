@@ -40,6 +40,8 @@ DEFAULTS = {
     "limits": {"comment": 5, "vote": 5, "chat": 5},
     "intervals": {"comment": 60, "vote": 60, "chat": 600},
     "templates": {"comment": "", "chat": ""},
+    # c411 seems to refuse votes on torrents seeded only recently.
+    "vote_delay_days": 3,
 }
 MAX_ITEMS = 500
 AUTH_RETRY_SECONDS = 15 * 60
@@ -347,6 +349,7 @@ class CommunityActions:
         with self._db() as db:
             previous = self._settings(self._account(db, account))
         values.setdefault("automation", previous["automation"])
+        values.setdefault("vote_delay_days", previous["vote_delay_days"])
         if set(values) != set(DEFAULTS) or type(values["enabled"]) is not bool:
             raise ValueError("Invalid community settings.")
         for field in ("limits", "intervals"):
@@ -354,6 +357,7 @@ class CommunityActions:
                 raise ValueError("Set a separate limit and interval for each action.")
             for value in values[field].values():
                 bounded(value, 0 if field == "limits" else 30, 5 if field == "limits" else 86400)
+        bounded(values["vote_delay_days"], 0, 365)
         if not isinstance(values["templates"], dict) or set(values["templates"]) != {
             "comment",
             "chat",
@@ -679,7 +683,7 @@ class CommunityActions:
             db.execute(
                 "UPDATE actions SET state='queued',source='manual',due=?,position=?,"
                 "revision=revision+1,note='' WHERE id=?",
-                (self.clock(), first - 1, identifier),
+                (self.clock(), min(first - 1, -self.clock()), identifier),
             )
         elif action == "first":
             first = db.execute(
@@ -687,7 +691,7 @@ class CommunityActions:
             ).fetchone()[0]
             db.execute(
                 "UPDATE actions SET position=?,revision=revision+1 WHERE id=?",
-                (first - 1, identifier),
+                (min(first - 1, -self.clock()), identifier),
             )
         else:
             raise ValueError("Unknown queue action.")
@@ -707,10 +711,14 @@ class CommunityActions:
         """Join a client's deduplicated seeding inventory to known local vote receipts."""
         with self._db() as db:
             actions = self._votes(db, account)
+            delay = self._settings(self._account(db, account))["vote_delay_days"] * 86400
         result = []
         for torrent in torrents:
             item = actions.get(torrent["hash"])
             row = {**torrent, "state": "new", "note": "", "already_voted": False}
+            # Seconds left before a vote; 0 when the client does not say how long it seeded.
+            seeded = torrent.get("seeding_time")
+            row["wait"] = 0 if seeded is None else max(0, math.ceil(delay - seeded))
             if item:
                 payload = json.loads(item["payload"])
                 row.update(
@@ -740,10 +748,18 @@ class CommunityActions:
         }
 
     def queue_votes(self, account: str, rows: list[dict], vote: str, reason: str) -> dict:
-        """Save exactly the reviewed decisions, or retry a matching permission refusal."""
-        queued = 0
+        """Save exactly the reviewed decisions, or retry a matching permission refusal.
+
+        A torrent seeded for less than the delay waits outside the queue. The others enter it
+        by seeding start, the newest first and before the votes already there: a recent torrent
+        is not lost behind the backlog. What does not fit is left out, each with its reason."""
+        queued, left, now = 0, [], self.clock()
+        known = [row for row in rows if row.get("seeding_time") is not None]
+        known.sort(key=lambda row: row["seeding_time"])
+        rows = known + [row for row in rows if row.get("seeding_time") is None]
         with self._db() as db:
             actions = self._votes(db, account)
+            delay = self._settings(self._account(db, account))["vote_delay_days"] * 86400
             count = db.execute(
                 "SELECT count(*) FROM actions WHERE account=? AND state IN "
                 "('draft','queued','paused','sending')",
@@ -756,19 +772,18 @@ class CommunityActions:
                     continue
                 seen.add(subject)
                 existing = actions.get(subject)
+                seeded = row.get("seeding_time")
+                why = self._vote_skip(existing, row, vote)
+                if not why and seeded is not None and seeded < delay:
+                    why = "too_recent"
+                if not why and count + queued >= MAX_ITEMS:
+                    why = "waitlist_full"
+                if why:
+                    left.append({"hash": subject, "title": row["title"], "reason": why})
+                    continue
                 if vote == "requeue":
-                    if (
-                        not existing
-                        or existing["state"] != "refused"
-                        or existing["note"] != "permission"
-                        or existing["id"] != row.get("action_id")
-                        or existing["revision"] != row.get("revision")
-                    ):
-                        continue
                     identifier, revision = existing["id"], existing["revision"]
                 else:
-                    if existing or row.get("state", "new") != "new":
-                        continue
                     identifier = self._save(
                         db,
                         account,
@@ -781,11 +796,33 @@ class CommunityActions:
                         },
                     )
                     revision = 1
-                if count + queued >= MAX_ITEMS:
-                    raise ValueError("The waitlist is full. Cancel or finish older drafts first.")
                 self._control(db, account, identifier, "queue", revision)
+                if seeded is not None:
+                    db.execute(
+                        "UPDATE actions SET position=? WHERE id=?",
+                        (seeded - now, identifier),
+                    )
                 queued += 1
-        return {"queued": queued, "skipped": len(rows) - queued}
+        return {"queued": queued, "skipped": len(left), "not_queued": left}
+
+    @staticmethod
+    def _vote_skip(existing, row: dict, vote: str) -> str:
+        """Why the journal already settles this torrent's vote, or nothing."""
+        if vote == "requeue":
+            retry = existing and existing["state"] == "refused" and existing["note"] == "permission"
+            if not retry:
+                return "not_refused"
+            same = (existing["id"], existing["revision"]) == (
+                row.get("action_id"),
+                row.get("revision"),
+            )
+            return "" if same else "changed"
+        if existing:
+            if existing["already_voted"]:
+                return "already_voted"
+            waiting = existing["state"] in ("draft", "queued", "paused", "sending")
+            return "already_queued" if waiting else existing["state"]
+        return "" if row.get("state", "new") == "new" else "changed"
 
     def claim(self, account: str) -> dict[str, Any] | None:
         now = self.clock()

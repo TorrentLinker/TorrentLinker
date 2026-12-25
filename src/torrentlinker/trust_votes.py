@@ -34,6 +34,14 @@ class TrustVotes(BaseModel):
         return [by_hash[value] for value in self.hashes]
 
 
+def with_seeding(reviewed, current):
+    """The reviewed rows, with how long the client says each torrent has been seeding now."""
+    return [
+        {**row, "seeding_time": now.get("seeding_time")}
+        for row, now in zip(reviewed, current, strict=True)
+    ]
+
+
 def seeding_candidates(clients, catalogue):
     """Use client inventories only; the companion checks actual site eligibility before sending."""
     rows = {}
@@ -48,7 +56,11 @@ def seeding_candidates(clients, catalogue):
         for torrent in indexer_torrents(torrents, tracker(C411).indexer_url, known):
             key = torrent.hash.lower()
             if re.fullmatch(r"[a-f0-9]{40}", key):
-                rows.setdefault(key, {"hash": key, "title": torrent.name[:300]})
+                row = rows.setdefault(
+                    key, {"hash": key, "title": torrent.name[:300], "seeding_time": None}
+                )
+                if torrent.seeding_time_known:
+                    row["seeding_time"] = max(row["seeding_time"] or 0, torrent.seeding_time)
     return sorted(
         rows.values(), key=lambda row: (row["title"].casefold(), row["hash"])
     ), unavailable
@@ -111,4 +123,6 @@ def owner_vote_action(workspace, clients, catalogue, operation, body=None):
                     for key in ("vote", "reason", "action_id", "revision")
                 ):
                     raise ValueError("A refused vote changed. Review its original decision again.")
-        return workspace.community.queue_votes(account, reviewed, decision.vote, decision.reason)
+        return workspace.community.queue_votes(
+            account, with_seeding(reviewed, current), decision.vote, decision.reason
+        )

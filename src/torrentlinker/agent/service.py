@@ -15,7 +15,7 @@ from pydantic import ConfigDict, Field, model_validator
 from torrentlinker.agent.access import Access, Grant
 from torrentlinker.torrent_management import comparison_status
 from torrentlinker.torrent_selection import merge_eligible_totals, select_rows
-from torrentlinker.trust_votes import TrustVotes, eligible_rows
+from torrentlinker.trust_votes import TrustVotes, eligible_rows, with_seeding
 from torrentlinker.web.jobs import Jobs
 from torrentlinker.web.operations import JobRequest, Operations
 from torrentlinker.web.setup import Setup
@@ -351,7 +351,10 @@ class AgentService:
             if [r["title"] for r in current] != [r["title"] for r in body.selection_rows]:
                 raise ValueError("A selected title changed. Review the titles again.")
             return workspace.community.queue_votes(
-                account, body.selection_rows, body.trust_decision.vote, body.trust_decision.reason
+                account,
+                with_seeding(body.selection_rows, current),
+                body.trust_decision.vote,
+                body.trust_decision.reason,
             )
 
     def apply_c411_replacement(self, actor, body, approved):

@@ -108,10 +108,8 @@ def test_votes_refused_for_permission_are_requeued_as_a_group(tmp_path, monkeypa
     workspace, server, thread, base = serve(tmp_path, monkeypatch)
     journal = workspace.community
     rows = [{"hash": h, "title": t} for h, t in zip(HASHES[:2], TITLES[:2], strict=True)]
-    assert journal.queue_votes("42", journal.trust_candidates("42", rows), "approve", "") == {
-        "queued": 2,
-        "skipped": 0,
-    }
+    queued = journal.queue_votes("42", journal.trust_candidates("42", rows), "approve", "")
+    assert queued == {"queued": 2, "skipped": 0, "not_queued": []}
     journal.settings("42", {**deepcopy(DEFAULTS), "enabled": True})
     shift = [0.0]
     journal.clock = lambda: time.time() + shift[0]
@@ -133,6 +131,61 @@ def test_votes_refused_for_permission_are_requeued_as_a_group(tmp_path, monkeypa
             frame.locator("#drawer").get_by_role("button", name="Queue 2 vote(s)").click()
             expect(frame.locator("#requeue-line")).to_have_count(0)
             assert {i["state"] for i in journal.state("42")["items"]} == {"queued"}
+            browser.close()
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+
+
+@pytest.mark.parametrize("size", [(1280, 900), (390, 844)], ids=["desktop", "phone"])
+def test_recent_torrents_wait_and_a_full_waitlist_says_what_it_left(tmp_path, monkeypatch, size):
+    from playwright.sync_api import expect, sync_playwright
+
+    ages = dict(zip(HASHES, (30, 12, 5, 1), strict=True))
+    live = [
+        {"hash": h, "title": t, "seeding_time": ages[h] * 86400}
+        for h, t in zip(HASHES, TITLES, strict=True)
+    ]
+    monkeypatch.setattr("torrentlinker.trust_votes.seeding_candidates", lambda *a: (live, []))
+    monkeypatch.setattr("torrentlinker.community.MAX_ITEMS", 2)
+    workspace, server, thread, base = serve(tmp_path, monkeypatch)
+    shots = os.getenv("TL_WEB_SCREENSHOTS")
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": size[0], "height": size[1]}, locale="en-US")
+            page.set_default_timeout(8000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            frame = open_community(page, base)
+            heat = frame.locator(".torrent-line", has_text="Heat 1995")
+            expect(heat).to_contain_text("Vote possible in 2 d")
+            expect(heat.locator("input")).to_be_disabled()
+            frame.locator(f'[id="pick-{HASHES[0]}"]').check()
+            frame.get_by_role("button", name="Select all (3)").click()
+            if shots:
+                page.screenshot(path=f"{shots}/votes-list-{size[0]}.png")
+            frame.get_by_role("button", name="Approve", exact=True).click()
+            frame.locator("#drawer").get_by_role("button", name="Queue 3 vote(s)").click()
+            left = frame.locator("#left-out")
+            expect(left).to_contain_text("Waitlist full")
+            # The one seeded for longest is the one left for later.
+            expect(left.locator("li")).to_have_text(["Alien 1979"])
+            queued = [i["title"] for i in workspace.community.state("42")["items"]]
+            assert queued == ["Blade Runner 2049", "Arrival 2016"]
+            if shots:
+                page.screenshot(path=f"{shots}/votes-left-{size[0]}.png")
+            frame.get_by_role("button", name="Close").click()
+            frame.get_by_role("button", name="Community settings").click()
+            delay = frame.get_by_label("Days seeded before a vote")
+            expect(delay).to_have_value("3")
+            if shots:
+                page.screenshot(path=f"{shots}/votes-settings-{size[0]}.png")
+            delay.fill("1")
+            frame.get_by_role("button", name="Save settings").click()
+            expect(heat.locator("input")).to_be_enabled()
+            assert workspace.community.state("42")["settings"]["vote_delay_days"] == 1
+            assert not errors
             browser.close()
     finally:
         server.should_exit = True
