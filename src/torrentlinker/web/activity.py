@@ -37,6 +37,7 @@ def activity_routes(
 ) -> Callable[[], None]:
     """Mount the routes; returns what records today's counters, for the hourly loop."""
     records = activity.DailyRecords(directory / "activity.sqlite")
+    app.state.activity_records = records
     held: dict[str, Any] = {"at": 0.0, "clients": []}
 
     def disk() -> tuple[int, int] | None:

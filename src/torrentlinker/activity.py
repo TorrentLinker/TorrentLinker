@@ -72,6 +72,10 @@ class DailyRecords:
                 "SELECT min(day) FROM daily WHERE metric=?", (metric,)
             ).fetchone()[0]
 
+    def close(self) -> None:
+        with self.lock:
+            self.db.close()
+
 
 def forward_fill(values: Iterable[float | None], seed: float | None = None) -> list[float | None]:
     """Each day carries the last value known before it (a counter read once a day)."""

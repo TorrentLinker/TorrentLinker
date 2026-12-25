@@ -682,6 +682,7 @@ def create_app(
             accounts.close()
             slow_watch.close()
             app.state.journal.close()
+            app.state.activity_records.close()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     from torrentlinker.web.webhooks import webhook_routes

@@ -9,6 +9,7 @@ import threading
 import time
 
 import httpx
+import pytest
 import uvicorn
 
 from torrentlinker.agent.desktop import DesktopSetup
@@ -38,6 +39,32 @@ def test_packaged_smoke_releases_rss_database_before_cleanup(monkeypatch):
     for connection in connections:
         with pytest.raises(sqlite3.ProgrammingError, match="closed"):
             connection.execute("SELECT 1")
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc/self/fd")
+def test_packaged_smoke_leaves_no_file_open_in_its_folder(monkeypatch):
+    """Windows refuses to delete a folder holding an open file: beta.53's first Windows build
+    failed on the Activity database, which nothing closed."""
+    import tempfile
+
+    from torrentlinker.app import agent_smoke_checks
+
+    held = []
+    clean = tempfile.TemporaryDirectory.__exit__
+
+    def watched(folder, *args):
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                target = os.readlink(f"/proc/self/fd/{fd}")
+            except OSError:
+                continue
+            if target.startswith(folder.name):
+                held.append(target)
+        return clean(folder, *args)
+
+    monkeypatch.setattr(tempfile.TemporaryDirectory, "__exit__", watched)
+    agent_smoke_checks()
+    assert held == []
 
 
 def test_desktop_mcp_works_without_console_streams(tmp_path, monkeypatch):

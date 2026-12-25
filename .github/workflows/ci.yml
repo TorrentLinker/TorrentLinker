@@ -77,7 +77,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          Get-ChildItem "$env:APPDATA\TorrentLinker" -Filter torrentlinker.log -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
+          Get-ChildItem "$env:APPDATA\TorrentLinker" -Filter "torrentlinker*.log" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName }
 
   browser:
     if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' }}
