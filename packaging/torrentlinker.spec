@@ -39,6 +39,8 @@ hiddenimports = (
     # mutagen picks its format readers by file type (the Audio and Ebook uploads)
     + collect_submodules("mutagen")
     + collect_submodules("uvicorn")
+    # asyncssh 2.25 loads its key algorithms by name
+    + collect_submodules("asyncssh")
     # Imported only when a SOCKS proxy is set (httpx, and requests for qBittorrent)
     + collect_submodules("socksio")
     + ["socks", "sockshandler", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets"]

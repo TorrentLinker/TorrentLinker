@@ -19,6 +19,8 @@ import keyring
 import pytest
 from keyring.backend import KeyringBackend
 
+from tests import docker_networks
+
 
 class MemoryKeyring(KeyringBackend):
     priority = 1  # type: ignore[assignment]
@@ -180,7 +182,7 @@ def only_this_machine_is_reached(monkeypatch):  # type: ignore[no-untyped-def]
             address = ipaddress.ip_address(name.partition("%")[0])
         except ValueError:
             return False
-        return address.is_loopback or address.is_unspecified
+        return address.is_loopback or address.is_unspecified or docker_networks.holds(address)
 
     def allowed(sock, address) -> bool:  # type: ignore[no-untyped-def]
         return sock.family not in (socket.AF_INET, socket.AF_INET6) or local(address[0])

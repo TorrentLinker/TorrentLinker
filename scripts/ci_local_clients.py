@@ -114,8 +114,7 @@ def qbit_native(work: Path, tag: str) -> None:
 
 def docker_clients(work: Path) -> None:
     identity = ["-e", f"PUID={os.getuid()}", "-e", f"PGID={os.getgid()}"]
-    shared, nas = work / "shared", work / "nas"
-    shared.mkdir()
+    nas = work / "nas"
     nas.mkdir()
     profile = work / "qbit-profile"
     run(PYTHON, "scripts/qbit_sandbox.py", str(profile), "--docker")
@@ -140,6 +139,10 @@ def docker_clients(work: Path) -> None:
         ("transmission", "4.1.3", 9091),
     ):
         image = f"lscr.io/linuxserver/{name}:{version}"
+        # As in CI, each client has its own folders: the fixtures create the same names.
+        shared, nas = work / f"{name}-{version}-shared", work / f"{name}-{version}-nas"
+        shared.mkdir()
+        nas.mkdir()
         with (
             container(image, port, *identity, "-v", f"{shared}:{shared}") as a,
             container(image, port, *identity, "-v", f"{nas}:/data") as b,
@@ -159,6 +162,8 @@ def docker_clients(work: Path) -> None:
                 },
             )
 
+    shared = work / "rtorrent-shared"
+    shared.mkdir()
     run("docker", "build", "--network", "host", "-t", "tl-rtorrent", "scripts/rtorrent")
     with container(
         "tl-rtorrent", 5000, "-u", f"{os.getuid()}:{os.getgid()}", "-v", f"{shared}:{shared}"

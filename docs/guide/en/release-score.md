@@ -19,7 +19,7 @@ Colour expresses profile fit, independently of the number: green fits, yellow mi
 
 To tune a profile yourself, choose it in the same card, adjust its limits, then click **Save ReleaseScore**. **Duplicate** is useful when you want to keep an existing profile and try another preference. Built-in profiles can be reset; custom profiles can be renamed or deleted. Changes update open results locally.
 
-From the version after beta.52, **Several audio tracks (MULTI)** (No preference, Preferred, Required) sits next to **Audio language**. A release with a French track and an original-language track passes; a single-track release is scored ×0.9 (Preferred) or ×0.7 (Required) and the breakdown says "Single audio track". Tracks come from MediaInfo when known, else from the release name (MULTI, VF2). Three built-in profiles use it: HDLight 1080p MULTI, 1080p Haute qualité MULTI and 4K HDR cinéma MULTI.
+From beta.53, **Several audio tracks (MULTI)** (No preference, Preferred, Required) sits next to **Audio language**. A release with a French track and an original-language track passes; a single-track release is scored ×0.9 (Preferred) or ×0.7 (Required) and the breakdown says "Single audio track". Tracks come from MediaInfo when known, else from the release name (MULTI, VF2). Three built-in profiles use it: HDLight 1080p MULTI, 1080p Haute qualité MULTI and 4K HDR cinéma MULTI.
 
 ![ReleaseScore profile controls and separate save action](../images/en/settings-search.png)
 

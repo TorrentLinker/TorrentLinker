@@ -12,6 +12,9 @@ from torrentlinker.domain import PathMapping
 from torrentlinker.torrent_meta import read_torrent
 
 LAUNCHER = Path(__file__).resolve().parents[1] / "deploy/wireguard/qbittorrent/open-webui.py"
+pytestmark = pytest.mark.skipif(
+    not LAUNCHER.exists(), reason="the qBittorrent launcher is kept outside the repository"
+)
 
 
 @pytest.mark.parametrize("source", ["file", "magnet", "base32"])

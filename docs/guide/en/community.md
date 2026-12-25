@@ -24,7 +24,7 @@ General and class channels share one chat budget. Chat messages require at
 least five words; repeated messages are refused. The queue does not create
 positive votes automatically or invent an opinion about downloaded content.
 
-*From the next version after beta.52.* **Send now** sends a scheduled entry as soon as the companion is ready, without
+*From beta.53.* **Send now** sends a scheduled entry as soon as the companion is ready, without
 waiting for its slot; c411's daily quota and interval between sends still apply.
 In manual mode you can pause the entire queue. In either mode you can pause an individual entry, move it first, cancel it,
 or edit it. Editing pauses the entry immediately; saving returns it to draft,
@@ -117,4 +117,4 @@ community contribution credit or moderation rights.
 
 Every torrent in **Torrents** has a tick box. Once one is ticked, a bar shows the count with **Select all**, **Clear**, **Approve** and **Disapprove…**. A disapproval needs one reason of at least five characters, shared by all. A review lists the exact titles; **Queue** then makes one waitlist item per torrent, so the daily limits and intervals still apply and a large batch takes several days. Torrents that already have a vote, queued or sent, cannot be ticked and are skipped and counted if another source selects them. When c411 refuses votes for `permission` (not eligible yet), **Requeue votes refused for permission** retries them as a group, once, after a review. An agent can do the same only through an approval card in TorrentLinker (see Agents and MCP).
 
-*From the next version after beta.52*, a torrent must have been seeding for three days before you can vote on it. Until then its line says **Vote possible in 2 d**. Change the delay under **Settings & templates → Days seeded before a vote**; 0 removes it. The most recently seeded torrents past the delay are sent first, before older votes already waiting. The waitlist holds 500 actions: a larger selection fills the places left, and a panel lists each torrent left out with the reason. µTorrent and clients that do not say how long a torrent has seeded are not held back.
+*From beta.53*, a torrent must have been seeding for three days before you can vote on it. Until then its line says **Vote possible in 2 d**. Change the delay under **Settings & templates → Days seeded before a vote**; 0 removes it. The most recently seeded torrents past the delay are sent first, before older votes already waiting. The waitlist holds 500 actions: a larger selection fills the places left, and a panel lists each torrent left out with the reason. µTorrent and clients that do not say how long a torrent has seeded are not held back.

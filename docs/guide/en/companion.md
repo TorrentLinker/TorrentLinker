@@ -161,4 +161,4 @@ is closed, c411 is signed out or the account differs, the last profile statistic
 stay visible with their sync time. After five minutes they are marked as waiting
 for a browser update. Profile sync resumes when the matching signed-in tab is
 available and the extension is not paused. A refused download session may still
-require reconnecting before another send. *From the next version after beta.52*, TorrentLinker tries the session again five minutes after a refusal, so signing in again in the c411 tab is enough.
+require reconnecting before another send. *From beta.53*, TorrentLinker tries the session again five minutes after a refusal, so signing in again in the c411 tab is enough.

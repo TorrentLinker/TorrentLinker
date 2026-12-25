@@ -6,7 +6,7 @@ The image is published at `ghcr.io/torrentlinker/torrentlinker` for amd64 and ar
 | --- | --- |
 | `beta` | newest preview (recommended) |
 | `latest` | newest stable release |
-| `1.0.0-beta.52` | one fixed version, so upgrades happen only when you choose |
+| `1.0.0-beta.53` | one fixed version, so upgrades happen only when you choose |
 
 ## Start without the source
 
@@ -79,7 +79,7 @@ The image still starts as UID/GID 1000 by default. Existing deployments with `ca
 Runtime PUID/PGID support is available from **1.0.0-beta.21**. Select that version or the `beta` tag; the older `latest` stable image does not include it. To use a NAS account, enable initialization explicitly. Once beta.52 is published, this command pins that exact image.
 
 ```bash
-TL_IMAGE_TAG=1.0.0-beta.52 PUID=1001 PGID=100 docker compose \
+TL_IMAGE_TAG=1.0.0-beta.53 PUID=1001 PGID=100 docker compose \
   -f compose.yaml -f deploy/compose.identity.yaml up -d --pull always
 ```
 
@@ -275,7 +275,7 @@ Open **Settings → Client Paths** to revisit storage: import client folders and
 
 ### Activity
 
-*From the next version after beta.52.* **Activity** is the Owner's dashboard. Each fact appears once. Beta.52 and earlier show the job list only.
+*From beta.53.* **Activity** is the Owner's dashboard. Each fact appears once. Beta.52 and earlier show the job list only.
 
 ![Activity dashboard](../images/en/activity.png)
 

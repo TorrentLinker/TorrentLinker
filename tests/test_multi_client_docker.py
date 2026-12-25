@@ -23,6 +23,7 @@ import pytest
 import torf
 from fastapi.testclient import TestClient
 
+from tests import docker_networks
 from tests.test_qbit_integration import check_uploads_seed_from_the_local_files, digest, settle
 from tests.test_web_jobs import login
 from tests.torrents import make_torrent
@@ -54,7 +55,10 @@ IMAGES = {
 
 
 def docker(*args):
-    return subprocess.check_output(["docker", *args], text=True, stderr=subprocess.STDOUT).strip()
+    out = subprocess.check_output(["docker", *args], text=True, stderr=subprocess.STDOUT).strip()
+    if args[:2] == ("network", "create"):
+        docker_networks.remember(docker("network", "inspect", args[-1]))
+    return out
 
 
 def until(check, timeout=45):

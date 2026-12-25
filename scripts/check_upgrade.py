@@ -201,6 +201,10 @@ def worker(mode: str, directory: Path, manifest: Path) -> None:
             settings = Settings.load(directory / "settings.json")
             settings.save(directory / "roundtrip-settings.json")
             roundtrip = json.loads((directory / "roundtrip-settings.json").read_text())
+            # The single "indexer" of older versions is now the first of "indexers".
+            old = expected["settings"].pop("indexer", None)
+            if old:
+                assert_preserved(roundtrip["indexers"][0], old, "settings.indexers[0]")
             assert_preserved(roundtrip, expected["settings"])
             assert settings.language == "fr" and settings.theme == "dark"
             assert settings.qbit.host == "https://fixture.invalid"

@@ -6,7 +6,7 @@ L'image est publiée sur `ghcr.io/torrentlinker/torrentlinker` pour amd64 et arm
 | --- | --- |
 | `beta` | dernière préversion (recommandé) |
 | `latest` | dernière version stable |
-| `1.0.0-beta.52` | une version précise, pour ne pas changer de version sans le décider |
+| `1.0.0-beta.53` | une version précise, pour ne pas changer de version sans le décider |
 
 ## Démarrage sans les sources
 
@@ -79,7 +79,7 @@ L'image démarre toujours avec l'UID/GID 1000 par défaut. Les déploiements exi
 La prise en charge de PUID/PGID au démarrage est disponible à partir de **1.0.0-beta.21**. Choisissez cette version ou le tag `beta` ; l'ancienne image stable `latest` ne la contient pas. Pour utiliser un compte du NAS, activez explicitement l’initialisation. Une fois la bêta 52 publiée, cette commande permet de conserver cette version précise de l’image.
 
 ```bash
-TL_IMAGE_TAG=1.0.0-beta.52 PUID=1001 PGID=100 docker compose \
+TL_IMAGE_TAG=1.0.0-beta.53 PUID=1001 PGID=100 docker compose \
   -f compose.yaml -f deploy/compose.identity.yaml up -d --pull always
 ```
 

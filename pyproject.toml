@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "torrentlinker"
-version = "1.0.0-beta.52"
+version = "1.0.0-beta.53"
 description = "Reconcile local files with private-tracker torrents and reseed them in qBittorrent, Deluge or Transmission"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
@@ -14,7 +14,7 @@ dependencies = [
   "qbittorrent-api>=2026.10",
   "httpx[socks]>=0.27",
   "requests[socks]",  # SOCKS proxies for qBittorrent's adapter
-  "guessit>=3.8",
+  "guessit>=4.4,<4.5",  # 4.5 reads "1964-04 - Title" as an episode and may give several years
   "torf>=4.2",
   "keyring>=24",
   "asyncssh>=2.24,<3",  # verified SFTP access for client transfers
@@ -22,6 +22,7 @@ dependencies = [
   "numpy>=1.26",  # the 3D preview reads and decimates meshes
   "pymediainfo>=6.1",  # MediaInfo of videos, for the Films & Vidéos upload (ADR-0012)
   "mutagen>=1.47",  # audio tags for the Audio and Ebook uploads
+  "rapidfuzz>=3.9,<4",  # compares album and track titles in the music lookup
   "tzdata>=2024.1",  # IANA timezones for Assistant schedules, including Windows
   "cryptography>=43",  # opens the Catalogue bundled with the app (ADR-0019)
 ]
