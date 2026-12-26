@@ -92,7 +92,7 @@ The **Download queue** count follows the remaining rows. Successfully sent entri
 
 ### Unavailable torrents
 
-When c411 explicitly reports that a torrent is unavailable for download, TorrentLinker removes it from the local Catalogue and remembers its hash across restarts. Catalogue refreshes and snapshot imports cannot add it back, so future Plans stop proposing it. Authentication errors, rate limits and server errors do not remove torrents.
+When c411 explicitly reports that a torrent is unavailable for download, TorrentLinker removes it from the local Catalogue and remembers its hash across restarts. Catalogue refreshes and snapshot imports cannot add it back, so future Plans stop proposing it. On a server started with `TL_C411_INVENTORY=1`, which reads c411's whole list once a day, a torrent c411 approves and lists again comes back with that read; one whose download was refused waits a week first. Authentication errors, rate limits and server errors do not remove torrents.
 
 [Documentation](../../README.md) · [Français](../fr/recherche.md)
 

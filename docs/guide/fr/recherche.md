@@ -86,7 +86,7 @@ Le compteur **File de téléchargement** correspond aux lignes restantes. Les é
 
 ### Torrents indisponibles
 
-Lorsque c411 indique explicitement qu’un torrent n’est pas disponible au téléchargement, TorrentLinker le retire du Catalogue local et mémorise son hash. Les actualisations et imports du Catalogue ne le réintroduisent pas, même après redémarrage : les prochains Plans ne le proposent plus. Les erreurs d’authentification, les limites de requêtes et les erreurs du serveur ne retirent aucun torrent.
+Lorsque c411 indique explicitement qu’un torrent n’est pas disponible au téléchargement, TorrentLinker le retire du Catalogue local et mémorise son hash. Les actualisations et imports du Catalogue ne le réintroduisent pas, même après redémarrage : les prochains Plans ne le proposent plus. Sur un serveur lancé avec `TL_C411_INVENTORY=1`, qui lit la liste complète de c411 une fois par jour, un torrent que c411 approuve et liste à nouveau revient avec cette lecture ; si son téléchargement avait été refusé, il attend d’abord une semaine. Les erreurs d’authentification, les limites de requêtes et les erreurs du serveur ne retirent aucun torrent.
 
 [Documentation](../../README.md) · [English](../en/search.md)
 
