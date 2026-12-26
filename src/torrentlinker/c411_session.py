@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 ORIGIN = "https://c411.org"
 SESSION_COOKIE, CSRF_COOKIE = "__Host-c411_session", "__csrf"
 SESSION_SECRET, CSRF_SECRET = "c411-session", "c411-session-csrf"
+NAME_SECRET, PASSWORD_SECRET = "c411-login-name", "c411-login-password"
+WARN_BEFORE = 86400  # seconds before the end when the reminder leaves
 LIFETIME = 7 * 86400  # seconds: what c411 gives a session from its sign-in
 SNAPSHOT_EVERY = 120
 COMMUNITY_EVERY = 30
@@ -112,6 +114,10 @@ def words(text: Any) -> str:
 
 def text(value: Any) -> str | None:
     return value[:160] if isinstance(value, str) else None
+
+
+class NotConfirmed(ValueError):
+    """c411 does not know this session, or not yet."""
 
 
 class Site:
@@ -802,6 +808,8 @@ class C411Session:
         self._thread: threading.Thread | None = None
         self._cookies: dict[str, str] | None = None
         self._due = {"snapshot": 0.0, "community": 0.0, "ledger": 0.0}
+        self.on_ending: Callable[[float], None] | None = None  # the reminder, a day before
+        self._login_name: str | None = None
 
     @property
     def _kept(self) -> dict[str, Any]:
@@ -836,11 +844,59 @@ class C411Session:
         """What Settings shows: never a cookie."""
         with self.workspace.lock:
             kept = dict(self._kept)
+            warn = self.workspace.data.get("session_warn") is not False
+        state = "on" if self.active else "ended" if kept else "off"
+        waiting = 0
+        if state == "ended":
+            with contextlib.suppress(ValueError):
+                waiting = self.workspace.community.waiting(self.workspace.community_account())
+        with self.lock:
+            if self._login_name is None:
+                self._login_name = self.secrets.get(NAME_SECRET)
         return {
-            "state": "on" if self.active else "ended" if kept else "off",
+            "state": state,
             "username": kept.get("username"),
             "ends": kept.get("ends"),
+            "warn": warn,
+            "saved": self._login_name,
+            "waiting": waiting,
         }
+
+    def set_warn(self, enabled: bool) -> None:
+        with self.workspace.lock:
+            self.workspace.data["session_warn"] = enabled
+            self.workspace._save()
+
+    def saved_login(self) -> tuple[str, str] | None:
+        """The login the owner asked to keep, for c411's own form and nothing else."""
+        name, password = self.secrets.get(NAME_SECRET), self.secrets.get(PASSWORD_SECRET)
+        return (name, password) if name and password else None
+
+    def keep_login(self, name: str, password: str) -> None:
+        with self.lock:
+            self.secrets.update({NAME_SECRET: name[:320], PASSWORD_SECRET: password[:1024]})
+            self._login_name = name[:320]
+
+    def forget_login(self) -> None:
+        with self.lock:
+            if self.secrets.get(NAME_SECRET) or self.secrets.get(PASSWORD_SECRET):
+                self.secrets.update({NAME_SECRET: "", PASSWORD_SECRET: ""})
+            self._login_name = ""
+
+    def _remind(self) -> None:
+        """Once per session, the day before c411 ends it."""
+        with self.workspace.lock:
+            kept = self._kept
+            if (
+                kept.get("warned")
+                or self.workspace.data.get("session_warn") is False
+                or kept.get("ends", 0) - self.workspace.clock() > WARN_BEFORE
+            ):
+                return
+            self.workspace.data["session"] = {**kept, "warned": True}
+            self.workspace._save()
+        if self.on_ending is not None:
+            self.on_ending(kept["ends"])
 
     def sign_in(self, session: str, csrf: str = "", expires: float | None = None) -> dict[str, Any]:
         """Keep the cookies c411's page left, once c411 has said whose they are."""
@@ -852,7 +908,7 @@ class C411Session:
             try:
                 profile = site.profile()
             except SiteError as error:
-                raise ValueError("c411 did not confirm the session. Sign in again.") from error
+                raise NotConfirmed("c411 did not confirm the session. Sign in again.") from error
             cookies = dict(site.cookies)
         now = self.workspace.clock()
         with self.workspace.lock:
@@ -954,6 +1010,7 @@ class C411Session:
         """One turn: queued work first, then what is due. None when there is no session."""
         if not self.active:
             return None
+        self._remind()
         account = self._kept.get("account", "")
         used = self._load()[SESSION_COOKIE]
         deliver = self.workspace.deliver

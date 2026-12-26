@@ -408,7 +408,7 @@ def test_a_cookie_c411_replaces_is_kept(signed, site):
 def test_signing_out_forgets_the_cookies_but_not_the_actions(signed):
     item = queue_action(signed)
     signed.session.sign_out()
-    assert signed.session.state() == {"state": "off", "username": None, "ends": None}
+    assert signed.session.state()["state"] == "off" and not signed.session.state()["username"]
     assert not signed.session.secrets.get("c411-session")
     assert item()["state"] == "queued" and signed.session.step() is None
 
@@ -458,3 +458,41 @@ def test_the_worker_runs_and_stops_with_the_app(signed, site):
     seen = len(site.requests)
     time.sleep(0.2)
     assert len(site.requests) == seen
+
+
+def test_the_login_is_kept_only_when_asked_and_forgotten_on_request(signed, tmp_path):
+    session = signed.session
+    assert session.saved_login() is None and session.state()["saved"] == ""
+    session.keep_login("Demo", "a made-up password")
+    assert session.saved_login() == ("Demo", "a made-up password")
+    assert session.state()["saved"] == "Demo" and "made-up" not in json.dumps(signed.state())
+    for file in tmp_path.iterdir():
+        if file.is_file():
+            assert b"made-up" not in file.read_bytes(), file.name
+    session.forget_login()
+    assert session.saved_login() is None and session.state()["saved"] == ""
+    assert session.active  # the open session stays
+
+
+def test_the_reminder_leaves_once_the_day_before_the_end(signed):
+    said = []
+    signed.session.on_ending = said.append
+    ends = signed.session.state()["ends"]
+    signed.session.step()
+    assert said == []
+    signed.clock = lambda: ends - 80000
+    for _ in range(2):
+        signed.session.step()
+    assert said == [ends]
+    signed.data["session"].pop("warned")
+    signed.session.set_warn(False)
+    signed.session.step()
+    assert said == [ends]
+
+
+def test_the_card_counts_the_actions_that_wait(signed, site):
+    queue_action(signed)
+    assert signed.session.state()["waiting"] == 0
+    site.session = "revoked-elsewhere"
+    signed.session.step()
+    assert signed.session.state()["waiting"] == 1

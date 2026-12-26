@@ -151,6 +151,13 @@ class CommunityActions:
         assert row is not None
         return row
 
+    def waiting(self, account: str) -> int:
+        """How many actions are queued, sent or not depending on the c411 session."""
+        with self._db() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM actions WHERE account=? AND state='queued'", (account,)
+            ).fetchone()[0]
+
     def _expire(self, db: sqlite3.Connection, account: str) -> None:
         expired = [
             r["id"]
