@@ -40,6 +40,12 @@ class RateLimited(Exception):
         self.retry_after = retry_after
 
 
+INVENTORY_PAGE = 500  # the most torrents c411 gives per page of its inventory
+# c411 refuses the 61st page of a minute (2026-12-26) although its headers announce 1200, and
+# one refusal rests the whole key: stay well under.
+INVENTORY_PACE = 1.5
+
+
 class KeyRefused(Exception):
     """The Indexer refused the API key (401 or 403): wrong, revoked or missing a scope."""
 
@@ -306,6 +312,8 @@ class Indexer:
         self._adult_cache: dict[str, tuple[float, Any]] = {}
         self._adult_lock = threading.Lock()
         self._adult_last = 0.0
+        self._inventory_lock = threading.Lock()
+        self._inventory_next = 0.0  # on this clock, when the next page may be asked
         self._pool: ThreadPoolExecutor | None = None
         self._ahead: dict[str, Future[bytes]] = {}
         self._ahead_lock = threading.Lock()
@@ -605,6 +613,26 @@ class Indexer:
         return self._request(
             lambda key: (
                 "https://c411.org/api/torrents",
+                params,
+                {"Authorization": f"Bearer {key}"},
+            )
+        ).json()
+
+    def inventory_json(self, root: int, after: int = 0) -> dict[str, Any]:
+        """One page of c411's whole list of a category, by ascending id from `after`."""
+        if not self.is_c411:
+            raise ValueError("The inventory is only available on c411.org")
+        params = {"category": str(int(root)), "limit": str(INVENTORY_PAGE)}
+        if after:
+            params["after"] = str(int(after))
+        with self._inventory_lock:
+            wait = self._inventory_next - self._clock()
+            if wait > 0:
+                cancellable_sleep(wait, getattr(self._thread, "stop", None), self._sleep)
+            self._inventory_next = self._clock() + INVENTORY_PACE
+        return self._request(
+            lambda key: (
+                "https://c411.org/api/torrents/inventory",
                 params,
                 {"Authorization": f"Bearer {key}"},
             )

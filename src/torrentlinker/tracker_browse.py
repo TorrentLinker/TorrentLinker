@@ -163,6 +163,14 @@ def _said(words: list[str], text: str) -> bool:
     return all(" " + word in spaced for word in words)
 
 
+def _titled(words: list[str], title: Title) -> bool:
+    """Every word is of the title; a year may be the title's own ("dune 1984")."""
+    if _said(words, title.text):
+        return True
+    others = [w for w in words if w != str(title.year)]
+    return bool(others) and len(others) < len(words) and _said(others, title.text)
+
+
 def top_genres(titles: Iterable[Title], limit: int = 0) -> list[str]:
     counts: dict[str, int] = {}
     for title in titles:
@@ -628,7 +636,7 @@ class TrackerBrowse:
                     for name in t.people:
                         if _said(words, plain(name)):
                             people[name] = people.get(name, 0) + 1
-            found = sorted((t for t in titles if _said(words, t.text)), key=rank)
+            found = sorted((t for t in titles if _titled(words, t)), key=rank)
             if found:
                 page = found[offset : offset + limit]
                 results.append(

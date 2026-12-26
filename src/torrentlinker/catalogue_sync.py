@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -28,7 +29,12 @@ from torrentlinker.catalogue import (
     update_categories,
 )
 from torrentlinker.downloads import IndexerCategory
-from torrentlinker.indexer import API_KEY_PLACEHOLDER, Indexer, publication_time
+from torrentlinker.indexer import (
+    API_KEY_PLACEHOLDER,
+    Indexer,
+    KeyRefused,
+    publication_time,
+)
 from torrentlinker.store import CatalogueRow, CrawlState, FeedState, Store
 
 SNAPSHOT_URL = "https://zen.mma.dev/api/catalog"
@@ -705,6 +711,119 @@ def save_site_counts(store: Store, counts: Mapping[int, int]) -> None:
         store.save_feed_state(replace(store.feed_state(key), count=count))
 
 
+INVENTORY_FEED = "c411-inventory:"
+INVENTORY_INTERVAL = 24 * 3600  # a category short of c411's count is completed this often
+INVENTORY_REFRESH_PAGES = 120  # what one refresh reads of it: about three minutes
+INVENTORY_SHARE = 0.9  # a list holding less than this share of c411's count is not trusted
+
+
+def inventory_enabled() -> bool:
+    """Whether to read c411's inventory: off unless the server asks for it, until c411
+    agrees to every install using it."""
+    return os.environ.get("TL_C411_INVENTORY") == "1"
+
+
+def read_inventory(
+    indexer: Indexer,
+    store: Store,
+    root: int,
+    expected: int,
+    *,
+    max_pages: int | None = None,
+    stop: Callable[[], bool] = lambda: False,
+    progress: Progress = lambda p: None,
+    clock: Callable[[], float] = time.time,
+) -> float | None:
+    """Every torrent of a c411 category from its inventory, which has no paging limit.
+    Existing metadata stays, since the inventory carries none. When the reading started,
+    or None when stopped or after `max_pages`; the next call resumes at the same id.
+    ValueError when the answer is not the whole category."""
+    key = f"{INVENTORY_FEED}{root}"
+    state = store.feed_state(key)
+    if state.started_at is None:
+        state = FeedState(key, next_page=0, started_at=clock())
+        store.save_feed_state(state)
+    started = state.started_at
+    assert started is not None
+    pages = added = 0
+    while not stop() and (max_pages is None or pages < max_pages):
+        after = state.next_page
+        data = indexer.inventory_json(root, after)
+        items, meta = data.get("data"), data.get("meta")
+        if (
+            not isinstance(items, list)
+            or not isinstance(meta, dict)
+            or type(meta.get("hasMore")) is not bool
+        ):
+            raise ValueError("Invalid c411 inventory")
+        # A category filter c411 stopped applying would bring every other category in,
+        # XXX included.
+        if any((item.get("category") or {}).get("id") != root for item in items):
+            raise ValueError("c411's inventory returned another category")
+        now = clock()
+        rows = [_native_row({**item, "name": item.get("title")}, now) for item in items]
+        added += len({r.infohash for r in rows} - store.known_hashes([r.infohash for r in rows]))
+        store.save_catalogue(rows)
+        pages += 1
+        count = state.count + len(rows)
+        progress(CrawlProgress(ROOTS[root], pages, added, count, "c411-inventory"))
+        if not meta["hasMore"]:
+            if count < expected * INVENTORY_SHARE:
+                store.forget_feed_states((key,))
+                raise ValueError(f"c411's inventory holds {count} of {expected} torrents")
+            store.save_feed_state(FeedState(key, updated_at=now, count=count))
+            return started
+        cursor = meta.get("nextCursor")
+        if not rows or not _integer(cursor) or cursor <= after:
+            raise ValueError("c411's inventory does not move forward")
+        state = replace(state, next_page=cursor, count=count)
+        store.save_feed_state(state)
+    return None
+
+
+def _inventory_root(
+    indexer: Indexer,
+    store: Store,
+    root: int,
+    expected: int,
+    stop: Callable[[], bool],
+    progress: Progress,
+    clock: Callable[[], float],
+    max_pages: int | None = None,
+) -> bool | None:
+    """Parity of a category through the inventory: True once done, False when paused,
+    None when c411 does not serve a usable one."""
+    try:
+        started = read_inventory(
+            indexer,
+            store,
+            root,
+            expected,
+            max_pages=max_pages,
+            stop=stop,
+            progress=progress,
+            clock=clock,
+        )
+    except (ValueError, KeyRefused, httpx.HTTPStatusError) as error:
+        log.warning("c411's inventory of category %d is not usable: %s", root, error)
+        store.forget_feed_states((f"{INVENTORY_FEED}{root}",))
+        return None
+    if started is None:
+        return False
+    if _prune_root(indexer, store, root, started, stop, progress, clock) is None:
+        return False
+    for category in root_categories(root):
+        store.save_crawl_state(
+            CrawlState(category, next_offset=0, complete=True, updated_at=clock(), limited=False)
+        )
+    # What stays short after a whole reading (torrents marked unavailable here): only a
+    # larger gap is worth another one.
+    gap = max(0, expected - store.catalogue_root_counts()[0].get(root, 0))
+    store.save_feed_state(FeedState(f"{INVENTORY_FEED}{root}", updated_at=clock(), count=gap))
+    store.save_feed_state(FeedState(f"{ROOT_FEED}{root}", updated_at=clock(), count=expected))
+    return True
+
+
 def fetch_root(
     indexer: Indexer,
     store: Store,
@@ -720,6 +839,12 @@ def fetch_root(
     the fetch did not see is checked on c411 and removed if deleted. A pause resumes
     where it stopped. True once complete."""
     key = f"{ROOT_FEED}{root}"
+    if inventory_enabled():
+        # Without c411's own count, nothing says whether the inventory is whole.
+        if expected := site_counts(indexer).get(root, 0):
+            done = _inventory_root(indexer, store, root, expected, stop, progress, clock)
+            if done is not None:
+                return done
     state = store.feed_state(key)
     if state.started_at is None:
         # Forget the checkpoints, so nothing stops at what an earlier fetch saw.
@@ -861,7 +986,8 @@ def prune_above_site(
     """Bring back to parity each category holding more torrents than c411 lists (#54):
     the newest pages a refresh reads never show a deletion, so such a category gets the
     whole fetch, which checks every torrent no listing returned. A category at or under
-    c411's count costs nothing more. True once done, False when stopped."""
+    c411's count costs nothing more, unless the inventory may complete it. True once
+    done, False when stopped."""
     with indexer.background():
         counts = site_counts(indexer)
     save_site_counts(store, counts)
@@ -873,4 +999,33 @@ def prune_above_site(
                     indexer, store, root, stop=stop, progress=progress, clock=clock
                 ):
                     return False
-    return True
+    if inventory_enabled() and not stop():
+        with indexer.background():
+            _complete_one(indexer, store, counts, held, stop, progress, clock)
+    return not stop()
+
+
+def _complete_one(
+    indexer: Indexer,
+    store: Store,
+    counts: Mapping[int, int],
+    held: Mapping[int, int],
+    stop: Callable[[], bool],
+    progress: Progress,
+    clock: Callable[[], float],
+) -> None:
+    """Torrents no listing reaches: part of the inventory of one category short of c411's
+    count, the one begun first, then the one read longest ago, each once a day at most."""
+    due = []
+    for root in LISTED_ROOTS:
+        state = store.feed_state(f"{INVENTORY_FEED}{root}")
+        known_gap = state.count if state.updated_at is not None else 0
+        if counts.get(root, 0) - held.get(root, 0) <= known_gap:
+            continue
+        if state.updated_at is None or clock() - state.updated_at >= INVENTORY_INTERVAL:
+            due.append((state.started_at is None, state.updated_at or 0.0, root))
+    if due:
+        root = min(due)[2]
+        _inventory_root(
+            indexer, store, root, counts[root], stop, progress, clock, INVENTORY_REFRESH_PAGES
+        )

@@ -143,6 +143,8 @@ def test_search_finds_titles_originals_artists_and_people(server):
     assert [r["kind"] for r in search("groundation")["results"]] == ["albums"]
     assert search("groundation", scope="albums", limit=1)["results"][0]["has_more"]
     assert search("chala")["people"] == [{"name": "Timothée Chalamet", "count": 1}]
+    assert [r["rows"][0]["title"] for r in search("dune 2021")["results"]] == ["Dune"]
+    assert search("dune 1950")["results"] == [] and search("2021")["results"] == []
     assert search("une")["results"] == []  # the start of a word, not its middle
     assert search("!!!") == {"people": [], "results": [], "loading": []}
 
