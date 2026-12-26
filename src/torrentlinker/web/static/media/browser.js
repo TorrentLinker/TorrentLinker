@@ -724,7 +724,8 @@ function mediaRender(opening = false) {
   for (const item of document.querySelectorAll("[data-media-music-view]")) { item.classList.toggle("active", item.dataset.mediaMusicView === media.view); item.setAttribute("aria-current", item.dataset.mediaMusicView === media.view ? "page" : "false"); if (item.dataset.mediaMusicView === "check") item.hidden = media.view !== "check" && !item.querySelector(".music-count"); }
   mediaRenderChips();
   mediaRenderFeature(opening); mediaRenderContinue(); mediaRenderHome();
-  if (!opening || !media.selected?.series) mediaRenderEpisodes(media.selected).catch(() => {});
+  // Without a featured title, the episodes of the one selected on the page before are not shown.
+  if (!opening || !media.selected?.series) mediaRenderEpisodes($("media-feature").hidden ? null : media.selected).catch(() => {});
   else $("media-episodes").hidden = true;
   $("media-shelf-title").textContent = media.kind === "music" ? ({albums: say("Albums", "Albums"), artists: say("Artists", "Artistes"), tracks: say("Tracks", "Pistes"), check: say("Albums to check", "Albums à vérifier")})[media.view] : ({recent: say("Recently added", "Récemment ajoutés"), continue: say("Continue watching", "Reprendre la lecture"), films: say("Films", "Films"), series: say("Series", "Séries"), adult: "XXX"})[media.view] || say("Your videos", "Vos vidéos");
   $("media-shelf-count").textContent = say("From your Library Folders", "Dans vos dossiers de bibliothèque");
