@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from torrentlinker import indexer_hub, net
+from torrentlinker.c411_session import C411Session
 from torrentlinker.clients import connect
 from torrentlinker.config import C411_ID, HUB_SECRET, IndexerSettings, ProxySettings, Settings
 from torrentlinker.domain import ContentKind, LibraryFolder, PathMapping, TorrentClient
@@ -274,6 +275,7 @@ class Setup:
             self.settings.active_client_id
         )
         self._profile_workspace = ProfileWorkspace(directory, history=ProfileHistory(self.store))
+        self._profile_workspace.session = C411Session(self._profile_workspace, self.secrets)
         proxy = self.settings.proxy
         net.configure(
             net.proxy_url(proxy.address, proxy.username, self.secrets.get("proxy-password")),

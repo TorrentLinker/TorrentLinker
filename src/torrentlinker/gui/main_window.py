@@ -783,7 +783,7 @@ class MainWindow(QMainWindow):
             self._avatar_token = state.get("avatar")
             image = self.account_workspace.avatar()
             self.zen_tab.profile_view.show_avatar(image[0] if image else None)
-        if state["paired"] and self.companion_receiver is None:
+        if state["extension_paired"] and self.companion_receiver is None:
             if time.monotonic() >= self._receiver_retry_at:
                 self._receiver_retry_at = time.monotonic() + 30
                 try:
@@ -916,7 +916,7 @@ class MainWindow(QMainWindow):
     def disconnect_companion(self, tracker: str = "c411") -> None:
         self.account_workspace.disconnect(tracker)
         state = self.account_workspace.state()
-        if self.companion_receiver is not None and not state["paired"]:
+        if self.companion_receiver is not None and not state["extension_paired"]:
             self.companion_receiver.stop()
             self.companion_receiver = None
         self.show_account_profile()

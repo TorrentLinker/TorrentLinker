@@ -163,7 +163,7 @@ class CompanionReceiver:
         try:
             self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         except OSError:
-            if not port or workspace.state()["paired"]:
+            if not port or workspace.state()["extension_paired"]:
                 raise
             self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.address = f"http://127.0.0.1:{self.server.server_port}"

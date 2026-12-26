@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -34,6 +34,9 @@ from torrentlinker.companion_downloads import CompanionDownloads, SessionFetchEr
 from torrentlinker.profile import ProfileClient, ProfileError, ProfileProblem, UserProfile
 from torrentlinker.profile_history import ProfileDay, ProfileHistory
 from torrentlinker.trackers import C411, tracker
+
+if TYPE_CHECKING:
+    from torrentlinker.c411_session import C411Session
 
 COMPANION_ROUTES = {
     f"/api/companion/{name}"
@@ -219,6 +222,7 @@ class ProfileWorkspace:
         self.history = history
         self.downloads = CompanionDownloads(lambda: self.clock())
         self.community = CommunityActions(directory, lambda: self.clock())
+        self.session: C411Session | None = None  # c411's session held by the app itself
         self.creation_handler: Callable[[str, dict], dict] | None = None
         self.lock = threading.RLock()
         self.data: dict[str, Any] = {}
@@ -244,6 +248,16 @@ class ProfileWorkspace:
         self._client: tuple[tuple[object, ...], ProfileClient] | None = None
         self._last_attempt = 0.0
         self.error: str | None = None
+
+    @property
+    def own_session(self) -> bool:
+        """TorrentLinker is signed in to c411 itself: the extension then has nothing to do."""
+        return self.session is not None and self.session.active
+
+    @property
+    def linked(self) -> bool:
+        """Something can act on c411 as the owner: this app's own session or the extension."""
+        return self.own_session or bool(self._pair)
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -303,6 +317,7 @@ class ProfileWorkspace:
             old_id = (self.data.get("api") or {}).get("account_id")
             if old_id and old_id != profile.account_id:
                 self._discard_avatar()
+                self.data.pop("session", None)  # another account's: its cookies are never used
                 self.disconnect()
             api = asdict(profile)
             api.pop("zen_class")
@@ -441,7 +456,9 @@ class ProfileWorkspace:
                 "companion": companion,
                 "companion_seen": self.data.get("companion_seen"),
                 "received_at": self.data.get("received_at"),
-                "paired": bool(self._pair),
+                "paired": self.linked,
+                "extension_paired": bool(self._pair),
+                "session": self.session.state() if self.session else None,
                 "stale": bool(companion and self.clock() - captured_at(companion) > 300),
                 "downloads": {**self.downloads.state(), "enabled": self.session_downloads},
                 "avatar": self.avatar_token(),
@@ -472,9 +489,10 @@ class ProfileWorkspace:
             self._code, self._pair = "", None
             self.downloads.clear()
             self.data.pop("connection", None)
-            self.data.pop("companion", None)
-            self.data.pop("received_at", None)
-            self.data.pop("session_downloads", None)
+            if not self.own_session:  # they are the session's too
+                self.data.pop("companion", None)
+                self.data.pop("received_at", None)
+                self.data.pop("session_downloads", None)
             self._save()
 
     def receive(
@@ -563,6 +581,36 @@ class ProfileWorkspace:
             if route == "/api/companion/disconnect":
                 self.disconnect()
                 return {"disconnected": True}
+            if self.own_session:
+                # One of the two acts, never both: no download, comment or vote leaves twice.
+                # What the extension had already started is still received.
+                idle: dict[str, dict[str, Any]] = {
+                    "commands": {"command": None, "commands": [], "concurrency": 1},
+                    "actions-demand": {
+                        "collect": False,
+                        "seeds": False,
+                        "scan": "",
+                        "page": 1,
+                        "retry_at": 0,
+                    },
+                    "actions-claim": {"command": None},
+                    "actions-observe": {"accepted": True},
+                    "snapshot": {"accepted": True},
+                }
+                name = route.removeprefix("/api/companion/")
+                if name in idle:
+                    return idle[name]
+            return self._accept(route, body, account)
+
+    def deliver(self, route: str, body: dict[str, Any]) -> dict[str, Any]:
+        """The app's own c411 session at work, with the same checks as the extension's calls."""
+        with self.lock:
+            if not self.own_session:
+                raise ValueError("Sign in to c411 first.")
+            return self._accept(route, body, (self.data.get("api") or {}).get("account_id"))
+
+    def _accept(self, route: str, body: dict[str, Any], account: Any) -> dict[str, Any]:
+        with self.lock:
             if route.startswith("/api/companion/actions-"):
                 if body.get("accountId") != account or self.data.get("source") != C411_ORIGIN:
                     raise PermissionError("Different c411 account.")
@@ -618,7 +666,7 @@ class ProfileWorkspace:
         with self.lock:
             account = self.community_account()
             self.community.discover(account)
-            return {**self.community.state(account), "paired": bool(self._pair)}
+            return {**self.community.state(account), "paired": self.linked}
 
     def community_update(self, operation: str, body: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
@@ -639,7 +687,7 @@ class ProfileWorkspace:
 
     def test_download(self, infohash: str, request_id: str, actor: str = "owner") -> dict[str, Any]:
         with self.lock:
-            if not self._pair:
+            if not self.linked:
                 raise ValueError("Connect the companion first.")
             if not self.session_downloads:
                 raise ValueError("Turn on session downloads in Settings → Companion first.")
@@ -649,11 +697,11 @@ class ProfileWorkspace:
     def session_downloads(self) -> bool:
         """Owner opt-in; a session download never replaces an API one on its own."""
         with self.lock:
-            return bool(self._pair) and self.data.get("session_downloads") is True
+            return self.linked and self.data.get("session_downloads") is True
 
     def set_session_downloads(self, enabled: bool) -> bool:
         with self.lock:
-            if enabled and not self._pair:
+            if enabled and not self.linked:
                 raise ValueError("Connect the companion first.")
             if type(enabled) is not bool:
                 raise ValueError("Use true or false.")
@@ -705,12 +753,12 @@ class ProfileWorkspace:
     def can_read(self) -> bool:
         """The companion is paired and its signed-in c411 tab answered recently."""
         with self.lock:
-            return bool(self._pair) and self.downloads.state()["available"]
+            return self.linked and self.downloads.state()["available"]
 
     def read_json(self, path: str, timeout: float = 60.0) -> dict[str, Any]:
         """One fixed c411 page through the browser session; blocks. Never uses the API key."""
         with self.lock:
-            if not self._pair:
+            if not self.linked:
                 raise SessionFetchError("Connect the companion first.")
             try:
                 job = self.downloads.submit_read(path)
@@ -749,7 +797,7 @@ class ProfileWorkspace:
         Only called after the Owner confirmed it. A fill is sent once: whatever comes back,
         including silence (`uncertain`), is reported and never retried."""
         with self.lock:
-            if not self._pair:
+            if not self.linked:
                 raise SessionFetchError("Connect the companion first.")
             try:
                 job = self.downloads.submit_fill(request_id, infohash)
@@ -775,7 +823,7 @@ class ProfileWorkspace:
     @property
     def paired(self) -> bool:
         with self.lock:
-            return bool(self._pair)
+            return self.linked
 
     def set_download_concurrency(self, value: int) -> int:
         with self.lock:

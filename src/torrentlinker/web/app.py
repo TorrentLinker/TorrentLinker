@@ -655,6 +655,9 @@ def create_app(
             app.state.notifications.start()
         webhooks.start()
         assistant.start_scheduler()
+        c411_session = service.profile_workspace().session
+        if monitor_verifications and c411_session is not None:
+            c411_session.start()
         agent_service.feed_control.start()
         from torrentlinker.achievement_sync import achievement_sync
         from torrentlinker.community_site import community_site
@@ -678,6 +681,8 @@ def create_app(
             if members_enabled:
                 app.state.notifications.close()
             webhooks.close()
+            if c411_session is not None:
+                c411_session.close()
             assistant.close()
             jobs.close()
             for worker in storage_workers:
