@@ -35,6 +35,7 @@ def torrent(number: int, root: int = 2) -> dict:
         "category": {"id": root},
         "subcategory": {"id": 14},
         "createdAt": "2026-01-13T00:59:02.000Z",
+        "status": "approved",
     }
 
 
@@ -265,6 +266,35 @@ def test_the_server_reads_the_list_when_due_and_survives_a_dead_connection(
     keep_whole_list(service, Rounds())  # type: ignore[arg-type]
     assert numbers(store) == {21}
     assert len(site.read) == len(LISTED_ROOTS)  # once: the third round has nothing to do
+
+
+def test_a_torrent_c411_lists_again_comes_back(
+    store: Store, on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """c411 answered "not found" for approved torrents it had withdrawn for a while: they
+    stayed out for ever, 482 of them on 2026-12-26."""
+    day = 24 * 3600.0
+    monkeypatch.setattr("torrentlinker.store.time.time", lambda: 10 * day)
+    store.save_catalogue([kept(21), kept(22), kept(23), kept(24)])
+    store.drop_unavailable_torrent(f"{21:040x}")
+    store.drop_unavailable_torrent(f"{22:040x}", denied=True)  # its download was refused
+    store.drop_unavailable_torrent(f"{24:040x}")
+    site = Whole({2: [21, 22, 23]})
+
+    assert read_whole_list(native_indexer(site), store, clock=lambda: 11 * day)
+    assert numbers(store) == {21, 23}
+    store.save_catalogue([kept(24)])
+    assert 24 not in numbers(store)  # c411 does not list it: an old copy cannot restore it
+    assert read_whole_list(native_indexer(site), store, clock=lambda: 18 * day)
+    assert numbers(store) == {21, 22, 23}
+
+
+def test_a_listed_torrent_not_approved_stays_out(store: Store, on: None) -> None:
+    store.drop_unavailable_torrent(f"{1:040x}")
+    site = Site([1, 2])
+    site.torrents[0]["status"] = "pending"
+    assert read_inventory(native_indexer(site), store, 2, 2)
+    assert numbers(store) == {2}
 
 
 def test_a_list_shorter_than_c411_s_count_removes_nothing(store: Store, on: None) -> None:

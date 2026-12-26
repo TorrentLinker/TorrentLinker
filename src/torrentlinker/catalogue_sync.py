@@ -762,6 +762,14 @@ def read_inventory(
             raise ValueError("c411's inventory returned another category")
         now = clock()
         rows = [_native_row({**item, "name": item.get("title")}, now) for item in items]
+        store.allow_listed(
+            [
+                row.infohash
+                for row, item in zip(rows, items, strict=True)
+                if item.get("status") == "approved"
+            ],
+            started,
+        )
         added += len({r.infohash for r in rows} - store.known_hashes([r.infohash for r in rows]))
         store.save_catalogue(rows)
         pages += 1

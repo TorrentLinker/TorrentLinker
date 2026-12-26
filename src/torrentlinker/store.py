@@ -17,6 +17,7 @@ from pathlib import Path
 from torrentlinker.sqlite_support import concurrent, migration
 from torrentlinker.trackers import DEFAULT_TRACKER, tracker
 
+DENIAL_AGE = 7 * 86400.0  # a refused download is not tried again before
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS reseed_link_layout (
     client_id TEXT NOT NULL, hash TEXT NOT NULL, payload TEXT NOT NULL,
@@ -182,6 +183,7 @@ CREATE TABLE IF NOT EXISTS unavailable_torrent (
     infohash TEXT NOT NULL,
     seen_at REAL NOT NULL,
     tracker TEXT NOT NULL DEFAULT 'c411',
+    denied INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tracker, infohash)
 );
 CREATE TABLE IF NOT EXISTS catalogue_feed (
@@ -985,6 +987,12 @@ class Store:
             # tr4ker is gone (ADR-0031): its Catalogue, crawl state and snapshots with it.
             self._db.execute(f"DELETE FROM {table} WHERE tracker = 'tr4ker'")
         migrated_columns = {r[1] for r in self._db.execute("PRAGMA table_info(catalogue)")}
+        if "denied" not in {
+            r[1] for r in self._db.execute("PRAGMA table_info(unavailable_torrent)")
+        }:
+            self._db.execute(
+                "ALTER TABLE unavailable_torrent ADD COLUMN denied INTEGER NOT NULL DEFAULT 0"
+            )
         if "leechers" not in migrated_columns:
             self._db.execute("ALTER TABLE catalogue ADD COLUMN leechers INTEGER")
         if "published_at" not in migrated_columns:
@@ -1357,18 +1365,35 @@ class Store:
                 (when, self.tracker, infohash.lower()),
             )
 
-    def drop_unavailable_torrent(self, infohash: str) -> None:
-        """Remove an explicitly unavailable torrent and keep refreshes from restoring it."""
+    def drop_unavailable_torrent(self, infohash: str, *, denied: bool = False) -> None:
+        """Remove an explicitly unavailable torrent and keep refreshes from restoring it,
+        until c411's whole list holds it again (`allow_listed`). `denied`: its download was
+        refused, which being listed does not contradict."""
         with self._lock, self._db:
             self._db.execute(
-                "INSERT OR IGNORE INTO unavailable_torrent (infohash, seen_at, tracker)"
-                " VALUES (?, ?, ?)",
-                (infohash.lower(), time.time(), self.tracker),
+                "INSERT INTO unavailable_torrent (infohash, seen_at, tracker, denied)"
+                " VALUES (?, ?, ?, ?) ON CONFLICT(tracker, infohash) DO UPDATE SET"
+                " seen_at=excluded.seen_at, denied=MAX(denied, excluded.denied)",
+                (infohash.lower(), time.time(), self.tracker, int(denied)),
             )
             self._db.execute(
                 "DELETE FROM catalogue WHERE tracker = ? AND infohash = ? COLLATE NOCASE",
                 (self.tracker, infohash),
             )
+
+    def allow_listed(self, hashes: list[str], now: float) -> int:
+        """c411 withdraws a torrent for a while, then lists it again: those of its whole list
+        are no longer unavailable. A refused download is tried again after a week."""
+        allowed = 0
+        with self._lock, self._db:
+            for i in range(0, len(hashes), 500):
+                chunk = [h.lower() for h in hashes[i : i + 500]]
+                allowed += self._db.execute(
+                    "DELETE FROM unavailable_torrent WHERE tracker = ? AND infohash IN"
+                    f" ({','.join('?' * len(chunk))}) AND seen_at < ? - denied * ?",
+                    (self.tracker, *chunk, now, DENIAL_AGE),
+                ).rowcount
+        return allowed
 
     def video_metadata_pages(self, kind: str):
         """Seeded C411 video listings in bounded batches, releasing the DB lock between pages."""

@@ -454,7 +454,7 @@ class Indexer:
                 ).content
             except TorrentUnavailable:
                 if self._cache and candidate.infohash:
-                    self._cache.drop_unavailable_torrent(candidate.infohash)
+                    self._cache.drop_unavailable_torrent(candidate.infohash, denied=True)
                 raise
         if self._cache:
             if candidate.infohash:
