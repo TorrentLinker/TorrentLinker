@@ -1314,6 +1314,18 @@ class Store:
                 )
             ]
 
+    def drop_catalogue_unseen(self, since: float, roots: set[int], categories: set[int]) -> int:
+        """Remove what a reading of c411's whole list begun at `since` did not return: the
+        torrents of these c411 categories, and those of unknown category under these
+        Torznab ones. A later listing may bring one back. How many were removed."""
+        in_roots, in_categories = (",".join("?" * len(v)) for v in (roots, categories))
+        with self._lock, self._db:
+            return self._db.execute(
+                f"DELETE FROM catalogue WHERE tracker = ? AND seen_at < ? AND (root IN ({in_roots})"
+                f" OR (root IS NULL AND category IN ({in_categories})))",
+                (self.tracker, since, *sorted(roots), *sorted(categories)),
+            ).rowcount
+
     def catalogue_root_counts(self) -> tuple[dict[int, int], dict[int, int]]:
         """Torrents per c411 category where known, and per Torznab category where not."""
         known: dict[int, int] = {}
@@ -2008,7 +2020,7 @@ class Store:
             ).fetchone()
             feed = self._db.execute(
                 "SELECT 1 FROM catalogue_feed WHERE tracker = ? AND next_page > 1"
-                " AND name NOT LIKE '%-latest:%' LIMIT 1",
+                " AND name NOT LIKE '%-latest:%' AND name NOT LIKE 'c411-inventory:%' LIMIT 1",
                 (self.tracker,),
             ).fetchone()
         return row is not None or feed is not None

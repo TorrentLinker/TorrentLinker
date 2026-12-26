@@ -438,6 +438,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        from torrentlinker.catalogue_sync import inventory_enabled, keep_whole_list
+
         monitor = threading.Thread(target=verify_loop, daemon=True, name="verification-monitor")
         if monitor_verifications:
             monitor.start()
@@ -629,6 +631,15 @@ def create_app(
             CrossSeedRunner(
                 cross_seed_engines, shutdown, activity=activities["cross-seed"].operation
             ).start()
+        whole_list = None
+        if monitor_verifications and inventory_enabled():
+            whole_list = threading.Thread(
+                target=keep_whole_list,
+                args=(service, shutdown),
+                daemon=True,
+                name="catalogue-whole-list",
+            )
+            whole_list.start()
         backfill = None
         if monitor_verifications and os.environ.get("TL_C411_MEDIA_BACKFILL") == "1":
             from torrentlinker.media_backfill import run as backfill_media
@@ -656,6 +667,8 @@ def create_app(
         finally:
             shutdown.set()
             app.state.music.wake.set()
+            if whole_list is not None:
+                whole_list.join(timeout=10)
             if backfill is not None:
                 backfill.join()
             if monitor_verifications:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -10,10 +11,14 @@ import pytest
 from tests.test_catalogue_sync import native_indexer
 from torrentlinker.catalogue_sync import (
     INVENTORY_FEED,
+    LISTED_ROOTS,
     ROOT_FEED,
     fetch_root,
+    keep_whole_list,
     prune_above_site,
     read_inventory,
+    read_whole_list,
+    whole_list_due,
 )
 from torrentlinker.store import CatalogueRow, Store
 
@@ -102,14 +107,14 @@ def test_it_is_off_unless_asked_for(store: Store, monkeypatch: pytest.MonkeyPatc
 
 
 def test_a_category_is_read_by_id_and_its_deleted_torrents_leave(store: Store, on: None) -> None:
-    store.save_catalogue([kept(1), kept(90), kept(91, root=1, category=2030)])
+    store.save_catalogue([kept(1), kept(89), kept(90, root=None), kept(91, root=1, category=2030)])
     store.merge_catalogue_metadata(f"{1:040x}", {"media": {"title": "Work"}})
     site = Site([1, 2, 5, 8, 9])
 
     assert fetch_root(native_indexer(site), store, 2, clock=lambda: 50.0)
 
     assert site.after == [0, 2, 8] and not site.listed
-    assert site.checked == [90]  # only what the inventory lacks, only in this category
+    assert site.checked == [90]  # only one of unknown category, maybe another one's
     assert numbers(store) == {1, 2, 5, 8, 9, 91}
     row = store.catalogue([f"{1:040x}"])[0]
     assert (row.title, row.size, row.leechers, row.root) == ("Book.1-GROUP", 1001, 1, 2)
@@ -133,7 +138,7 @@ def test_a_pause_resumes_at_the_same_torrent(store: Store, on: None) -> None:
     assert fetch_root(native_indexer(site), store, 2, clock=lambda: 60.0)
     assert site.after == [0, 2, 8]
     assert numbers(store) == {1, 2, 5, 8, 9}  # those read before the pause count as seen
-    assert site.checked == [90]
+    assert site.checked == []
 
 
 @pytest.mark.parametrize(
@@ -165,59 +170,138 @@ def test_an_unusable_inventory_falls_back_to_the_listing(store: Store, on: None,
     assert store.feed_state(f"{INVENTORY_FEED}2").started_at is None
 
 
-def test_a_refresh_reads_a_category_whole_once_a_week(store: Store, on: None) -> None:
-    """c411 deletes torrents every day: a count that moved must not cost the whole list
-    again at each refresh."""
-    store.save_catalogue([kept(1)])
-    site = Site([1, 2, 95])
-    now = 1000.0
+class Whole(Site):
+    """Every category of c411, some empty; torrents by root."""
 
-    def refresh() -> int:
-        site.after.clear()
-        assert prune_above_site(native_indexer(site), store, clock=lambda: now)
-        return len(site.after)
+    def __init__(self, held: dict[int, list[int]]):
+        super().__init__([])
+        self.held = held
+        self.read: list[tuple[int, int]] = []
 
-    assert refresh() == 2 and numbers(store) == {1, 2, 95}
-    site.torrents = [torrent(1), torrent(2)]  # c411 deleted one: more held than it lists
-    site.count = 2
-    for _ in range(3):
-        now += 4 * 3600
-        assert refresh() == 0 and numbers(store) == {1, 2, 95}
-    now += 7 * 24 * 3600
-    assert refresh() == 1 and numbers(store) == {1, 2} and site.checked == [95]
-    site.torrents.append(torrent(7))
-    site.count = 3
-    assert refresh() == 0  # short again, but read this week
-    now += 8 * 24 * 3600
-    assert refresh() == 2 and numbers(store) == {1, 2, 7}
-    assert not site.listed
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path, q = request.url.path, dict(request.url.params)
+        if path != "/api/torrents/inventory":
+            if path == "/api/torrents" and "category" not in q:
+                counts = [{"id": r, "count": len(self.held.get(r, []))} for r in LISTED_ROOTS]
+                meta = {"page": 1, "perPage": 100, "total": 0, "totalPages": 1}
+                return httpx.Response(
+                    200, json={"data": [], "meta": {**meta, "categories": counts}}
+                )
+            return super().__call__(request)
+        root, after = int(q["category"]), int(q.get("after", 0))
+        self.read.append((root, after))
+        rest = [n for n in self.held.get(root, []) if n > after]
+        rows, more = rest[: self.page], len(rest) > self.page
+        meta = {"hasMore": more, "nextCursor": rows[-1] if more else None}
+        return httpx.Response(200, json={"data": [torrent(n, root) for n in rows], "meta": meta})
 
 
-def test_a_gap_a_whole_reading_leaves_is_not_read_again(store: Store, on: None) -> None:
-    """A torrent marked unavailable here stays out, though c411 still counts it."""
-    store.drop_unavailable_torrent(f"{2:040x}")
-    site = Site([1, 2, 5])
-    now = 1000.0
-    for _ in range(3):
-        assert prune_above_site(native_indexer(site), store, clock=lambda now=now: now)
-        now += 8 * 24 * 3600
-    assert site.after == [0, 2] and numbers(store) == {1, 5}
-    site.torrents.append(torrent(7))
-    site.count = 4
-    assert prune_above_site(native_indexer(site), store, clock=lambda: now)
-    assert numbers(store) == {1, 5, 7}
-
-
-def test_a_refresh_reads_a_share_and_the_next_one_goes_on(
-    store: Store, on: None, monkeypatch: pytest.MonkeyPatch
+def test_the_whole_list_is_read_in_one_go_and_nothing_is_asked_one_by_one(
+    store: Store, on: None
 ) -> None:
-    monkeypatch.setattr("torrentlinker.catalogue_sync.INVENTORY_REFRESH_PAGES", 2)
-    site = Site([1, 2, 5, 8, 9, 11])
+    held = {root: [root * 10 + i for i in range(1, 6)] for root in LISTED_ROOTS}
+    # Deleted from c411, one of them of unknown category; XXX is not of this list.
+    store.save_catalogue([kept(95), kept(96, None), kept(97, 8, 6000), kept(98, None, 6000)])
+    site = Whole(held)
+    assert whole_list_due(store, 50.0)
+    assert read_whole_list(native_indexer(site), store, clock=lambda: 50.0)
+    assert len(site.read) == 3 * len(LISTED_ROOTS)
+    assert site.checked == [] and not site.listed
+    assert numbers(store) == {n for v in held.values() for n in v} | {97, 98}
+    assert not whole_list_due(store, 50.0 + 23 * 3600)
+    assert whole_list_due(store, 50.0 + 24 * 3600)
+    assert not store.crawl_paused()
+
+    held[2].remove(23)  # deleted there since, and another one published
+    held[2].append(29)
+    assert read_whole_list(native_indexer(site), store, clock=lambda: 90_000.0)
+    assert {23, 29} & numbers(store) == {29}
+
+
+def test_a_whole_reading_cut_short_goes_on_where_it_was(store: Store, on: None) -> None:
+    store.save_catalogue([kept(95)])
+    site = Whole({1: [11, 12, 13], 2: [21, 22, 23]})
+    indexer = native_indexer(site)
+    assert (
+        read_whole_list(indexer, store, stop=lambda: len(site.read) >= 3, clock=lambda: 50.0)
+        is False
+    )
+    assert 95 in numbers(store)  # nothing leaves before the end
+    assert whole_list_due(store, 60.0) and not store.crawl_paused()
+    assert read_whole_list(indexer, store, clock=lambda: 60.0)
+    assert site.read[:4] == [(1, 0), (1, 12), (2, 0), (2, 22)]
+    assert numbers(store) == {11, 12, 13, 21, 22, 23}
+
+
+def test_the_server_reads_the_list_when_due_and_survives_a_dead_connection(
+    store: Store, on: None
+) -> None:
+    site = Whole({2: [21]})
+    answers = [httpx.ConnectError("down")]
+
+    def c411(request: httpx.Request) -> httpx.Response:
+        if answers:
+            raise answers.pop()
+        return site(request)
+
+    class Rounds:
+        """Three rounds, then the shutdown."""
+
+        left = 3
+
+        def wait(self, seconds: float) -> bool:
+            self.left -= 1
+            return self.left < 0
+
+        def is_set(self) -> bool:
+            return False
+
+    service = SimpleNamespace(
+        configured=True,
+        store=store,
+        secrets={"indexer-api-key": "SECRET"},
+        indexer=lambda: native_indexer(c411),
+    )
+    keep_whole_list(service, Rounds())  # type: ignore[arg-type]
+    assert numbers(store) == {21}
+    assert len(site.read) == len(LISTED_ROOTS)  # once: the third round has nothing to do
+
+
+def test_a_list_shorter_than_c411_s_count_removes_nothing(store: Store, on: None) -> None:
+    store.save_catalogue([kept(95)])
+    site = Whole({2: list(range(1000, 1400))})
+    site.page = 500
+    real = site.__call__
+
+    def short(request: httpx.Request) -> httpx.Response:
+        answer = real(request)
+        if request.url.path == "/api/torrents/inventory":
+            body = answer.json()
+            return httpx.Response(200, json={**body, "data": body["data"][:370]})
+        return answer
+
+    assert read_whole_list(native_indexer(short), store, clock=lambda: 50.0)
+    assert 95 in numbers(store) and len(numbers(store)) == 371
+
+
+def test_a_list_c411_no_longer_serves_waits_for_the_next_day(store: Store, on: None) -> None:
+    store.save_catalogue([kept(1)])
+
+    def gone(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/torrents/inventory":
+            return httpx.Response(404, json={})
+        return Site([])(request)
+
+    assert read_whole_list(native_indexer(gone), store, clock=lambda: 50.0) is None
+    assert numbers(store) == {1}
+    assert not whole_list_due(store, 60.0) and whole_list_due(store, 50.0 + 24 * 3600)
+
+
+def test_the_4_hour_refresh_leaves_the_list_to_the_daily_reading(store: Store, on: None) -> None:
+    store.save_catalogue([kept(1), kept(2), kept(3)])
+    site = Site([1])  # c411 lists fewer: this used to start the long fetch
     assert prune_above_site(native_indexer(site), store, clock=lambda: 50.0)
-    assert site.after == [0, 2] and numbers(store) == {1, 2, 5, 8}
-    assert prune_above_site(native_indexer(site), store, clock=lambda: 60.0)
-    assert site.after == [0, 2, 8] and numbers(store) == {1, 2, 5, 8, 9, 11}
-    assert site.checked == []
+    assert site.after == [] and not site.listed and site.checked == []
 
 
 def test_pages_are_spaced_under_c411_s_limit() -> None:

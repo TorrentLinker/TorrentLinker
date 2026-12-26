@@ -11,9 +11,10 @@ import json
 import logging
 import os
 import re
+import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
-from contextlib import nullcontext
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from typing import Any, TypeGuard
 from urllib.parse import urlencode
@@ -712,8 +713,8 @@ def save_site_counts(store: Store, counts: Mapping[int, int]) -> None:
 
 
 INVENTORY_FEED = "c411-inventory:"
-INVENTORY_INTERVAL = 7 * 24 * 3600  # a category whose count differs is read whole this often
-INVENTORY_REFRESH_PAGES = 120  # what one refresh reads of it: about three minutes
+INVENTORY_CYCLE = "c411-whole-list"
+INVENTORY_INTERVAL = 24 * 3600  # the whole list is read this often, about 17 minutes
 INVENTORY_SHARE = 0.9  # a list holding less than this share of c411's count is not trusted
 
 
@@ -729,14 +730,13 @@ def read_inventory(
     root: int,
     expected: int,
     *,
-    max_pages: int | None = None,
     stop: Callable[[], bool] = lambda: False,
     progress: Progress = lambda p: None,
     clock: Callable[[], float] = time.time,
 ) -> float | None:
     """Every torrent of a c411 category from its inventory, which has no paging limit.
     Existing metadata stays, since the inventory carries none. When the reading started,
-    or None when stopped or after `max_pages`; the next call resumes at the same id.
+    or None when stopped; the next call resumes at the same id.
     ValueError when the answer is not the whole category."""
     key = f"{INVENTORY_FEED}{root}"
     state = store.feed_state(key)
@@ -746,7 +746,7 @@ def read_inventory(
     started = state.started_at
     assert started is not None
     pages = added = 0
-    while not stop() and (max_pages is None or pages < max_pages):
+    while not stop():
         after = state.next_page
         data = indexer.inventory_json(root, after)
         items, meta = data.get("data"), data.get("meta")
@@ -781,6 +781,37 @@ def read_inventory(
     return None
 
 
+# The daily reading and one the user starts keep their place in the same states.
+_LIST_LOCK = threading.Lock()
+
+
+@contextmanager
+def _one_reading(stop: Callable[[], bool]) -> Iterator[bool]:
+    """Waits for the other reading of c411's list; False when stopped meanwhile."""
+    while not (held := _LIST_LOCK.acquire(timeout=0.5)):
+        if stop():
+            break
+    try:
+        yield held
+    finally:
+        if held:
+            _LIST_LOCK.release()
+
+
+def _nearly_whole(count: int, expected: int) -> bool:
+    """Whether what a reading lacks can be taken as deleted: c411's count moves by a few
+    torrents during it, a truncated list by many."""
+    return count >= expected - max(20, expected // 1000)
+
+
+def _category_read(store: Store, root: int, expected: int, when: float) -> None:
+    for category in root_categories(root):
+        store.save_crawl_state(
+            CrawlState(category, next_offset=0, complete=True, updated_at=when, limited=False)
+        )
+    store.save_feed_state(FeedState(f"{ROOT_FEED}{root}", updated_at=when, count=expected))
+
+
 def _inventory_root(
     indexer: Indexer,
     store: Store,
@@ -789,20 +820,12 @@ def _inventory_root(
     stop: Callable[[], bool],
     progress: Progress,
     clock: Callable[[], float],
-    max_pages: int | None = None,
 ) -> bool | None:
     """Parity of a category through the inventory: True once done, False when paused,
     None when c411 does not serve a usable one."""
     try:
         started = read_inventory(
-            indexer,
-            store,
-            root,
-            expected,
-            max_pages=max_pages,
-            stop=stop,
-            progress=progress,
-            clock=clock,
+            indexer, store, root, expected, stop=stop, progress=progress, clock=clock
         )
     except (ValueError, KeyRefused, httpx.HTTPStatusError) as error:
         log.warning("c411's inventory of category %d is not usable: %s", root, error)
@@ -810,18 +833,112 @@ def _inventory_root(
         return None
     if started is None:
         return False
+    if _nearly_whole(store.feed_state(f"{INVENTORY_FEED}{root}").count, expected):
+        store.drop_catalogue_unseen(started, {root}, set())
+    # Left: torrents of unknown category, which may be another one's.
     if _prune_root(indexer, store, root, started, stop, progress, clock) is None:
         return False
-    for category in root_categories(root):
-        store.save_crawl_state(
-            CrawlState(category, next_offset=0, complete=True, updated_at=clock(), limited=False)
-        )
-    # What stays short after a whole reading (torrents marked unavailable here): only a
-    # larger gap is worth another one.
-    gap = max(0, expected - store.catalogue_root_counts()[0].get(root, 0))
-    store.save_feed_state(FeedState(f"{INVENTORY_FEED}{root}", updated_at=clock(), count=gap))
-    store.save_feed_state(FeedState(f"{ROOT_FEED}{root}", updated_at=clock(), count=expected))
+    _category_read(store, root, expected, clock())
     return True
+
+
+def whole_list_due(store: Store, now: float | None = None) -> bool:
+    """Whether to read the whole list: once a day, or to finish a reading cut short."""
+    if not inventory_enabled():
+        return False
+    state = store.feed_state(INVENTORY_CYCLE)
+    return (
+        state.started_at is not None
+        or state.updated_at is None
+        or (time.time() if now is None else now) - state.updated_at >= INVENTORY_INTERVAL
+    )
+
+
+def read_whole_list(
+    indexer: Indexer,
+    store: Store,
+    *,
+    stop: Callable[[], bool] = lambda: False,
+    progress: Progress = lambda p: None,
+    clock: Callable[[], float] = time.time,
+    position: Callable[[int, int], None] = lambda done, total: None,
+) -> bool | None:
+    """Every category's inventory in one go, then what none of them holds leaves the
+    Catalogue: c411 deleted it. No torrent is asked about one by one, which would take
+    longer than the reading; one removed wrongly is back with the next. True once done,
+    False when stopped (the next call goes on), None when c411 serves no usable list."""
+    with _one_reading(stop) as free:
+        if not free:
+            return False
+        return _read_whole_list(indexer, store, stop, progress, clock, position)
+
+
+def _read_whole_list(
+    indexer: Indexer,
+    store: Store,
+    stop: Callable[[], bool],
+    progress: Progress,
+    clock: Callable[[], float],
+    position: Callable[[int, int], None],
+) -> bool | None:
+    cycle = store.feed_state(INVENTORY_CYCLE)
+    if cycle.started_at is None:
+        # Whatever an earlier reading saw is no longer proof that a torrent exists.
+        store.forget_feed_states((INVENTORY_FEED,))
+        cycle = replace(cycle, started_at=clock())
+        store.save_feed_state(cycle)
+    started = cycle.started_at
+    assert started is not None
+    counts = site_counts(indexer)
+    whole = True
+    try:
+        for i, root in enumerate(LISTED_ROOTS, 1):
+            position(i, len(LISTED_ROOTS))
+            key = f"{INVENTORY_FEED}{root}"
+            if store.feed_state(key).updated_at is None and (
+                read_inventory(
+                    indexer,
+                    store,
+                    root,
+                    counts.get(root, 0),
+                    stop=stop,
+                    progress=progress,
+                    clock=clock,
+                )
+                is None
+            ):
+                return False
+            whole &= root in counts and _nearly_whole(store.feed_state(key).count, counts[root])
+    except (ValueError, KeyRefused, httpx.HTTPStatusError) as error:
+        log.warning("c411's whole list is not usable: %s", error)
+        store.save_feed_state(FeedState(INVENTORY_CYCLE, updated_at=clock()))
+        return None
+    if whole:
+        categories = set().union(*(root_categories(r) for r in LISTED_ROOTS))
+        removed = store.drop_catalogue_unseen(started, set(LISTED_ROOTS), categories)
+        log.info("Read c411's whole list; %d deleted torrents left the Catalogue", removed)
+    else:
+        log.warning("c411's whole list is shorter than its counts; nothing was removed")
+    for root in LISTED_ROOTS:
+        _category_read(store, root, counts.get(root, 0), clock())
+    store.save_feed_state(FeedState(INVENTORY_CYCLE, updated_at=clock()))
+    return True
+
+
+def keep_whole_list(service: Any, stop: threading.Event, wait: float = 60) -> None:
+    """Once a day, c411's whole list, in a thread of its own: a Plan or a download never
+    waits for it, and a reading cut short goes on where it was."""
+    while not stop.wait(wait):
+        wait = 600
+        if not service.configured or not service.secrets.get("indexer-api-key"):
+            continue
+        try:
+            indexer = service.indexer()
+            if indexer.is_c411 and whole_list_due(service.store):
+                with indexer.background(stop):
+                    read_whole_list(indexer, service.store, stop=stop.is_set)
+        except Exception as error:  # the next round goes on from the last page read
+            log.warning("c411's whole list was not read: %s", type(error).__name__)
 
 
 def fetch_root(
@@ -842,7 +959,10 @@ def fetch_root(
     if inventory_enabled():
         # Without c411's own count, nothing says whether the inventory is whole.
         if expected := site_counts(indexer).get(root, 0):
-            done = _inventory_root(indexer, store, root, expected, stop, progress, clock)
+            with _one_reading(stop) as free:
+                if not free:
+                    return False
+                done = _inventory_root(indexer, store, root, expected, stop, progress, clock)
             if done is not None:
                 return done
     state = store.feed_state(key)
@@ -890,6 +1010,12 @@ def fetch_all(
     """Every listed c411 category, one after the other (fetch_root)."""
     if not indexer.is_c411:
         return True
+    if inventory_enabled():
+        done = read_whole_list(
+            indexer, store, stop=stop, progress=progress, clock=time.time, position=position
+        )
+        if done is not None:
+            return done
     for i, root in enumerate(LISTED_ROOTS, 1):
         position(i, len(LISTED_ROOTS))
         if stop() or not fetch_root(indexer, store, root, stop=stop, progress=progress):
@@ -986,16 +1112,13 @@ def prune_above_site(
     """Bring back to parity each category holding more torrents than c411 lists (#54):
     the newest pages a refresh reads never show a deletion, so such a category gets the
     whole fetch, which checks every torrent no listing returned. A category at or under
-    c411's count costs nothing more. With the inventory, a category on either side of
-    c411's count is read from it instead, part by part. True once done, False when stopped."""
+    c411's count costs nothing more. With the inventory, the daily reading of the whole
+    list does this instead (`read_whole_list`). True once done, False when stopped."""
     with indexer.background():
         counts = site_counts(indexer)
     save_site_counts(store, counts)
     held, _ = store.catalogue_root_counts()
     if inventory_enabled():
-        if not stop():
-            with indexer.background():
-                _read_one(indexer, store, counts, held, stop, progress, clock)
         return not stop()
     for root in LISTED_ROOTS:
         if root in counts and held.get(root, 0) > counts[root]:
@@ -1005,31 +1128,3 @@ def prune_above_site(
                 ):
                     return False
     return not stop()
-
-
-def _read_one(
-    indexer: Indexer,
-    store: Store,
-    counts: Mapping[int, int],
-    held: Mapping[int, int],
-    stop: Callable[[], bool],
-    progress: Progress,
-    clock: Callable[[], float],
-) -> None:
-    """Torrents no listing reaches and those c411 deleted: part of the inventory of one
-    category whose count differs from c411's, the one begun first, then the one read
-    longest ago, each once a week at most. c411 deletes some every day, so reading at
-    every difference would cost the whole list at each refresh."""
-    due = []
-    for root in LISTED_ROOTS:
-        state = store.feed_state(f"{INVENTORY_FEED}{root}")
-        known_gap = state.count if state.updated_at is not None else 0
-        if root not in counts or 0 <= counts[root] - held.get(root, 0) <= known_gap:
-            continue
-        if state.updated_at is None or clock() - state.updated_at >= INVENTORY_INTERVAL:
-            due.append((state.started_at is None, state.updated_at or 0.0, root))
-    if due:
-        root = min(due)[2]
-        _inventory_root(
-            indexer, store, root, counts[root], stop, progress, clock, INVENTORY_REFRESH_PAGES
-        )
