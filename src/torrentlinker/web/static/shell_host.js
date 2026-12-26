@@ -99,6 +99,8 @@ async function shellEnsureBand() {
   shellEnvironment();
 }
 function shellEnvironment() {
+  // The missing-key notice needs the whole width of a phone.
+  $("workspace").classList.toggle("setup-needed", !signedInMember() && !state.setup?.indexer_configured);
   if (!shellState.ready) return;
   const active = !$("workspace").hidden;
   $("shell-band-host").hidden =

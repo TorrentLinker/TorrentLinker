@@ -1154,3 +1154,16 @@ iframe.has-open-dialog { position: relative; z-index: 3; }
     font-size: 40px;
   }
 }
+/* Torrents gives its height to the list: menu button, title, client and work status on one line. */
+#workspace main:has(> #view-torrents:not([hidden])) { padding-top:10px; padding-bottom:4px; }
+#workspace main:has(> #view-torrents:not([hidden])) > header { flex-wrap:nowrap; align-items:flex-start; }
+#workspace main:has(> #view-torrents:not([hidden])) #shell-header-frame { flex:1 1 0; order:0; }
+/* The missing-key notice under the title is too wide for that on a phone. */
+@media(max-width:649.98px) {
+  #workspace main:has(> #view-torrents:not([hidden])) #work-status { max-width:92px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #workspace.setup-needed main:has(> #view-torrents:not([hidden])) > header { flex-wrap:wrap; }
+  #workspace.setup-needed main:has(> #view-torrents:not([hidden])) #shell-header-frame { flex:1 0 100%; order:2; }
+}
+/* A failed task is told in one thin line there. */
+#workspace main:has(> #view-torrents:not([hidden])) > #page-jobs { padding:6px 14px; margin:0 0 8px; border-radius:10px; box-shadow:none; }
+#workspace main:has(> #view-torrents:not([hidden])) > #page-jobs .actions { margin:0; }

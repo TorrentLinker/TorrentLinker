@@ -181,9 +181,9 @@ def test_the_action_bar_stays_pinned_while_a_long_list_scrolls(served):
         expect(bar).to_be_visible()
         expect(panel.locator(".gone-tab-panel .repl-row")).to_have_count(43)
         assert bar.evaluate("e => getComputedStyle(e).position") == "sticky"
-        assert (
-            panel.locator(".gone-tab-panel").evaluate("e => getComputedStyle(e).overflow")
-            == "visible"
+        # The panel itself scrolls, between the tabs and the foot of the window.
+        assert page.locator("#torrents-frame").evaluate(
+            "e => e.contentDocument.documentElement.scrollHeight <= e.clientHeight"
         )
         panel.locator(".gone-sub").first.scroll_into_view_if_needed()
         panel.locator(".gone-tab-panel .repl-row").nth(20).scroll_into_view_if_needed()

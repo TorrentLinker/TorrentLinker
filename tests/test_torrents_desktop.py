@@ -63,7 +63,7 @@ def test_desktop_torrent_sort_filter_and_preferences(
     qtbot.waitUntil(lambda: '"weight": true' in prefs.value("torrents/shared-columns", ""))
     operations.setup.settings.language = "fr"
     tab.refresh()
-    wait_js(qtbot, tab, "document.querySelector('#columns').textContent==='Colonnes'")
+    wait_js(qtbot, tab, "document.querySelector('#columns').textContent==='Colonnes…'")
     tab.focus_torrent("c" * 40)
     wait_js(
         qtbot,
@@ -101,6 +101,7 @@ def test_desktop_torrent_sort_filter_and_preferences(
         "document.querySelectorAll('tbody tr').length===1 && "
         "document.querySelector('#inspector').textContent.includes('Large')",
     )
+    assert js(qtbot, tab, "document.querySelector('#query').value") == "d" * 40
     js(qtbot, tab, "document.querySelector('.metric-filters').open=true")
     js(qtbot, tab, "document.querySelector('[data-unit=sizeMin]').click()")
     wait_js(qtbot, tab, "document.querySelector('[data-unit=sizeMin]').textContent==='MiB'")

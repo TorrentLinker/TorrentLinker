@@ -207,6 +207,7 @@ def test_web_transfer_options_defaults_overrides_and_rendering(cluster, tmp_path
             panel.locator("#cleanup-confirm").click()
             expect(panel.locator(".transfer-item")).to_contain_text("Confirmed cleanup completed")
             panel.locator("#transfer-close").click()
+            panel.locator("#list-menu-toggle").click()
             panel.locator("#transfer-history").click()
             panel.locator("[data-transfer-id]").filter(has_text="Complete").click()
             expect(panel.locator(".transfer-item")).to_contain_text("Confirmed cleanup completed")
@@ -214,6 +215,7 @@ def test_web_transfer_options_defaults_overrides_and_rendering(cluster, tmp_path
             page.frame_locator("#shell-navigation-frame").locator("#language").select_option("fr")
             page.frame_locator("#shell-navigation-frame").locator("#theme").select_option("dark")
             expect(panel.locator("html")).to_have_attribute("data-theme", "dark")
+            panel.locator("#list-menu-toggle").click()
             panel.locator("#transfer-history").click()
             panel.locator("[data-transfer-id]").filter(has_text="Terminé").click()
             expect(panel.locator(".transfer-heading")).to_contain_text(

@@ -254,6 +254,7 @@ def test_the_unregistered_chip_opens_its_panel_and_opens_them_in_the_list(served
         signed_in(page, base)
         shell_navigate(page, "torrents")
         panel = page.frame_locator("#torrents-frame")
+        panel.locator("#filters-toggle").click()
         chip = panel.locator("#unreg-chip")
         expect(chip).to_be_visible()
         chip.click()
@@ -336,7 +337,13 @@ def test_the_subtitle_tools_extract_a_track_and_search_the_providers(  # noqa: F
         signed_in(page, base)
         shell_navigate(page, "media")
         panel = page.frame_locator("#media-frame")
-        panel.locator("body").evaluate("() => mediaDetails('lib-dune')")
+        # The panel answers only once it is connected to its host.
+        panel.locator("body").evaluate(
+            """async () => {
+              while (!panelRequest) await new Promise((r) => setTimeout(r, 20));
+              return mediaDetails('lib-dune');
+            }"""
+        )
         details = panel.locator("#media-details")
         tools = details.locator(".media-sub-tools")
         expect(tools).to_be_visible()

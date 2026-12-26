@@ -501,11 +501,6 @@ def base(page, language):
     shoot(page, language, "file")
     shell_navigate(page, "upload")
     shoot(page, language, "upload")
-    shell_navigate(page, "torrents")
-    page.set_viewport_size({"width": 1680, "height": 1000})  # every column fits
-    time.sleep(1.5)
-    shoot(page, language, "torrents")
-    page.set_viewport_size({"width": 1440, "height": 1000})
     shell_navigate(page, "assistant")
     shoot(page, language, "assistant")
     page.frame_locator("#assistant-frame").get_by_role("tab").nth(1).click()
@@ -584,7 +579,17 @@ def scenarios(folder):
     guide_scenarios.music_pages(root / "music", shoot)
 
 
-EXTRAS = {"community": community, "catalogue": catalogue_fetch}
+def torrents(page, language, folder=None):
+    """The list with one torrent's details open beside it."""
+    shell_navigate(page, "torrents")
+    page.set_viewport_size({"width": 1440, "height": 760})
+    page.frame_locator("#torrents-frame").locator("[data-open]").first.click()
+    time.sleep(1.5)
+    shoot(page, language, "torrents")
+    page.set_viewport_size({"width": 1440, "height": 1000})
+
+
+EXTRAS = {"torrents": torrents, "community": community, "catalogue": catalogue_fetch}
 
 
 def capture(page, language, folder):

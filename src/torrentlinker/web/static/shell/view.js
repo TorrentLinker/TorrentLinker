@@ -186,6 +186,9 @@ function render() {
       ? say(...pages[state.page].slice(2))
       : "";
     text("client-title", "Target client", "Client cible");
+    // Torrents keeps its height for the list: title and client share one line.
+    document.body.classList.toggle("one-line", state.page === "torrents");
+    $("target-client").setAttribute("aria-label", say("Target client", "Client cible"));
     options(
       $("target-client"),
       [

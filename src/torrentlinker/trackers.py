@@ -7,6 +7,7 @@ only what each one *is*; credentials live in the secret store under the names gi
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 C411 = "c411"
@@ -83,6 +84,7 @@ def tracker_of_host(host: str) -> Tracker | None:
     return None
 
 
+@lru_cache(maxsize=4096)  # in memory only: announce URLs are private
 def tracker_of_url(url: str) -> Tracker | None:
     """The Tracker an announce, Indexer or site URL points at, None for any other site."""
     return tracker_of_host(_host(url)) if url else None

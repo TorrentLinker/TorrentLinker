@@ -25,10 +25,7 @@ function transferClose() {
   $("dialog").classList.remove("transfer-dialog");
 }
 async function openTransfer() {
-  const items = [...selected]
-    .map((k) => rowCache.get(k))
-    .filter(Boolean)
-    .map((r) => ({ client_id: r.raw.client_id, hash: r.raw.hash }));
+  const items = [...selected].map(itemOf);
   transferOptions = await request("transfer-options", { items });
   transferDraft = {
     destination:

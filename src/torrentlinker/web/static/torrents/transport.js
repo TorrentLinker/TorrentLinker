@@ -139,18 +139,48 @@ const toRow = (raw) => ({
   peers: raw.total_peers,
   seedtime: raw.seedtime,
 });
-async function load() {
-  if (busy) {
+// The rows kept around the visible ones: what is on screen, and as much before and after.
+const LEAST_ROWS = 100;
+function visibleRows() {
+  const scroller = document.querySelector(".table-scroll");
+  if (!scroller) return { first: 0, visible: 0, size: LEAST_ROWS };
+  const height = rowHeight(), visible = Math.ceil(scroller.clientHeight / height);
+  return {
+    first: Math.min(Math.floor(scroller.scrollTop / height), Math.max(0, snapshot.total - visible)),
+    visible,
+    size: Math.max(LEAST_ROWS, visible * 3),
+  };
+}
+// Filters and order start the list again from its first row.
+function toTop() {
+  windowStart = 0;
+  const scroller = document.querySelector(".table-scroll");
+  if (scroller) scroller.scrollTop = 0;
+}
+const listRequest = (offset, fresh) =>
+  request("list", { ...listBody(), offset, limit: visibleRows().size, fresh, focus: listUi.detail ? focus : "" });
+function keepRows(result) {
+  windowStart = result.offset;
+  data = result.rows.map(toRow);
+  const open = result.focused && toRow(result.focused), before = rowCache.get(focus);
+  rowCache = new Map(data.map((r) => [r.id, r]));
+  if (open) rowCache.set(open.id, open);
+  else if (before && !rowCache.has(focus)) rowCache.set(focus, before);
+}
+// `fresh` reads the client again. A filter, an order or a scroll asks about what was last read:
+// the answer comes at once however slow the client is.
+async function load(fresh = true) {
+  if (fresh && busy) {
     pendingReload = true;
     return;
   }
-  busy = true;
-  const current = generation;
+  if (fresh) busy = true;
+  const current = generation, signature = JSON.stringify(listBody()), asked = windowStart;
+  // A newer filter asked again: that answer is the one to show.
+  const stale = () => current !== generation || signature !== JSON.stringify(listBody());
   try {
-    const body = { ...listBody(), offset: 0, limit: shown };
-    const result = await request("list", body);
-    if (current !== generation) return;
-    snapshot = result;
+    const result = await listRequest(asked, fresh);
+    if (stale()) return;
     // A category or tag whose last torrent is gone shows as "all" in its list: filter as it
     // says, or the list stays empty on a value nothing carries any more.
     const gone = [["category", result.categories], ["tag", result.tags]].filter(
@@ -158,40 +188,71 @@ async function load() {
     );
     if (gone.length) {
       for (const [key] of gone) filters[key] = "";
-      shown = STEP;
-      pendingReload = true;
-      return;
+      toTop();
+      return await load(false);
     }
-    data = result.rows.map(toRow);
-    data.forEach((r) => rowCache.set(r.id, r));
+    const { rows, offset, ...rest } = result;
+    snapshot = rest;
+    const moved = asked !== windowStart;
+    // Scrolled on meanwhile: those rows are shown already, and are read again below.
+    if (!moved || !data.length) keepRows(result);
     // A ticked head box means every match: when the filters change, so does the selection.
-    if (allMatching && allSignature !== JSON.stringify(listBody())) {
+    if (allMatching && allSignature !== signature) {
       // Loading all matches must not hold up a later change to the visible filters.
       guard(async () => { await selectAll(); render(); });
     }
-    if (!focus || !rowCache.has(focus)) focus = data[0]?.id || "";
+    if (listUi.detail && !rowCache.has(focus)) {
+      if (data.length) focus = data[0].id;
+      else listUi.detail = false;
+    }
     scenario = "normal";
     lastError = "";
-    render();
+    refreshPage();
+    guard(() => loadWindow(moved), null);
     if (result.client_errors.length)
       notify(
         result.client_errors.map((e) => e.name + ": " + e.message).join(" · "),
       );
   } catch (e) {
+    if (stale()) return;
     const repeated = lastError === e.message;
     lastError = e.message;
-    if (current === generation) {
-      if (!data.length) scenario = "error";
-      render();
-      // The 5 s refresh must not bring a dismissed error back every time.
-      if (!repeated) notify(lastError);
-    }
+    if (!data.length) scenario = "error";
+    render();
+    // The 5 s refresh must not bring a dismissed error back every time.
+    if (!repeated) notify(lastError);
   } finally {
-    busy = false;
-    if (pendingReload) {
-      pendingReload = false;
-      guard(load);
+    if (fresh) {
+      busy = false;
+      if (pendingReload) {
+        pendingReload = false;
+        guard(() => load());
+      }
     }
+  }
+}
+// The rows around what is on screen, when the list was scrolled out of the loaded ones.
+let windowBusy = false;
+async function loadWindow(again = false) {
+  if (windowBusy || scenario !== "normal" || !data.length) return;
+  const { first, visible, size } = visibleRows(), end = windowStart + data.length, edge = Math.min(20, visible);
+  const covered = (windowStart === 0 || first >= windowStart + edge) && (end >= snapshot.total || first + visible + edge <= end);
+  if (!visible || (covered && !again)) return;
+  windowBusy = true;
+  const current = generation, signature = JSON.stringify(listBody());
+  let moved = false;
+  try {
+    const wanted = covered ? windowStart : Math.max(0, first - Math.floor((size - visible) / 2));
+    const result = await listRequest(wanted, false);
+    if (current !== generation || signature !== JSON.stringify(listBody())) return;
+    moved = !covered;
+    snapshot.total = result.total;
+    keepRows(result);
+    drawRows();
+  } finally {
+    windowBusy = false;
+    // The list may have been scrolled further while the rows were on their way.
+    if (moved) guard(loadWindow, null);
   }
 }
 // A newer checkbox choice or client switch supersedes any outstanding full-list response.
@@ -209,11 +270,10 @@ function selectAll() {
   const version = ++selectionVersion;
   allMatching = true;
   allSignature = "";
-  const ready = request("list", { ...body, offset: 0, limit: 1e9 }).then((result) => {
+  // Only their names: the rows of a huge library would take seconds to travel and to read.
+  const ready = request("select", body).then((result) => {
     if (version !== selectionVersion || signature !== JSON.stringify(listBody())) return;
-    const rows = result.rows.map(toRow);
-    selected = new Set(rows.map((r) => r.id));
-    rows.forEach((r) => rowCache.set(r.id, r));
+    selected = new Set(result.items.flatMap((c) => c.hashes.map((h) => c.client_id + ":" + h)));
     allSignature = signature;
   }).catch((error) => {
     if (version !== selectionVersion || signature !== JSON.stringify(listBody())) return;
@@ -237,12 +297,6 @@ async function withSelection(action) {
   if (version === selectionVersion && signature === JSON.stringify(listBody()) && selected.size)
     return action();
 }
-// The table loads the next rows as it is scrolled near its end.
-async function loadMore() {
-  if (busy || shown >= snapshot.total) return;
-  shown += STEP;
-  await load();
-}
 window.addEventListener("DOMContentLoaded", () => {
   render();
   window.addEventListener("torrents-environment", (e) =>
@@ -264,7 +318,8 @@ window.addEventListener("DOMContentLoaded", () => {
         rowCache.clear();
         data = [];
         focus = "";
-        shown = STEP;
+        toTop();
+        listUi.detail = false;
         manualSelection();
         $("dialog").close();
         const preferences = await request("preferences");
@@ -281,7 +336,9 @@ window.addEventListener("DOMContentLoaded", () => {
         hashes = next.command.hashes || [];
         if (typeof next.command.tracker === "string") filters.tracker = next.command.tracker;
         focus = "";
-        shown = STEP;
+        // Opened on one torrent (from a Library file, a media): its details are what is wanted.
+        listUi.detail = !!next.command.hash;
+        toTop();
         manualSelection();
       }
       if (
@@ -293,7 +350,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }),
   );
   connection.then(() => window.torrentsReady());
-  // A refresh redraws the page, which closes an open list: it waits while a list has focus.
+  // A refresh may redraw the page, which closes an open list: it waits while a list has focus.
   // The 5 s count from the end of the last answer, so a slow client never chains them.
   const refresh = () =>
     setTimeout(async () => {
@@ -304,7 +361,7 @@ window.addEventListener("DOMContentLoaded", () => {
         !$("dialog").open &&
         document.activeElement?.tagName !== "SELECT"
       )
-        await guard(load);
+        await guard(() => load());
       refresh();
     }, 5000);
   refresh();

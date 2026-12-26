@@ -4,29 +4,31 @@ Compare [supported clients and available features](clients.md#client-compatibili
 
 ![Torrent management, trackers and categories](../images/en/torrents.png)
 
-*Desktop application, English interface, example data.*
+*Web interface, example data.*
 
 The **Torrents** workspace lists all torrents from the Torrent Client selected in Settings. It supports qBittorrent, Deluge and Transmission, including hosted clients and seedboxes. Listing and controlling torrents does not require access to their files on this computer.
 
-Select a tracker in the tree, then a category or subcategory. Tracker groups come from announce URL hostnames, never personal tags. Private announce paths and passkeys are hidden. A torrent with several known trackers can appear under each of them; totals and actions count it once. When the client only supplies its current tracker, that is the tracker shown.
+The list fills the page. Above it, a single row holds the search, **Filters** and the **⋯** menu, which gathers **Columns…**, **Refresh**, **Group by tracker…**, **Transfers…**, **c411 trackers…** and **c411 audit…**. Below it, one line gives the number of torrents and the total speeds. While a task runs, the status at the top right says so; click it to open the task.
 
-TorrentLinker category tags supply the category hierarchy. Known c411 categories from Zen also provide a fallback, including for Deluge, whose single label is preserved. Other torrents use their client's category. Torrents without a category appear under **Other / unspecified**. Personal tags remain separate filters.
+Tracker names come from announce URL hostnames, never personal tags. Private announce paths and passkeys are hidden. When the client only supplies its current tracker, that is the tracker shown.
 
-Search names, filter by state or tag, and click column headers to sort. Drag header borders to resize columns. **Columns** lets you show additional fields or hide the tracker tree on a small screen. Zen/day and note are optional columns, populated from the latest Zen view where available; blank values mean unknown.
+TorrentLinker category tags supply the category hierarchy. Other torrents use their client's category. Personal tags remain separate filters.
 
-**Seeders** and **Peers** display connected counts followed by the swarm total in parentheses. For example, `0 (42)` means no connected seeders and 42 reported in the swarm. `?` means the client has no count available, while `0` means a known zero. These columns sort numerically by the total when known, otherwise by the connected count. This also applies to the combined client view and the web interface.
+Search names, or open **Filters** to choose a state, category, tracker, tag, size, note, seed time or number of seeders. The button tells how many filters are active. Click column headers to sort and drag their borders to resize columns. On a phone each torrent is a card, and the order is chosen in **Filters**. A blank note or Zen value means unknown. A large library can be browsed directly: the scroll bar stands for the whole list, and searching, sorting and selecting answer without waiting for the client.
 
-Select one or more torrents to **Start**, **Pause**, **Recheck** or **Remove** them. Removing asks for confirmation and keeps the downloaded files. Torrents undergoing TorrentLinker's Reseed verification are skipped so their verification can finish. The **Activity** panel reports each command's outcome; the table shows the actual state received from the client.
+**Seeders / peers** displays connected counts followed by the swarm total in parentheses. For example, `0 (42)` means no connected seeders and 42 reported in the swarm. `?` means the client has no count available, while `0` means a known zero. The column sorts by the total when known, otherwise by the connected count. This also applies to the view of all clients.
 
-To delete the downloaded files too, right-click the selected torrents and choose **Delete torrent and files…**. Review the torrent names and folders in the confirmation dialog before confirming. The client deletes files on its own machine, including a remote server or seedbox. Shared files may also be used by other torrents, and TorrentLinker cannot undo the deletion. Cancel is selected by default.
+Tick one or more torrents: their commands take the place of the search row. **All** selects every torrent the filters match, and ✕ clears the selection. You can **Resume**, **Pause**, **Transfer…** or **Remove…** the ticked torrents; **More…** rechecks their files, reannounces them, limits their speed, or changes their category, tags or folder. Every command lists the torrents concerned and asks for confirmation. Removing keeps the downloaded files. Torrents undergoing TorrentLinker's Reseed verification are skipped so their verification can finish.
 
-Select one torrent to read its information. The **Files** panel loads on demand and lets you choose files to download or skip. It does not rename or move files. The list refreshes every five seconds while this workspace is visible and slows down after a connection error. Hidden workspaces do not poll.
+To delete the downloaded files too, choose **Remove…**, then tick **Also delete files**. A second confirmation gives the torrent names and folders. The client deletes files on its own machine, including a remote server or seedbox. Shared files may also be used by other torrents, and TorrentLinker cannot undo the deletion. Cancel is selected by default.
+
+Click a torrent to open its information beside the list, or full screen on a phone; ✕ or Escape closes it. The **Files** tab loads on demand and lets you choose files to download or skip. It does not rename or move files. The list refreshes every five seconds while the page is visible. Hidden pages do not poll.
 
 Use **Open in Torrents** from the Search queue or Library to follow downloads and reseeds. In Search, selecting one queue entry opens that torrent when its hash is known.
 
 ## Check a tracker’s unregistered torrents
 
-On the web **Torrents** page, open **Unregistered** for the selected client or all clients. Read **Tracker message** beside each torrent to see why it was listed. The panel names clients that failed to respond and those that cannot report tracker messages, including rTorrent and µTorrent. An empty list from those clients cannot confirm that their torrents are registered. Reviewing this panel leaves the torrents seeding. Use the usual removal action only after checking the tracker’s message and any seeding obligations.
+On the **Torrents** page, open **Filters**, then **Unregistered** for the selected client or all clients. Read **Tracker message** beside each torrent to see why it was listed. The panel names clients that failed to respond and those that cannot report tracker messages, including rTorrent and µTorrent. An empty list from those clients cannot confirm that their torrents are registered. Reviewing this panel leaves the torrents seeding. Use the usual removal action only after checking the tracker’s message and any seeding obligations.
 
 ## c411 removed and replaced torrents
 

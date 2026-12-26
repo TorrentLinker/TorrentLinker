@@ -156,6 +156,7 @@ def test_guided_setup_and_management_on_small_screen(tmp_path: Path):
             shell_navigate(page, "torrents")
             torrents = page.frame_locator("#torrents-frame")
             expect(torrents.locator("tbody")).to_contain_text("Example book.epub")
+            torrents.get_by_role("button", name="Example book.epub").click()
             expect(torrents.locator("#inspector")).to_contain_text("3 (42) / 2 (13)")
             expect(torrents.locator("[data-action=pause]")).to_be_disabled()
             torrents.locator("tbody input").check()

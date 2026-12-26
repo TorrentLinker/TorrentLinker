@@ -654,7 +654,8 @@ function renderPageJobs(rows) {
   const relevant = rows.filter(r => [state.clientId, "all"].includes(r.client_id) && jobPage(r.kind) === state.view);
   // A job card goes away once its work is done; only a problem stays, for ten minutes.
   const problem = r => ["failed", "partial", "interrupted"].includes(r.status) && Date.now() / 1000 - r.created < 600;
-  const shown = [...relevant.filter(pendingJob), ...relevant.filter(problem).slice(0, 1)];
+  // Torrents keeps its height for the list: the work status above says a task is running and opens it.
+  const shown = [...(state.view === "torrents" ? [] : relevant.filter(pendingJob)), ...relevant.filter(problem).slice(0, 1)];
   host.hidden = !shown.length || ["library", "search", "media"].includes(state.view);
   if (host.hidden) return;
   host.replaceChildren(...shown.map(row => {

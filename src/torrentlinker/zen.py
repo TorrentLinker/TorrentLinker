@@ -291,6 +291,9 @@ def compare_classes(
     }
 
 
+# Asked several times for every torrent of a library, which share a few announce URLs. In memory
+# and bounded, like `_host` below.
+@lru_cache(maxsize=4096)
 def is_indexer_torrent(tracker: str, indexer_url: str) -> bool:
     """Same-site trackers, including c411's alternate announce host. A Tracker is recognised
     by its own announce hosts only."""

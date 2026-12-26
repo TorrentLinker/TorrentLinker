@@ -8,7 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -54,6 +54,11 @@ class TorrentQuery(BaseModel):
     weight_min: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     seed_max: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     days_min: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    # False answers from what was last read, at once: a filter, an order or a scroll does not
+    # wait for a slow client.
+    fresh: bool = True
+    # The torrent whose details are open (« client:hash »), told even out of the rows asked for.
+    focus: str = ""
     # Only these torrents (RSS opens Torrents on the ones a feed already has in a client).
     hashes: list[str] = Field(default_factory=list, max_length=1000)
 
@@ -100,6 +105,24 @@ class TorrentAction(BaseModel):
     token: str = ""
 
 
+# How long the last reading may answer: the page reads its clients again every 5 s.
+KEPT_SECONDS = 30.0
+
+
+@dataclass(frozen=True)
+class Listing:
+    """What the clients were last read to hold, ready to filter and sort. Never changed once
+    made, so a request can answer from it while another one reads the clients."""
+
+    identifiers: tuple[str, ...]
+    made: float
+    # Each client's own rows, their number and its torrents, to spot a change.
+    sources: tuple[tuple[Any, int, Any], ...]
+    rows: list[dict[str, Any]]
+    facts: dict[str, Any]  # what the filters offer, the totals and the clients' state
+    ending: dict[str, dict[str, dict[str, Any]]]
+
+
 class TorrentWorkspace:
     def __init__(self, setup, for_client, jobs=None):
         self.setup, self.for_client = setup, for_client
@@ -117,6 +140,8 @@ class TorrentWorkspace:
         self.swap_access: Callable[[], Any] = lambda: nullcontext(True)
         self.lock = threading.RLock()
         self.updated: dict[str, float] = {}
+        self.listing: Listing | None = None
+        self.sorted: tuple[Listing, str, list[dict[str, Any]]] | None = None
         self.observed_at: dict[str, float] = {}
         self.pending: dict[str, tuple] = {}
         from torrentlinker.remote_access import RemoteAccess
@@ -189,6 +214,12 @@ class TorrentWorkspace:
         }:
             return self.replacement_request(action, body)
 
+        if action in {"list", "select"}:
+            query = TorrentQuery.model_validate(body)
+            # Answered beside a reading of the clients, which can hold the lock for seconds.
+            if not query.fresh and (kept := self.kept_listing(query)):
+                return self.answer(action, query, kept)
+
         # Acquire application access before our own lock. Desktop refresh must not
         # nest DesktopOperations' agent context while this request holds it.
         access = (
@@ -207,8 +238,8 @@ class TorrentWorkspace:
                 mutation = action in {"transfer-access-save", "transfer-access-remove"}
                 with self.setup.lock if mutation else nullcontext():
                     return self.transfer_request(action, body)
-            if action == "list":
-                return self.list(TorrentQuery.model_validate(body))
+            if action in {"list", "select"}:
+                return self.answer(action, query, self.read_listing(query))
             if action in {"review", "apply"}:
                 return self.action(action, TorrentAction.model_validate(body))
             if action == "files":
@@ -999,59 +1030,126 @@ class TorrentWorkspace:
             return self.setup.browse(body.get("path", ""))
         raise ValueError("Unknown transfer operation")
 
-    def list(self, query: TorrentQuery):
-        profiles = [p for p in self.setup.settings.client_profiles if p.enabled]
-        identifiers = (
-            [p.id for p in profiles]
-            if query.client_id == "all"
-            else [query.client_id or self.setup.settings.active_client_id]
-        )
-        rows, errors = [], []
-        for identifier in identifiers:
+    def listed_clients(self, query: TorrentQuery) -> tuple[str, ...]:
+        if query.client_id == "all":
+            return tuple(p.id for p in self.setup.settings.client_profiles if p.enabled)
+        return (query.client_id or self.setup.settings.active_client_id,)
+
+    def kept_listing(self, query: TorrentQuery) -> Listing | None:
+        """The last reading, when it still answers this request: same clients, still enabled,
+        read a moment ago and not changed since."""
+        kept = self.listing
+        if (
+            kept is None
+            or kept.identifiers != self.listed_clients(query)
+            or time.monotonic() - kept.made > KEPT_SECONDS
+        ):
+            return None
+        for identifier, (rows, size, observed) in zip(kept.identifiers, kept.sources, strict=True):
             target = self.target(identifier)
+            if (
+                target.rows is not rows
+                or len(target.rows) != size
+                or target.observed is not observed
+            ):
+                return None
+            if identifier not in self.updated:  # an action was sent: read its result
+                return None
+        return kept
+
+    def read_listing(self, query: TorrentQuery) -> Listing:
+        """Read the clients again when their last answer is 4 s old."""
+        profiles = [p for p in self.setup.settings.client_profiles if p.enabled]
+        identifiers = self.listed_clients(query)
+        errors: list[dict[str, str]] = []
+        failed: set[str] = set()
+        targets = [self.target(identifier) for identifier in identifiers]
+        for identifier, target in zip(identifiers, targets, strict=True):
+            if time.monotonic() - self.updated.get(identifier, 0) < 4:
+                continue
             try:
-                if time.monotonic() - self.updated.get(identifier, 0) >= 4:
-                    Operations.run(
-                        target,
-                        JobRequest(kind="refresh", client_id=identifier),
-                        threading.Event(),
-                        lambda _: None,
-                    )
-                    self.updated[identifier] = time.monotonic()
-                    self.observed_at[identifier] = time.time()
-                observed = {t.hash: t for t in target.observed}
-                eligible_hashes = {
+                Operations.run(
+                    target,
+                    JobRequest(kind="refresh", client_id=identifier),
+                    threading.Event(),
+                    lambda _: None,
+                )
+                self.updated[identifier] = time.monotonic()
+                self.observed_at[identifier] = time.time()
+            except Exception as error:
+                failed.add(identifier)
+                errors.append(
+                    {"name": target.setup.settings.profile().name, "message": safe_error(error)}
+                )
+        if not errors and (kept := self.kept_listing(query)):
+            return kept
+        rows: list[dict[str, Any]] = []
+        capabilities: dict[str, list[str]] = {}
+        ending: dict[str, dict[str, dict[str, Any]]] = {}
+        sources = []
+        for identifier, target in zip(identifiers, targets, strict=True):
+            listed, observed = target.rows, target.observed
+            sources.append((listed, len(listed), observed))
+            if identifier in failed:
+                continue
+            try:
+                torrents = {t.hash: t for t in observed}
+                eligible = {
                     t.hash
                     for t in indexer_torrents(
-                        target.observed,
+                        observed,
                         target.setup.settings.indexer.url,
-                        {r.infohash for r in target.setup.store.catalogue(list(observed))},
+                        {r.infohash for r in target.setup.store.catalogue(list(torrents))},
                     )
                 }
-                capabilities = self.capabilities(target.setup.client())
-                ending = self.ending(identifier)
-                for original in target.rows:
-                    row = dict(original)
-                    torrent = observed[row["hash"]]
-                    # Weight uses the existing estimator, never a separate UI formula.
-                    eligible = row["hash"] in eligible_hashes
+                capabilities[identifier] = self.capabilities(target.setup.client())
+                ending[identifier] = self.ending(identifier)
+                for original in listed:
+                    torrent = torrents.get(original["hash"])
+                    if torrent is None:
+                        continue  # removed since these rows were made
+                    row = {**original, "client_id": identifier}
+                    mine = row["hash"] in eligible
                     if not row.get("ranking_metrics_known"):
                         row["note"] = row["zen"] = None
-                    row.update(
-                        weight=weight(row["size"]) if eligible else None,
-                        c411=eligible,
-                        seedtime=torrent.seeding_time / 86400,
-                        key=identifier + ":" + row["hash"],
-                        capabilities=capabilities,
-                        ending=ending.get(row["hash"].lower()),
-                        observed_at=self.observed_at.get(identifier),
-                    )
+                    # Weight uses the existing estimator, never a separate UI formula.
+                    row["weight"] = weight(row["size"]) if mine else None
+                    row["c411"] = mine
+                    row["seedtime"] = torrent.seeding_time / 86400
+                    row["key"] = identifier + ":" + row["hash"]
                     rows.append(row)
             except Exception as error:
                 errors.append(
                     {"name": target.setup.settings.profile().name, "message": safe_error(error)}
                 )
-        all_rows = rows
+        facts = {
+            "client_errors": errors,
+            "clients": [{"id": p.id, "name": p.name} for p in profiles],
+            "capabilities": capabilities,
+            "trackers": sorted({tracker_group(h) for r in rows for h in r["trackers"] if h}),
+            "categories": sorted({" / ".join(c) for r in rows for c in r["categories"] if c}),
+            "tags": sorted({t for r in rows for t in r["tags"]}),
+            "summary": {
+                "count": len(rows),
+                "download": sum(r["download"] for r in rows),
+                "upload": sum(r["upload"] for r in rows),
+            },
+            "observed_at": min(
+                (self.observed_at[i] for i in identifiers if i in self.observed_at), default=None
+            ),
+        }
+        listing = Listing(identifiers, time.monotonic(), tuple(sources), rows, facts, ending)
+        # A client that failed is asked again by the next request, not answered from memory.
+        self.listing = None if errors else listing
+        return listing
+
+    def matches(self, query: TorrentQuery, listing: Listing) -> list[dict[str, Any]]:
+        """The rows this query's filters keep, in its order. The last answer is kept: scrolling
+        asks for the same rows again, a hundred at a time."""
+        asked = query.model_dump_json(exclude={"offset", "limit", "fresh", "focus"})
+        last = self.sorted
+        if last is not None and last[0] is listing and last[1] == asked:
+            return last[2]
 
         def value(row, key):
             v = (
@@ -1062,19 +1160,24 @@ class TorrentWorkspace:
             return None if isinstance(v, (int, float)) and v < 0 else v
 
         ranges = [
-            ("size_min", "size", True),
-            ("size_max", "size", False),
-            ("note_min", "note", True),
-            ("zen_min", "zen", True),
-            ("weight_min", "weight", True),
-            ("seed_max", "seeds", False),
-            ("days_min", "seedtime", True),
+            (threshold, key, minimum)
+            for field, key, minimum in (
+                ("size_min", "size", True),
+                ("size_max", "size", False),
+                ("note_min", "note", True),
+                ("zen_min", "zen", True),
+                ("weight_min", "weight", True),
+                ("seed_max", "seeds", False),
+                ("days_min", "seedtime", True),
+            )
+            if (threshold := getattr(query, field)) is not None
         ]
+        words, exact, hashes = query.q.casefold(), query.q.lower(), set(query.hashes)
 
         def matches(row):
-            if query.q.casefold() not in row["name"].casefold() and query.q.lower() != row["hash"]:
+            if words and words not in row["name"].casefold() and exact != row["hash"]:
                 return False
-            if query.hashes and row["hash"] not in query.hashes:
+            if hashes and row["hash"] not in hashes:
                 return False
             if query.state and row["status"] != query.state:
                 return False
@@ -1090,44 +1193,55 @@ class TorrentWorkspace:
                 return False
             if query.scope and row["c411"] != (query.scope == "c411"):
                 return False
-            for field, key, minimum in ranges:
-                threshold = getattr(query, field)
-                if threshold is not None:
-                    v = value(row, key)
-                    if v is None or (v < threshold if minimum else v > threshold):
-                        return False
+            for threshold, key, minimum in ranges:
+                v = value(row, key)
+                if v is None or (v < threshold if minimum else v > threshold):
+                    return False
             return True
 
-        rows = [r for r in rows if matches(r)]
-        known = [r for r in rows if value(r, query.sort) is not None]
-        unknown = [r for r in rows if value(r, query.sort) is None]
-        known.sort(
-            key=lambda r: (
-                str(value(r, query.sort)).casefold()
-                if isinstance(value(r, query.sort), str)
-                else value(r, query.sort)
-            ),
-            reverse=query.descending,
-        )
-        rows = known + unknown
+        known, unknown = [], []
+        for row in listing.rows:
+            if matches(row):
+                v = value(row, query.sort)
+                if v is None:
+                    unknown.append(row)
+                else:
+                    known.append((v.casefold() if isinstance(v, str) else v, row))
+        known.sort(key=lambda pair: pair[0], reverse=query.descending)
+        rows = [row for _, row in known] + unknown
+        self.sorted = (listing, asked, rows)
+        return rows
+
+    def answer(self, action: str, query: TorrentQuery, listing: Listing) -> dict[str, Any]:
+        rows = self.matches(query, listing)
+        if action == "select":
+            # Every match by name only: whole rows would be tens of megabytes on a huge library.
+            chosen: dict[str, list[str]] = {}
+            for row in rows:
+                chosen.setdefault(row["client_id"], []).append(row["hash"])
+            return {"items": [{"client_id": c, "hashes": h} for c, h in chosen.items()]}
+
+        def shown(row):
+            client_id = row["client_id"]
+            return {
+                **row,
+                "capabilities": listing.facts["capabilities"].get(client_id, []),
+                "ending": listing.ending.get(client_id, {}).get(row["hash"].lower()),
+                "observed_at": self.observed_at.get(client_id),
+            }
+
         offset = min(query.offset, max(0, (len(rows) - 1) // query.limit) * query.limit)
+        focused = (
+            next((r for r in listing.rows if r["key"] == query.focus), None)
+            if query.focus
+            else None
+        )
         return {
-            "rows": rows[offset : offset + query.limit],
+            **listing.facts,
+            "rows": [shown(r) for r in rows[offset : offset + query.limit]],
+            "focused": shown(focused) if focused else None,
             "total": len(rows),
             "offset": offset,
-            "client_errors": errors,
-            "clients": [{"id": p.id, "name": p.name} for p in profiles],
-            "trackers": sorted({tracker_group(h) for r in all_rows for h in r["trackers"] if h}),
-            "categories": sorted({" / ".join(c) for r in all_rows for c in r["categories"] if c}),
-            "tags": sorted({t for r in all_rows for t in r["tags"]}),
-            "summary": {
-                "count": len(all_rows),
-                "download": sum(r["download"] for r in all_rows),
-                "upload": sum(r["upload"] for r in all_rows),
-            },
-            "observed_at": min(
-                (self.observed_at[i] for i in identifiers if i in self.observed_at), default=None
-            ),
         }
 
     @staticmethod

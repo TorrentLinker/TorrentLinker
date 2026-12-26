@@ -4,7 +4,7 @@ from pathlib import Path
 
 from tests.fake_qbit import FakeQbit
 from torrentlinker.domain import Torrent
-from torrentlinker.torrents_workspace import TorrentWorkspace
+from torrentlinker.torrents_workspace import TorrentQuery, TorrentWorkspace
 
 pytest_plugins = ["tests.test_enqueue_destinations"]
 
@@ -313,3 +313,78 @@ def test_the_web_route_takes_an_action_on_eleven_thousand_torrents(tmp_path):
         )
         assert review.status_code == 200, review.text
         assert len(review.json()["rows"]) == 11_000
+
+
+def test_scrolling_and_filters_answer_from_the_last_reading(operations):
+    service = workspace(operations)
+    client = operations.setup._client
+    for i in range(500):
+        h = f"{i:040x}"
+        client.by_hash[h] = Torrent(h, f"Book {i:03}", Path("/data"), state="uploading")
+    readings = []
+    read = client.torrents
+    client.torrents = lambda *a, **k: readings.append(1) or read(*a, **k)
+    assert service.request("list")["total"] == 503
+    assert len(readings) == 1
+    service.updated["default"] = 0.001  # long enough ago for the next refresh to read again
+
+    # Another request is reading a slow client: the page still scrolls and filters.
+    import threading
+
+    answers = []
+    with service.lock:
+        asking = threading.Thread(
+            target=lambda: answers.append(
+                service.request("list", {"q": "book", "offset": 200, "limit": 50, "fresh": False})
+            )
+        )
+        asking.start()
+        asking.join(5)
+    assert [r["name"] for r in answers[0]["rows"]] == [f"Book {i:03}" for i in range(200, 250)]
+    assert answers[0]["total"] == 500 and answers[0]["summary"]["count"] == 503
+    assert len(readings) == 1
+
+    # The details stay up to date when their row is out of the rows on screen.
+    key = "default:" + "d" * 40
+    page = service.request("list", {"limit": 10, "focus": key, "fresh": False})
+    assert page["focused"]["name"] == "Large"
+    assert "Large" not in [r["name"] for r in page["rows"]]
+
+    service.request("list")
+    assert len(readings) == 2
+
+
+def test_select_names_every_match_without_its_rows(operations):
+    service = workspace(operations)
+    assert service.request("select", {"scope": "c411", "sort": "size"}) == {
+        "items": [{"client_id": "default", "hashes": ["c" * 40, "d" * 40]}]
+    }
+
+
+def test_the_last_reading_is_not_used_once_an_action_was_sent(operations):
+    service = workspace(operations)
+    service.request("list")
+    body = {"action": "pause", "items": [{"client_id": "default", "hash": "c" * 40}]}
+    token = service.request("review", body)["token"]
+    service.request("apply", {**body, "token": token})
+    rows = service.request("list", {"fresh": False})["rows"]
+    assert {r["name"]: r["status"] for r in rows}["Small"] == "paused"
+    # A changed client (its address edited) empties the rows it was read with.
+    operations.rows.clear()
+    assert service.kept_listing(TorrentQuery()) is None
+
+
+def test_a_client_that_fails_is_told_and_asked_again(operations):
+    service = workspace(operations)
+    client = operations.setup._client
+    read = client.torrents
+
+    def refuse(*args, **kwargs):
+        raise RuntimeError("no answer from http://private.test/key")
+
+    client.torrents = refuse
+    answer = service.request("list")
+    assert answer["rows"] == []
+    assert "private" not in answer["client_errors"][0]["message"]
+    client.torrents = read
+    assert service.request("list", {"fresh": False})["total"] == 3

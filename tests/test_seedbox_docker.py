@@ -337,6 +337,7 @@ def test_seedbox_dialog_access_mapping_and_progress(cluster, seedbox, tmp_path):
             panel.locator("#transfer-close").click()
             page.frame_locator("#shell-navigation-frame").locator("#language").select_option("fr")
             page.frame_locator("#shell-navigation-frame").locator("#theme").select_option("light")
+            panel.locator("#list-menu-toggle").click()
             panel.locator("#transfer-history").click()
             panel.locator("[data-transfer-id]").first.click()
             expect(panel.locator(".transfer-heading")).to_contain_text(

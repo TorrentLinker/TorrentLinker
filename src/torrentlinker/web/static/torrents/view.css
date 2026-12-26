@@ -697,7 +697,6 @@ dialog[data-tracker-dialog] {
 .gone-bar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px -12px 0; padding: 10px 12px; background: var(--panel, var(--bg)); border-top: 1px solid var(--line); box-shadow: 0 -6px 12px #0003; }
 .gone-sum { padding-left: 18px; display: grid; gap: 4px; }
 .gone-details .gone-dlg { margin-top: 6px; max-height: 180px; }
-.gone-tab-panel { overflow: visible; } /* the action bar stays pinned while the list scrolls */
 
 /* Search a replacement for a gone tracker (#53) */
 .gone-row-act { align-self: flex-start; }
@@ -726,7 +725,6 @@ dialog[data-tracker-dialog] {
   .repl-row.pickable { display: grid; grid-template-columns: 22px 1fr; column-gap: 10px; }
   .repl-row.pickable .repl-actions { grid-column: 1 / -1; }
 }
-.repl-tab-panel:not(.gone-tab-panel) { overflow: visible; } /* .panel clips; the sticky bar needs the tab panel not to */
 .repl-quick { margin: 4px 0 8px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
 
 /* Trackers of a gone torrent, the line on what removing does, the dead-tracker section */
@@ -735,3 +733,87 @@ dialog[data-tracker-dialog] {
 .gone-tk.ok b { color: var(--ok, #4caf50); }
 .gone-effect { margin-top: 4px; font-size: 13px; color: var(--text, #e6e6e6); }
 .gone-dlg-open { max-height: 300px; list-style: none; padding-left: 0; display: grid; gap: 8px; }
+
+/* The page is its list: one row of commands above, one line of totals below, and the rows
+   scroll between them. */
+html, body { height: 100%; }
+main { height: 100dvh; padding: 0 8px 0 0; }
+#app { height: 100%; display: flex; flex-direction: column; gap: 8px; }
+#app > * { flex: none; margin: 0; }
+/* These tabs scroll inside their panel, which keeps their action bar at its foot. */
+#app > .repl-tab-panel { flex: 1 1 0; min-height: 0; overflow: auto; padding-bottom: 0; }
+[hidden] { display: none !important; }
+.repl-tabs button { padding: 5px 12px 7px; }
+.list-commands { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.list-commands button { flex: none; white-space: nowrap; padding: 7px 12px; }
+.list-commands #query { flex: 1 1 auto; min-width: 0; padding: 7px 12px; }
+.list-commands .on { color: var(--accent); border-color: var(--accent); }
+.list-commands .link { border: 0; background: transparent; color: var(--accent); padding: 7px 4px; }
+.grow { flex: 1 1 auto; }
+.list-picked { background: var(--tint); border-radius: 10px; padding: 0 8px; }
+.list-menu { position: absolute; right: 0; top: 100%; z-index: 5; display: grid; min-width: 210px; padding: 6px; margin-top: 4px; box-shadow: 0 10px 30px #0004; }
+.list-menu button { border: 0; background: transparent; text-align: left; }
+.list-menu button:hover { background: var(--hover); }
+.list-filters .filters { border: 0; padding: 10px 14px 0; }
+.list-filters .metric-filters { border: 0; padding: 6px 14px 12px; }
+.list-filters .metric-filters summary { display: none; }
+.list-sort { display: none; }
+#app > .list-body { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#app > .list-body.with-detail { grid-template-columns: minmax(0, 1fr) 340px; }
+.list-panel { min-height: 0; display: flex; flex-direction: column; }
+.list-panel .table-scroll { flex: 1 1 0; max-height: none; min-height: 0; }
+.list-panel .unreg-panel { overflow: auto; }
+.list-body .inspector { position: relative; top: 0; align-self: stretch; overflow: auto; padding: 14px 16px; }
+#detail-close { position: absolute; right: 10px; top: 8px; border: 0; background: transparent; padding: 6px 10px; }
+.list-panel .table-scroll { overflow-anchor: none; }
+#list-rows tr[data-row] { cursor: pointer; height: 40px; }
+.space td { padding: 0 !important; border: 0 !important; }
+.table-scroll .torrent-list th, .table-scroll .torrent-list td { padding: 5px 12px; }
+.table-scroll .torrent-list th { height: 34px; padding: 0 12px; } .table-scroll .torrent-list th .resize-grip { position: absolute; right: 0; top: 7px; float: none; }
+.table-scroll .torrent-list td.name { max-width: 0; width: 60%; min-width: 260px; }
+.row-main { display: flex; align-items: center; min-width: 0; } .row-main > * { flex: none; }
+/* One line a row, whatever the name: the list counts on rows of one height. */
+.table-scroll .torrent-list td.name .link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-main wbr { display: none; }
+/* Short of room, the category goes first and the name last. */
+.row-main .ending-badge { max-width: 40%; }
+.row-main .row-category { flex-shrink: 1000 !important; }
+.row-main .ending-badge, .row-main .row-category { flex: 0 4 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-scroll .torrent-list td .progress { margin-top: 2px; }
+.row-facts, .row-progress { display: none; }
+.row-category { margin-left: 10px; }
+.state-icon { display: inline-block; width: 20px; font-size: 11px; text-align: center; margin-right: 6px; color: var(--muted); }
+.state-seeding { color: var(--success); } .state-downloading { color: var(--accent); } .state-error { color: var(--danger); font-weight: 700; } .state-paused { color: var(--warning); }
+.list-status { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--muted); padding: 2px 4px 6px; white-space: nowrap; }
+.list-status b { color: var(--text); font-weight: 600; }
+@media (max-width: 720px) {
+  main { padding: 0; }
+  #app { gap: 6px; }
+  .repl-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0; scrollbar-width: none; }
+  .repl-tabs button { flex: none; padding: 6px 9px 8px; font-size: 13px; } .repl-tabs .zero { display: none; }
+  .list-commands button { min-height: 44px; min-width: 44px; } .list-commands #query { min-height: 44px; font-size: 16px; }
+  .list-picked { flex-wrap: wrap; padding: 4px 8px 8px; } .list-picked .grow { display: none; } .list-picked #select-every { margin-left: auto; }
+  .list-picked button:not(.link):not(#clear-selection) { flex: 1 1 28%; padding: 7px 6px; } .list-picked #clear-selection { border: 0; background: transparent; }
+  .list-filters .metric-filters summary { display: list-item; min-height: 32px; }
+  .list-filters { max-height: 62%; overflow: auto; } .list-filters.picking { display: none; }
+  .list-sort { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0; font-size: 14px; } .list-sort select { flex: 1; min-width: 0; }
+  .list-panel { border-radius: 10px; }
+  .table-scroll .torrent-list thead { display: none; }
+  .table-scroll .torrent-list, .table-scroll .torrent-list tbody { display: block; white-space: normal; }
+  .table-scroll .torrent-list tfoot, .space, .space td { display: block !important; }
+  #list-rows tr[data-row] { display: grid; grid-template-columns: 44px minmax(0, 1fr); height: 80px; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .table-scroll .torrent-list td { display: none; border: 0; }
+  .table-scroll .torrent-list td:first-child { display: grid; place-items: center; padding: 0; } .table-scroll .torrent-list td:first-child input { width: 20px; height: 20px; }
+  .table-scroll .torrent-list td.name { display: block; width: auto; max-width: none; min-width: 0; padding: 8px 10px 8px 0; }
+  .table-scroll .torrent-list td.name .link { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: break-word; line-height: 1.3; }
+  .table-scroll .torrent-list td.name .state-icon, .row-category { display: none; }
+  .row-main wbr { display: inline; } .row-main .ending-badge { display: none; }
+  .row-facts { display: block; margin-top: 2px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row-progress { display: block; width: 100%; }
+  .table-scroll .torrent-list td.empty { display: block; grid-column: 1 / -1; }
+  #app > .list-body.with-detail { grid-template-columns: minmax(0, 1fr); }
+  .list-body .inspector { position: fixed; inset: 0; z-index: 6; border-radius: 0; border: 0; padding: 16px; } #detail-close { min-width: 44px; min-height: 44px; font-size: 18px; } .list-body .inspector h2 { padding-right: 44px; }
+  .list-status { gap: 10px; font-size: 12.5px; }
+}
+.review-rows { max-height: 200px; overflow: auto; }
+/* Thousands of reviewed torrents: only the lines in view are laid out. */
+.review-rows p { content-visibility: auto; contain-intrinsic-size: auto 42px; }

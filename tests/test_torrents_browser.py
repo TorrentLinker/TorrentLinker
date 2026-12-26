@@ -19,6 +19,12 @@ from tests.shell_support import (
 pytestmark = pytest.mark.skipif(os.getenv("TL_WEB_BROWSER") != "1", reason="opt-in browser test")
 
 
+def from_menu(panel, command):
+    """A command of the ⋯ menu, which opens over the list."""
+    panel.locator("#list-menu-toggle").click()
+    panel.locator(command).click()
+
+
 def test_sort_filters_columns_and_refresh_preserve_selection(tmp_path):
     import uvicorn
     from playwright.sync_api import expect, sync_playwright
@@ -131,7 +137,9 @@ window.dispatchEvent(new MessageEvent('message', {
             page.wait_for_timeout(5500)
             expect(panel.locator("tbody input").first).to_be_checked()
             assert panel.locator(".table-scroll").evaluate("(e)=>e.scrollTop") >= 440
-            panel.locator(".metric-filters summary").click()
+            expect(panel.locator("#query")).to_be_hidden()  # the selection's commands stand there
+            panel.locator("#clear-selection").click()
+            panel.locator("#filters-toggle").click()
             panel.locator("[data-metric=daysMin]").fill("1199")
             page.wait_for_timeout(5500)
             expect(panel.locator("[data-metric=daysMin]")).to_have_value("1199")
@@ -139,7 +147,8 @@ window.dispatchEvent(new MessageEvent('message', {
             panel.locator("[data-metric=daysMin]").press("Tab")
             expect(panel.locator("tbody tr")).to_have_count(1)
             expect(panel.locator("tbody")).to_contain_text("Book 1199")
-            panel.locator("#columns").click()
+            expect(panel.locator("#filters-toggle")).to_have_text("Filters · 1")
+            from_menu(panel, "#columns")
             panel.locator("[data-col=weight]").check()
             panel.get_by_role("button", name="Done", exact=True).click()
             page.reload()
@@ -150,7 +159,7 @@ window.dispatchEvent(new MessageEvent('message', {
             expect(panel.locator("tbody")).to_contain_text("Book 0007")
             panel.locator("#query").fill("No such torrent")
             expect(panel.locator(".empty")).to_contain_text("No torrents match")
-            panel.locator(".metric-filters summary").click()
+            panel.locator("#filters-toggle").click()
             panel.locator("#clear-filters").click()
             expect(panel.locator("tbody tr")).to_have_count(100)
             panel.locator("[data-metric=sizeMin]").fill("1")
@@ -170,7 +179,7 @@ window.dispatchEvent(new MessageEvent('message', {
             if folder := os.getenv("TL_TORRENTS_SCREENSHOTS"):
                 Path(folder).mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(Path(folder) / "torrents-dark.png"))
-            panel.locator("#audit-history").click()
+            from_menu(panel, "#audit-history")
             panel.locator("#audit-start").click()
             expect(panel.locator("#dialog")).to_contain_text("Deleted (confirmed): 1")
             expect(panel.locator("#dialog")).not_to_contain_text("private-passkey")
@@ -178,13 +187,13 @@ window.dispatchEvent(new MessageEvent('message', {
                 panel.locator('[data-export="json"]').click()
             assert "deleted" in Path(download.value.path()).read_text()
             panel.locator("#audit-close").click()
-            # A finished job's card goes away (#159): keep one running across the language change.
-            client = page.evaluate("state.clientId")
+            # The list keeps its height: a running task is told by the work status, not by a card
+            # above the list. A card elsewhere follows the language.
             running = {
                 "id": "refresh-1",
                 "kind": "refresh",
                 "status": "running",
-                "client_id": client,
+                "client_id": page.evaluate("state.clientId"),
                 "created": time.time(),
                 "progress": {},
                 "subject": {},
@@ -196,7 +205,12 @@ window.dispatchEvent(new MessageEvent('message', {
                 ),
             )
             try:
+                expect(page.locator("#work-status")).to_have_text("1 active job(s)")
+                expect(page.locator("#page-jobs")).to_be_hidden()
+                assert page.locator("#torrents-frame").bounding_box()["y"] < 110
+                running["status"] = "failed"
                 expect(page.locator("#page-jobs")).to_contain_text("Refresh client")
+                assert page.locator("#page-jobs").bounding_box()["height"] < 50
                 page.frame_locator("#shell-navigation-frame").locator("#language").select_option(
                     "fr"
                 )
@@ -204,11 +218,12 @@ window.dispatchEvent(new MessageEvent('message', {
                 expect(page.locator("#page-jobs")).not_to_contain_text("Refresh client")
             finally:
                 page.unroute("**/api/jobs")
-            expect(panel.locator("#columns")).to_have_text("Colonnes")
+            expect(panel.locator("#columns")).to_have_text("Colonnes…")
             page.frame_locator("#shell-navigation-frame").locator("#theme").select_option("light")
             expect(panel.locator("html")).to_have_attribute("data-theme", "light")
             page.set_viewport_size({"width": 390, "height": 844})
-            expect(panel.locator("#columns")).to_be_visible()
+            expect(panel.locator("#list-menu-toggle")).to_be_visible()
+            expect(panel.locator(".row-facts").first).to_be_visible()
             # On a phone the sidebar opens over the page at full height; a tap beside it closes it.
             # The resize handler closes the desktop sidebar before the drawer can be opened.
             expect(page.locator("#navigation-toggle")).to_have_attribute("aria-expanded", "false")
@@ -225,7 +240,7 @@ window.dispatchEvent(new MessageEvent('message', {
                 page.screenshot(path=str(Path(folder) / "torrents-mobile.png"))
                 page.set_viewport_size({"width": 1500, "height": 950})
                 page.screenshot(path=str(Path(folder) / "torrents-web.png"))
-            panel.locator("#audit-history").click()
+            from_menu(panel, "#audit-history")
             panel.locator("[data-audit]").first.click()
             expect(panel.locator("#dialog")).to_contain_text("Supprimé (confirmé): 1")
             if folder := os.getenv("TL_TORRENTS_SCREENSHOTS"):
@@ -330,7 +345,7 @@ def test_tracker_preview_apply_and_dialog_cleanup(tmp_path):
             page.frame_locator("#shell-navigation-frame").locator("#language").select_option("en")
             shell_navigate(page, "torrents")
             panel = page.frame_locator("#torrents-frame")
-            panel.locator("#tracker-updates").click()
+            from_menu(panel, "#tracker-updates")
             panel.locator("#tracker-preview").click()
             expect(panel.locator("#tracker-apply")).to_be_enabled(timeout=15000)
             expect(panel.locator("#tracker-report")).to_contain_text("c411.org")
@@ -347,7 +362,7 @@ def test_tracker_preview_apply_and_dialog_cleanup(tmp_path):
             )
             expect(panel.locator("#tracker-apply")).to_be_disabled()
             panel.locator("#tracker-close").click()
-            panel.locator("#columns").click()
+            from_menu(panel, "#columns")
             # The reused dialog must not retain tracker form callbacks.
             panel.locator("#dialog input[type=checkbox]").first.click()
             assert not errors, errors
@@ -433,6 +448,7 @@ def test_a_slow_list_neither_chains_refreshes_nor_closes_an_open_filter(tmp_path
 
             slow["seconds"] = 0.0
             page.wait_for_timeout(7000)
+            panel.locator("#filters-toggle").click()
             state = panel.locator("[data-filter=state]")
             state.focus()
             state.evaluate("(e)=>e.dataset.kept='yes'")
@@ -519,15 +535,23 @@ def test_the_head_box_selects_every_match_and_the_table_scrolls_on(torrent_selec
 
     _, panel, fake = torrent_selection_panel
     panel.locator(".table-scroll").evaluate("(e)=>e.scrollTop=e.scrollHeight")
-    expect(panel.locator("tbody tr")).to_have_count(200)
-    expect(panel.locator(".status small")).to_contain_text("200 of 1,200 torrents shown")
+    # Only the rows around the visible ones are in the page, whatever the size of the list.
+    expect(panel.locator("tbody")).to_contain_text("Book 1199")
+    expect(panel.locator("tbody")).not_to_contain_text("Book 0000")
+    assert panel.locator("tr[data-row]").count() <= 150
+    expect(panel.locator("#list-count")).to_have_text("1,200 torrents")
+    panel.locator(".table-scroll").evaluate("(e)=>e.scrollTop=e.scrollHeight/2")
+    expect(panel.locator("tbody")).to_contain_text("Book 0600")
+    panel.locator(".table-scroll").evaluate("(e)=>e.scrollTop=0")
+    expect(panel.locator("tbody tr").first).to_contain_text("Book 0000")
+    panel.locator("#filters-toggle").click()
 
     panel.locator("#select-page").check()
-    expect(panel.locator(".status span").first).to_have_text("All 1,200 matching torrents selected")
+    expect(panel.locator("#list-picked-count")).to_have_text("1,200 selected")
     panel.locator("[data-filter=state]").select_option("paused")
-    expect(panel.locator(".status span").first).to_have_text("All 300 matching torrents selected")
+    expect(panel.locator("#list-picked-count")).to_have_text("300 selected")
     panel.locator("tbody [data-select]").first.uncheck()
-    expect(panel.locator(".status span").first).to_have_text("299 selected")
+    expect(panel.locator("#list-picked-count")).to_have_text("299 selected")
     expect(panel.locator("#select-page")).not_to_be_checked()
 
     panel.locator("#select-page").check()
@@ -543,13 +567,13 @@ def test_the_head_box_selects_every_match_and_the_table_scrolls_on(torrent_selec
     panel.locator("[data-filter=state]").select_option("")
     panel.locator("[data-filter=category]").select_option("Ebook")
     panel.locator("#select-page").check()
-    expect(panel.locator(".status span").first).to_have_text("All 300 matching torrents selected")
+    expect(panel.locator("#list-picked-count")).to_have_text("300 selected")
     panel.locator("[data-action=remove]").click()
     expect(panel.locator("#dialog")).to_contain_text("300 torrents")
     panel.locator("#confirm").click()
     expect(panel.locator("[data-filter=category]")).to_have_value("")
     expect(panel.locator("tbody tr")).to_have_count(100)
-    expect(panel.locator(".status small")).to_contain_text("100 of 900 torrents shown")
+    expect(panel.locator("#list-count")).to_have_text("900 torrents")
 
 
 @pytest.mark.parametrize(
@@ -559,16 +583,17 @@ def test_delayed_select_all_uses_the_latest_selection_intent(torrent_selection_p
     from playwright.sync_api import expect
 
     _, panel, _ = torrent_selection_panel
-    status = panel.locator(".status span").first
+    status = panel.locator("#list-picked-count")
+    panel.locator("#filters-toggle").click()
     body = panel.locator("body")
     panel.locator("[data-filter=state]").select_option("paused")
-    expect(panel.locator(".status small")).to_contain_text("300 torrents")
+    expect(panel.locator("#list-count")).to_have_text("300 of 1,200 torrents")
     rows = panel.locator("tbody [data-select]")
     first = rows.nth(0).get_attribute("data-select")
     second = rows.nth(1).get_attribute("data-select")
     if intent != "empty_resume":
         panel.locator("#select-page").check()
-        expect(status).to_have_text("All 300 matching torrents selected")
+        expect(status).to_have_text("300 selected")
         rows.first.uncheck()
         expect(status).to_have_text("299 selected")
 
@@ -583,7 +608,7 @@ def test_delayed_select_all_uses_the_latest_selection_intent(torrent_selection_p
                 commands.push({action, keys: payload.items.map(r => r.client_id + ':' + r.hash)});
             }
             const result = await send(action, payload);
-            if (hold && action === 'list' && payload.limit > 1200) {
+            if (hold && action === 'select') {
                 hold = false;
                 await new Promise(resolve => {
                     window.releaseFullList = resolve;
@@ -591,7 +616,7 @@ def test_delayed_select_all_uses_the_latest_selection_intent(torrent_selection_p
                 });
                 setTimeout(() => {
                     document.body.dataset.statusAfterRelease =
-                        document.querySelector('.status span').textContent;
+                        document.querySelector('#list-picked-count').textContent;
                     document.body.dataset.fullListSettled = 'yes';
                 }, 0);
             }
@@ -608,11 +633,11 @@ def test_delayed_select_all_uses_the_latest_selection_intent(torrent_selection_p
         rows.nth(1).uncheck(timeout=3000)
         expected -= {first, second}
     elif intent == "filter":
-        panel.locator("#query").fill("Book 0008")
-        expect(rows).to_have_count(1)
+        panel.locator("[data-filter=state]").select_option("seeding")
+        expect(panel.locator("#list-count")).to_have_text("900 of 1,200 torrents")
         panel.locator("#select-page").check()
-        expect(status).to_contain_text("1 matching torrent")
-        expected = {f"default:{8:040x}"}
+        expect(status).to_have_text("900 selected")
+        expected = {f"default:{i:040x}" for i in range(1200) if i % 4}
 
     body.evaluate("() => window.releaseFullList()")
     expect(body).to_have_attribute("data-full-list-settled", "yes")
@@ -620,7 +645,7 @@ def test_delayed_select_all_uses_the_latest_selection_intent(torrent_selection_p
         assert body.evaluate("() => window.commands") == []
         expect(status).to_have_text("298 selected")
     if intent == "filter":
-        assert "1 matching torrent" in body.get_attribute("data-status-after-release")
+        assert body.get_attribute("data-status-after-release") == "900 selected"
     if intent not in {"resume", "empty_resume"}:
         panel.locator("[data-action=resume]").click()
     expect(panel.locator("#confirm")).to_be_visible()
