@@ -2,9 +2,9 @@
 
 The film and series indexes (tracker_films, tracker_series) stay the source of what exists and
 of who may see it; this module only reads what a visitor browses by (genre, year, language and
-quality of a release, rating, people) and adds the index of albums. Nothing here asks a tracker:
-everything comes from the local Catalogue. Albums are the Owner's alone, since a Member cannot
-ask for one yet."""
+quality of a release, rating, people) and adds the index of albums. Everything comes from the
+local Catalogue; c411 is asked only for words nothing here matches (`near`). Albums are the
+Owner's alone, since a Member cannot ask for one yet."""
 
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from torrentlinker.accounts import Permission
 from torrentlinker.media_tracker import plain
 from torrentlinker.music_matching import base_music_key
@@ -33,6 +35,9 @@ WIDELY_SHARED = 15  # seeders a title of that row has at least
 ALBUMS_AGE = 600  # seconds the album index is served before it is read again
 SEEN_AGE = 60.0  # seconds a visitor's titles are kept (a series they start downloading…)
 SEEN_KEPT = 12  # visitors and kinds kept at once
+NEAR = 12  # titles of a kind c411's own search may propose
+NEAR_AGE = 600.0  # seconds one of its answers is kept
+NEAR_KEPT = 60
 COVER = re.compile(r"https://(?:cdn-images|e-cdns-images)\.dzcdn\.net/images/cover/[0-9a-f]{20,64}")
 
 # c411 gives some genres in English and TMDb's in French: one name for one genre.
@@ -208,6 +213,7 @@ class TrackerBrowse:
         self._seen: dict[Any, tuple[Any, tuple, float, list[Title]]] = {}
         self._seen_lock = threading.Lock()
         self._facts: dict[str, tuple[Any, dict[str, Title]]] = {}
+        self._near: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         with media.lock, media.db:
             media.db.execute(
                 "CREATE TABLE IF NOT EXISTS album_cover (url TEXT PRIMARY KEY, artwork TEXT)"
@@ -653,6 +659,79 @@ class TrackerBrowse:
             "results": results,
             "loading": self._waiting(kinds),
         }
+
+    def near(self, client_id: str, setup: Any, actor: Any, scope: str, q: str) -> dict[str, Any]:
+        """The films and series c411's own search gives for words no title here has: it
+        forgives spelling and knows English titles. Only titles the visitor may browse are
+        answered, in c411's order."""
+        kinds = [k for k in self.kinds(actor) if k != "albums" and scope in ("all", k)]
+        works = self._c411_works(setup, " ".join(q.split()).casefold()) if kinds else []
+        results = []
+        for kind in kinds if works else []:
+            named: dict[str, list[Title]] = {}
+            for title in self.titles(kind, client_id, setup, actor):
+                named.setdefault(plain(title.title), []).append(title)
+            found: dict[str, Title] = {}
+            for work in works:
+                if (work.get("tmdbType") == "tv") != (kind == "series"):
+                    continue
+                same = named.get(plain(work.get("title")), [])
+                year = work.get("year")
+                # A series is often listed without its year; a film's tells two apart.
+                match = [t for t in same if t.year == year] or [
+                    t for t in same if kind == "series" and not (t.year and year)
+                ]
+                found.update((t.id, t) for t in match)
+            if page := list(found.values())[:NEAR]:
+                results.append(
+                    {
+                        "kind": kind,
+                        "total": len(page),
+                        "rows": self.cards(kind, page, setup, actor),
+                        "has_more": False,
+                    }
+                )
+        return {"results": results}
+
+    def _c411_works(self, setup: Any, q: str) -> list[dict[str, Any]]:
+        """What c411's grouped search answers; nothing when it cannot be asked now."""
+        from torrentlinker.indexer import KeyRefused, RateLimited
+
+        now = time.monotonic()
+        with self._seen_lock:
+            kept = self._near.get(q)
+        if kept and now - kept[0] < NEAR_AGE:
+            return kept[1]
+        try:
+            indexer = setup.indexer()
+            if not indexer.is_c411:
+                return []
+            answer = indexer.catalogue_json(
+                {
+                    "category": "1",
+                    "viewMode": "grouped",
+                    "name": q,
+                    "sortBy": "relevance",
+                    "sortOrder": "desc",
+                    "page": "1",
+                    "perPage": "25",
+                }
+            )
+            rows = answer.get("data")
+            if not isinstance(rows, list):
+                raise ValueError("Invalid c411 search answer")
+        except (KeyRefused, RateLimited, httpx.HTTPError, ValueError) as error:
+            logging.getLogger(__name__).info(
+                "c411's search could not be asked: %s", type(error).__name__
+            )
+            return []
+        works = [r for r in rows if isinstance(r, dict) and r.get("title") and r.get("tmdbId")]
+        with self._seen_lock:
+            self._near.pop(q, None)
+            self._near[q] = (now, works)
+            while len(self._near) > NEAR_KEPT:
+                self._near.pop(next(iter(self._near)))
+        return works
 
 
 def _held(title: Title, held: bool, source: Any) -> Title:

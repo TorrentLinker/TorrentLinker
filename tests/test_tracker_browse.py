@@ -1,8 +1,13 @@
 """« Sur le tracker »: films, series and albums on one page, from the local indexes alone."""
 
+import re
+from pathlib import Path
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+import torrentlinker.web as web
 from tests.browse_support import film, seed
 from tests.test_members_signin import member, sign_in
 from tests.test_web_jobs import login
@@ -226,3 +231,66 @@ def test_an_album_is_downloaded_like_any_tracker_release(server, monkeypatch):
     answer = browser.post(f"/api/media/tracker/{'1' * 40}/download", json={"client_id": ""})
     assert answer.status_code == 200, answer.text
     assert sent == ["1" * 40]
+
+
+def test_words_no_title_has_are_asked_to_c411_s_own_search(server, monkeypatch):
+    """Its search forgives spelling and knows English titles; only titles of the page come back."""
+    app, browser = server
+    login(browser)
+    asked = []
+
+    class C411:
+        is_c411 = True
+        answer = [
+            {"title": "Dune", "year": 2021, "tmdbId": 1, "tmdbType": "movie"},
+            {"title": "Dune", "year": 1984, "tmdbId": 2, "tmdbType": "movie"},  # not held here
+            {"title": "Unknown", "year": 2020, "tmdbId": 3, "tmdbType": "movie"},
+            {"title": None, "infoHash": "a" * 40},
+        ]
+
+        def catalogue_json(self, params):
+            asked.append(params["name"])
+            assert params["category"] == "1" and params["viewMode"] == "grouped"
+            if self.answer is None:
+                raise httpx.ConnectError("down")
+            return {"data": self.answer}
+
+    c411 = C411()
+    media = app.state.agent_service.media
+    real = media.setup
+    monkeypatch.setattr(media, "setup", lambda chosen: with_indexer(real(chosen), c411))
+
+    def near(q, **values):
+        found = browser.get("/api/media/explore/near", params={"q": q, **values})
+        assert found.status_code == 200, found.text
+        return [(r["kind"], [row["title"] for row in r["rows"]]) for r in found.json()["results"]]
+
+    assert near("dunne") == [("films", ["Dune"])]
+    assert near("  Dunne ") == [("films", ["Dune"])] and asked == ["dunne"]  # kept a while
+    assert near("dunne", scope="series") == []
+    c411.answer = None
+    assert near("alienn") == []  # c411 away: nothing, and no error
+    c411.answer = [{"title": "Alien", "year": 1979, "tmdbId": 9, "tmdbType": "movie"}]
+    assert near("alienn") == [("films", ["Alien"])]
+    assert browser.get("/api/media/explore/near", params={"q": "du"}).status_code == 422
+
+
+def with_indexer(setup, indexer):
+    class Seen:
+        def __getattr__(self, name):
+            return getattr(setup, name)
+
+        def indexer(self):
+            return indexer
+
+    return Seen()
+
+
+def test_the_page_may_send_every_request_it_makes():
+    """The Media frame passes only the requests its panel lists."""
+    static = Path(web.__file__).parent / "static"
+    panel = (static / "media_panel.js").read_text()
+    page = (static / "media" / "explore.js").read_text()
+    listed = re.search(r"\\/explore\(\?:\\\?\|\\/\(\?:([a-z|]+)\)", panel)
+    asked = set(re.findall(r"media/explore/([a-z]+)\?", page))
+    assert listed and "near" in asked and asked <= set(listed[1].split("|"))

@@ -105,6 +105,21 @@ def tracker_browse_routes(app: FastAPI, agent, target) -> None:
             scope,
         )
 
+    @app.get("/api/media/explore/near")
+    @needs(*BROWSE)
+    def near(
+        request: Request,
+        client_id: str = "",
+        q: str = Query(min_length=3, max_length=200),
+        scope: Literal["all", "films", "series"] = "all",
+    ) -> dict:
+        return answered(
+            lambda chosen, setup, who: media.browse.near(chosen, setup, who, scope, q),
+            request,
+            client_id,
+            scope,
+        )
+
     @app.get("/api/media/explore/artist")  # no declaration: the Owner's alone
     def artist(
         request: Request, name: str = Query(min_length=1, max_length=200), client_id: str = ""

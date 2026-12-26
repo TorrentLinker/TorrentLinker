@@ -40,16 +40,22 @@ async function exploreReread(read, wanted) {
   } while (first.has_more && rows.length < wanted);
   return {...first, rows};
 }
+// No title here has these words: c411's own search forgives spelling and knows English titles.
+async function exploreNear(data) {
+  if (data.people.length || data.loading.length || data.results?.length || data.rows?.length || explore.tab === "albums" || explore.q.length < 3) return data;
+  const {results} = await api(`media/explore/near?${mediaQuery({q: explore.q, scope: explore.tab})}`).catch(() => ({results: []}));
+  return results.length ? {mode: "search", near: true, people: [], loading: [], results} : data;
+}
 async function exploreFetch(drawn = 0) {
   if (explore.q) {
-    if (explore.tab === "all") return {mode: "search", ...await exploreFind("all", 0, 24)};
+    if (explore.tab === "all") return exploreNear({mode: "search", ...await exploreFind("all", 0, 24)});
     let answer;
     const page = await exploreReread(async (offset, limit) => {
       answer = await exploreFind(explore.tab, offset, limit);
       const found = answer.results[0] || {rows: [], total: 0, has_more: false};
       return {...found, next_offset: offset + limit};
     }, drawn);
-    return {mode: "found", people: answer.people, loading: answer.loading, ...page};
+    return exploreNear({mode: "found", people: answer.people, loading: answer.loading, ...page});
   }
   if (explore.tab !== "all" && exploreFiltered()) return {mode: "grid", ...await exploreReread(exploreTitles, drawn)};
   return {mode: "landing", ...await api(`media/explore?${mediaQuery({scope: explore.tab})}`)};
@@ -256,7 +262,8 @@ function exploreFound(root, data) {
     root.append(element("h2", say("People", "Personnes")), box);
   }
   const results = data.mode === "search" ? data.results : [];
-  for (const {kind, total, rows, has_more} of results) root.append(exploreStrip(`${exploreKinds()[kind]} · ${exploreNumber(total)}`, kind, rows, has_more && (() => exploreTab(kind, true))));
+  if (data.near) root.append(element("p", say(`No title matches “${explore.q}”. Did you mean:`, `Aucun titre ne correspond à « ${explore.q} ». Vouliez-vous dire :`), "ex-empty"));
+  for (const {kind, total, rows, has_more} of results) root.append(exploreStrip(data.near ? exploreKinds()[kind] : `${exploreKinds()[kind]} · ${exploreNumber(total)}`, kind, rows, has_more && (() => exploreTab(kind, true))));
   if (data.mode === "found" && data.rows.length) {
     root.append(element("p", exploreCount(explore.tab, data.total), "ex-count"));
     exploreGrid(root, explore.tab, data, async offset => {
