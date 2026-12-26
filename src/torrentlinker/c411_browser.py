@@ -129,6 +129,11 @@ class LoginBrowser:
         route = proxy.replace("socks5h://", "socks5://") if proxy else ""
         self.profile = Path(tempfile.mkdtemp(prefix="tl-c411-"))
         try:
+            # Its "save this password?" offer means nothing in a profile that is deleted.
+            (self.profile / "Default").mkdir()
+            (self.profile / "Default/Preferences").write_text(
+                '{"credentials_enable_service": false}'
+            )
             self.process = subprocess.Popen(
                 [
                     path,

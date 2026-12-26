@@ -120,6 +120,10 @@ class NotConfirmed(ValueError):
     """c411 does not know this session, or not yet."""
 
 
+class NotSignedIn(NotConfirmed):
+    """c411 has opened a session but refuses it: the sign-in window must stay open and ask again."""
+
+
 class Site:
     """c411 as the signed-in owner sees it. One object serves one batch, then closes."""
 
@@ -908,6 +912,8 @@ class C411Session:
             try:
                 profile = site.profile()
             except SiteError as error:
+                if error.status in (401, 403):  # the 2FA code is not entered yet, for one
+                    raise NotSignedIn("The sign-in on c411 is not complete yet.") from error
                 raise NotConfirmed("c411 did not confirm the session. Sign in again.") from error
             cookies = dict(site.cookies)
         now = self.workspace.clock()

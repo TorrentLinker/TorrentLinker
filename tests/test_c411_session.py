@@ -172,7 +172,7 @@ def test_another_account_or_an_unconfirmed_session_is_not_kept(ready, site):
     site.account = 43
     with pytest.raises(ValueError, match="Different c411 account"):
         workspace.session.sign_in(COOKIE)
-    with pytest.raises(ValueError, match="did not confirm"):
+    with pytest.raises(ValueError, match="not complete yet"):
         workspace.session.sign_in("another-session")
     with pytest.raises(ValueError, match="did not open"):
         workspace.session.sign_in("a; __csrf=injected")
@@ -182,6 +182,23 @@ def test_another_account_or_an_unconfirmed_session_is_not_kept(ready, site):
 def test_the_lifetime_never_exceeds_seven_days(ready):
     state = ready[2].session.sign_in(COOKIE, "", time.time() + 90 * 86400)
     assert state["ends"] <= time.time() + 7 * 86400
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_session_waiting_for_its_2fa_code_is_told_apart_and_can_be_tried_again(
+    ready, site, status
+):
+    _, _, workspace = ready
+    site.answers["/api/user/profile"] = httpx.Response(status, json={"message": "2FA"})
+    with pytest.raises(module.NotSignedIn, match="not complete yet"):
+        workspace.session.sign_in(COOKIE)
+    assert not workspace.session.active
+    site.answers["/api/user/profile"] = httpx.Response(500)
+    with pytest.raises(module.NotConfirmed) as failed:
+        workspace.session.sign_in(COOKIE)
+    assert not isinstance(failed.value, module.NotSignedIn)
+    del site.answers["/api/user/profile"]
+    assert workspace.session.sign_in(COOKIE)["state"] == "on"
 
 
 def test_figures_arrive_as_the_extension_sent_them(signed):
