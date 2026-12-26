@@ -165,9 +165,11 @@ def test_an_unusable_inventory_falls_back_to_the_listing(store: Store, on: None,
     assert store.feed_state(f"{INVENTORY_FEED}2").started_at is None
 
 
-def test_a_refresh_completes_a_short_category_once_a_day(store: Store, on: None) -> None:
+def test_a_refresh_reads_a_category_whole_once_a_week(store: Store, on: None) -> None:
+    """c411 deletes torrents every day: a count that moved must not cost the whole list
+    again at each refresh."""
     store.save_catalogue([kept(1)])
-    site = Site([1, 2, 5])
+    site = Site([1, 2, 95])
     now = 1000.0
 
     def refresh() -> int:
@@ -175,12 +177,19 @@ def test_a_refresh_completes_a_short_category_once_a_day(store: Store, on: None)
         assert prune_above_site(native_indexer(site), store, clock=lambda: now)
         return len(site.after)
 
-    assert refresh() == 2 and numbers(store) == {1, 2, 5}
+    assert refresh() == 2 and numbers(store) == {1, 2, 95}
+    site.torrents = [torrent(1), torrent(2)]  # c411 deleted one: more held than it lists
+    site.count = 2
+    for _ in range(3):
+        now += 4 * 3600
+        assert refresh() == 0 and numbers(store) == {1, 2, 95}
+    now += 7 * 24 * 3600
+    assert refresh() == 1 and numbers(store) == {1, 2} and site.checked == [95]
     site.torrents.append(torrent(7))
-    site.count = 4
-    assert refresh() == 0  # short again, but read today
-    now += 25 * 3600
-    assert refresh() == 2 and numbers(store) == {1, 2, 5, 7}
+    site.count = 3
+    assert refresh() == 0  # short again, but read this week
+    now += 8 * 24 * 3600
+    assert refresh() == 2 and numbers(store) == {1, 2, 7}
     assert not site.listed
 
 
@@ -191,7 +200,7 @@ def test_a_gap_a_whole_reading_leaves_is_not_read_again(store: Store, on: None) 
     now = 1000.0
     for _ in range(3):
         assert prune_above_site(native_indexer(site), store, clock=lambda now=now: now)
-        now += 25 * 3600
+        now += 8 * 24 * 3600
     assert site.after == [0, 2] and numbers(store) == {1, 5}
     site.torrents.append(torrent(7))
     site.count = 4

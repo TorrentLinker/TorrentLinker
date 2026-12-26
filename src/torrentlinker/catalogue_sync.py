@@ -712,7 +712,7 @@ def save_site_counts(store: Store, counts: Mapping[int, int]) -> None:
 
 
 INVENTORY_FEED = "c411-inventory:"
-INVENTORY_INTERVAL = 24 * 3600  # a category short of c411's count is completed this often
+INVENTORY_INTERVAL = 7 * 24 * 3600  # a category whose count differs is read whole this often
 INVENTORY_REFRESH_PAGES = 120  # what one refresh reads of it: about three minutes
 INVENTORY_SHARE = 0.9  # a list holding less than this share of c411's count is not trusted
 
@@ -986,12 +986,17 @@ def prune_above_site(
     """Bring back to parity each category holding more torrents than c411 lists (#54):
     the newest pages a refresh reads never show a deletion, so such a category gets the
     whole fetch, which checks every torrent no listing returned. A category at or under
-    c411's count costs nothing more, unless the inventory may complete it. True once
-    done, False when stopped."""
+    c411's count costs nothing more. With the inventory, a category on either side of
+    c411's count is read from it instead, part by part. True once done, False when stopped."""
     with indexer.background():
         counts = site_counts(indexer)
     save_site_counts(store, counts)
     held, _ = store.catalogue_root_counts()
+    if inventory_enabled():
+        if not stop():
+            with indexer.background():
+                _read_one(indexer, store, counts, held, stop, progress, clock)
+        return not stop()
     for root in LISTED_ROOTS:
         if root in counts and held.get(root, 0) > counts[root]:
             with indexer.background():
@@ -999,13 +1004,10 @@ def prune_above_site(
                     indexer, store, root, stop=stop, progress=progress, clock=clock
                 ):
                     return False
-    if inventory_enabled() and not stop():
-        with indexer.background():
-            _complete_one(indexer, store, counts, held, stop, progress, clock)
     return not stop()
 
 
-def _complete_one(
+def _read_one(
     indexer: Indexer,
     store: Store,
     counts: Mapping[int, int],
@@ -1014,13 +1016,15 @@ def _complete_one(
     progress: Progress,
     clock: Callable[[], float],
 ) -> None:
-    """Torrents no listing reaches: part of the inventory of one category short of c411's
-    count, the one begun first, then the one read longest ago, each once a day at most."""
+    """Torrents no listing reaches and those c411 deleted: part of the inventory of one
+    category whose count differs from c411's, the one begun first, then the one read
+    longest ago, each once a week at most. c411 deletes some every day, so reading at
+    every difference would cost the whole list at each refresh."""
     due = []
     for root in LISTED_ROOTS:
         state = store.feed_state(f"{INVENTORY_FEED}{root}")
         known_gap = state.count if state.updated_at is not None else 0
-        if counts.get(root, 0) - held.get(root, 0) <= known_gap:
+        if root not in counts or 0 <= counts[root] - held.get(root, 0) <= known_gap:
             continue
         if state.updated_at is None or clock() - state.updated_at >= INVENTORY_INTERVAL:
             due.append((state.started_at is None, state.updated_at or 0.0, root))
