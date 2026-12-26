@@ -8,6 +8,36 @@ en charge. Gérez la connexion dans **Paramètres → Extension** sur le bureau,
 ou **Paramètres → Connexions → Compagnon** dans l'interface web. Les statistiques du compte
 restent dans **Zen → Profil**.
 
+## Se connecter sans l'extension
+
+*À partir de la bêta 54, interface web sous Linux ; l'image Docker contient tout le nécessaire.*
+TorrentLinker peut garder lui-même la session c411. L'extension reste alors en attente et reprend le
+relais si vous vous déconnectez.
+
+1. Ouvrez **Paramètres → Connexions → c411** et cliquez sur **Se connecter à c411** dans la carte
+   **Compte c411**.
+2. La page de c411 s'ouvre dans une fenêtre de TorrentLinker. Connectez-vous comme d'habitude :
+   pseudo, mot de passe, case anti-robot, puis votre code 2FA si vous en avez un. Cela marche aussi
+   depuis un téléphone.
+3. Patientez jusqu'à 40 secondes après la dernière étape : la fenêtre se ferme seule dès que c411
+   accepte la session, et la carte indique jusqu'à quand elle dure.
+
+c411 termine chaque session au bout de 7 jours, même si elle sert. **Me prévenir la veille de la
+fin** vous le rappelle ; **Renouveler** permet de se reconnecter avant.
+
+La fenêtre est un Chromium ordinaire qui tourne sur votre serveur. C'est vous qui l'utilisez :
+TorrentLinker transmet votre souris et votre clavier, ne lit rien dans la page et ne garde pas votre
+mot de passe. Il garde seulement la session, chiffrée avec ses autres secrets. Le profil est supprimé
+à la fermeture. Le compte c411 doit être celui de la clé API. Les passkeys n'y fonctionnent pas :
+utilisez votre mot de passe.
+
+Dans un conteneur, Chromium ne peut pas utiliser son propre bac à sable. TorrentLinker le lance alors
+derrière un mur tenu par le noyau Linux (Landlock) : il ne peut lire ni les fichiers, ni les clés, ni
+la mémoire de TorrentLinker, et n'ouvre de connexions TCP que
+vers des sites HTTPS, ou vers votre proxy. Chromium affiche un
+avis `--no-sandbox` que vous pouvez fermer. Si le noyau est trop ancien pour ce mur (avant
+Linux 6.12), la fenêtre ne s'ouvre pas : gardez l'extension.
+
 ## Ses capacités
 
 | Fonction | Fonctionnement |

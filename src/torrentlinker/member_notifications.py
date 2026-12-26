@@ -36,9 +36,11 @@ EVENTS = (
     "cross-review",
     "cross-orphan",
     "disk",
+    "c411-session",
     "report-handled",
 )
 OWNER_EVENTS = {
+    "c411-session",
     "disk",
     "margin",
     "invitation",

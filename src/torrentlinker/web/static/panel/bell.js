@@ -58,6 +58,7 @@
       }
       default:
         if (g.event === "screen") return { who: system, text: ` · ${F ? "Nouvel écran partagé" : "New shared screen"} · ${g.title}`, pill: "" };
+        if (g.event === "c411-session") return { who: system, text: ` · ${F ? "La session c411 se termine demain" : "The c411 session ends tomorrow"}`, pill: "" };
         if (g.event === "margin") return { who: system, text: ` · ${F ? "Marge de téléchargement sous le seuil" : "Download margin below the threshold"}`, pill: "" };
         if (g.event === "report-handled") return { who: system, text: ` · ${F ? "Votre signalement a été traité" : "Your report was handled"}`, pill: "" };
         return { who: g.who || system, text: ` · ${g.title}`, pill: stateLabel(lang, EVENT_STATES[g.event]) };

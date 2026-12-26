@@ -1,0 +1,93 @@
+"""The Owner's c411 session in the Web UI: its state, its settings and the sign-in window.
+
+None of these routes declares a Permission, so they are the Owner's alone. The window's picture is
+an ordinary image the settings page loads from here; what the person types passes through and is
+neither logged nor kept.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from torrentlinker.c411_session import C411Session
+from torrentlinker.c411_window import LoginWindow, missing
+from torrentlinker.web.setup import Setup
+
+
+class Opening(BaseModel):
+    width: int = Field(ge=1, le=10000)
+    height: int = Field(ge=1, le=10000)
+    scale: float = Field(default=1.0, ge=0.1, le=10)
+    language: Literal["en", "fr"] = "en"
+
+
+class Inputs(BaseModel):
+    events: list[dict[str, Any]] = Field(max_length=200)
+
+
+class Warn(BaseModel):
+    enabled: bool
+
+
+def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
+    def held() -> C411Session:
+        session = setup.profile_workspace().session
+        if session is None:
+            raise HTTPException(404, "No c411 session here.")
+        return session
+
+    window = LoginWindow(lambda *found: held().sign_in(*found))
+
+    def state() -> dict[str, Any]:
+        return {**held().state(), **window.state(), "missing": missing()}
+
+    @app.get("/api/c411-session")
+    def session_state() -> dict[str, Any]:
+        return state()
+
+    @app.post("/api/c411-session/open")
+    def session_open(body: Opening) -> dict[str, Any]:
+        try:
+            setup.profile_workspace().community_account()  # the API key says whose session it is
+            window.open(body.width, body.height, body.scale, body.language)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        return state()
+
+    @app.get("/api/c411-session/frame")
+    def session_frame() -> Response:
+        frame = window.frame()
+        if frame is None:
+            raise HTTPException(410, "The window is closed.")
+        return Response(frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/c411-session/input")
+    def session_input(body: Inputs) -> dict[str, Any]:
+        try:
+            for event in body.events:
+                window.input(event)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        return window.state()
+
+    @app.post("/api/c411-session/close")
+    def session_close() -> dict[str, Any]:
+        window.close()
+        return state()
+
+    @app.post("/api/c411-session/warn")
+    def session_warn(body: Warn) -> dict[str, Any]:
+        held().set_warn(body.enabled)
+        return state()
+
+    @app.post("/api/c411-session/sign-out")
+    def session_sign_out() -> dict[str, Any]:
+        window.close()
+        held().sign_out()
+        return state()
+
+    return window

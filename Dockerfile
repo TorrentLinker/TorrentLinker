@@ -3,6 +3,7 @@ ARG TL_UID=1000
 ARG TL_GID=1000
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TL_CONFIG_DIR=/config TL_WEB_HOST=0.0.0.0 TL_WEB_PORT=8787
 RUN apt-get update && apt-get install -y --no-install-recommends libmediainfo0v5 ffmpeg poppler-utils mesa-va-drivers unrar-free p7zip-full tini util-linux \
+       chromium tigervnc-standalone-server xauth \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid ${TL_GID} torrentlinker \
     && useradd --uid ${TL_UID} --gid ${TL_GID} --create-home torrentlinker \

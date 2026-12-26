@@ -342,6 +342,10 @@ def create_app(
         else:
             webhooks.notice(event, title, state, note)
 
+    def c411_ending(ends: float) -> None:
+        """The day before c411 ends the session the app holds."""
+        owner_notice("c411-session", "c411", "", "", f"c411-session:{int(ends)}")
+
     def cross_seed(identifier: str = "") -> CrossSeed:
         """The Cross-seed engine of a Torrent Client profile, rebuilt with its Operations."""
         target = for_client(identifier)
@@ -656,6 +660,8 @@ def create_app(
         webhooks.start()
         assistant.start_scheduler()
         c411_session = service.profile_workspace().session
+        if c411_session is not None:
+            c411_session.on_ending = c411_ending
         if monitor_verifications and c411_session is not None:
             c411_session.start()
         agent_service.feed_control.start()
@@ -681,6 +687,7 @@ def create_app(
             if members_enabled:
                 app.state.notifications.close()
             webhooks.close()
+            c411_window.close()
             if c411_session is not None:
                 c411_session.close()
             assistant.close()
@@ -1309,6 +1316,9 @@ def create_app(
             if p.enabled
         ],
     )
+    from torrentlinker.web.c411_session import c411_session_routes
+
+    c411_window = c411_session_routes(app, service)
 
     from torrentlinker.web.activity import activity_routes
 

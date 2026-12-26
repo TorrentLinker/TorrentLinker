@@ -38,6 +38,7 @@ CATEGORY = {
     "cross-orphan": "torrents",
     "disk": "system",
     "margin": "system",
+    "c411-session": "system",
     "report-handled": "system",
 }
 SEASON = re.compile(r" · saison (\d+)$")
@@ -215,6 +216,8 @@ def single_line(row) -> dict:
         target = {"page": "media", "drawer": "requests"}
     elif event in ("new-request", "new-wish", "cancelled"):
         target = {"page": "requests"}
+    elif event == "c411-session":
+        target = {"page": "setup", "section": "connections"}
     else:
         target = {"page": "torrents"}
     return {

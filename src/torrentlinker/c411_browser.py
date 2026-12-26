@@ -12,6 +12,7 @@ Linux only: elsewhere Chrome ties its cookies to the system's own key store.
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import os
 import shutil
@@ -24,10 +25,11 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from torrentlinker import net
+from torrentlinker import confine, net
 from torrentlinker.c411_session import CSRF_COOKIE, ORIGIN, SESSION_COOKIE
 
 LOGIN_URL = ORIGIN + "/login"
@@ -43,6 +45,27 @@ BROWSERS = (
 # window does, in a folder only this user can read.
 _KEY = hashlib.pbkdf2_hmac("sha1", b"peanuts", b"saltysalt", 1, 16)
 _EPOCH = 11644473600  # Chrome counts from 1601
+
+
+@functools.cache
+def isolates_itself() -> bool:
+    """Whether the browser can keep its own protection here: most containers refuse it."""
+    program = "import os; os.unshare(os.CLONE_NEWUSER)"
+    if getattr(sys, "frozen", False):
+        return True  # an installed desktop app, on the person's own system
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", program],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=20,
+    )
+    return done.returncode == 0
+
+
+def walls() -> bool:
+    """Whether a browser is ever kept apart from the app here, one way or the other."""
+    return isolates_itself() or confine.version() >= confine.NEEDED
 
 
 class BrowserError(ValueError):
@@ -117,7 +140,10 @@ class LoginBrowser:
         url: str = LOGIN_URL,
         extra: tuple[str, ...] = (),
         environment: Mapping[str, str] | None = None,
+        read: tuple[Path, ...] = (),
+        ports: tuple[int, ...] = (443,),
     ) -> None:
+        """`read` and `ports`: what it may also reach when `confine` has to wall it off."""
         if sys.platform != "linux":
             raise BrowserError("This sign-in window works on Linux only.")
         path = browser_path()
@@ -127,16 +153,38 @@ class LoginBrowser:
         if proxy and "@" in proxy:
             raise BrowserError("The sign-in window cannot use a proxy with a password.")
         route = proxy.replace("socks5h://", "socks5://") if proxy else ""
+        if not walls():
+            raise BrowserError("This system cannot keep the browser apart from the app.")
+        around = dict(os.environ if environment is None else environment)
+        walled = not isolates_itself()
         self.profile = Path(tempfile.mkdtemp(prefix="tl-c411-"))
         try:
-            # Its "save this password?" offer means nothing in a profile that is deleted.
+            # Its offers to save the password or translate the page mean nothing here.
             (self.profile / "Default").mkdir()
             (self.profile / "Default/Preferences").write_text(
-                '{"credentials_enable_service": false}'
+                '{"credentials_enable_service": false, "translate": {"enabled": false}}'
             )
+            wall: list[str] = []
+            if walled:
+                # Without its own protection the browser runs only behind the kernel's wall: it
+                # sees neither the app's files nor its memory, and reaches no local service.
+                for name in ("home", "tmp"):
+                    (self.profile / name).mkdir()
+                around.update(HOME=f"{self.profile}/home", TMPDIR=f"{self.profile}/tmp")
+                around.pop("XDG_RUNTIME_DIR", None)
+                through = [urlsplit(route).port or 0] if route else list(ports)
+                wall = [
+                    *(sys.executable, "-I", str(Path(confine.__file__))),
+                    f"--write={self.profile}",
+                    *(f"--read={place}" for place in read),
+                    *(f"--port={port}" for port in through),
+                    "--",
+                ]
             self.process = subprocess.Popen(
                 [
+                    *wall,
                     path,
+                    *(["--no-sandbox"] if walled else []),
                     f"--user-data-dir={self.profile}",
                     "--no-first-run",
                     "--no-default-browser-check",
@@ -148,7 +196,7 @@ class LoginBrowser:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                env=dict(environment) if environment is not None else None,
+                env=around,
                 start_new_session=True,
             )
         except OSError as error:

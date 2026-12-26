@@ -66,6 +66,7 @@ def stand_in(tmp_path, monkeypatch):
     )
     path.chmod(0o755)
     monkeypatch.setenv("TL_BROWSER", str(path))
+    monkeypatch.setattr(module, "isolates_itself", lambda: True)
 
     def arguments():
         started = tmp_path / "started"
@@ -104,6 +105,43 @@ def test_the_proxy_is_used_or_the_window_refuses(stand_in):
             LoginBrowser()
     finally:
         net.configure(None)
+
+
+def test_without_its_own_protection_the_browser_starts_only_behind_the_wall(stand_in, monkeypatch):
+    monkeypatch.setattr(module, "isolates_itself", lambda: False)
+    monkeypatch.setattr(module.confine, "version", lambda: module.confine.NEEDED)
+    started = []
+
+    def record(command, **options):
+        started.append((command, options["env"]))
+        raise OSError
+
+    monkeypatch.setattr(module.subprocess, "Popen", record)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    key = module.Path("/somewhere/xauth")
+    try:
+        for proxy, port in ((None, "443"), ("socks5h://127.0.0.1:1080", "1080")):
+            net.configure(proxy)
+            with pytest.raises(BrowserError, match="did not start"):
+                LoginBrowser(read=(key,))
+            command, around = started.pop()
+            wall, browser = command[: command.index("--")], command[command.index("--") + 1 :]
+            assert wall[2].endswith("confine.py") and browser[1] == "--no-sandbox"
+            assert [a for a in wall if a.startswith("--port")] == [f"--port={port}"]
+            assert [a for a in wall if a.startswith("--read")] == ["--read=/somewhere/xauth"]
+            write = [a.partition("=")[2] for a in wall if a.startswith("--write")]
+            assert len(write) == 1 and around["HOME"] == write[0] + "/home"
+            assert "XDG_RUNTIME_DIR" not in around and not os.path.exists(write[0])
+    finally:
+        net.configure(None)
+
+
+def test_no_browser_starts_when_nothing_can_keep_it_apart(stand_in, monkeypatch):
+    monkeypatch.setattr(module, "isolates_itself", lambda: False)
+    monkeypatch.setattr(module.confine, "version", lambda: 3)
+    monkeypatch.setattr(module.subprocess, "Popen", lambda *a, **k: pytest.fail("started"))
+    with pytest.raises(BrowserError, match="apart"):
+        LoginBrowser()
 
 
 def test_no_browser_is_said_plainly(monkeypatch):

@@ -465,6 +465,7 @@ function c411Tab(form) {
       ),
     ),
   );
+  if (environment.mode === "web") c411SessionCard(form);
   const indexer = box(form, say("c411 Indexer", "Indexeur c411"));
   field(indexer, say("Indexer URL", "URL de l’indexeur"), data.indexer, "url");
   secret(

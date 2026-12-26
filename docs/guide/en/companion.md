@@ -7,6 +7,31 @@ TorrentLinker. It supports Chrome, Brave and Edge. Firefox is not supported.
 Manage the connection in **Settings → Connections → Companion** on desktop and WebUI. View the
 account statistics in **Zen → Profile**.
 
+## Sign in without the extension
+
+*From beta.54, Web UI on Linux; the Docker image has all it needs.* TorrentLinker can hold the c411
+session itself. The extension then stays idle, and takes over again if you sign out.
+
+1. Open **Settings → Connections → c411** and click **Sign in to c411** on the **c411 account** card.
+2. c411's own page opens in a window of TorrentLinker. Sign in as usual: name, password, anti-robot
+   box, then your 2FA code if you use one. This works from a phone too.
+3. Wait up to 40 seconds after the last step: the window closes by itself once c411 accepts the
+   session, and the card says until when it lasts.
+
+c411 ends every session after 7 days, even when it is used. **Notify me the day before it ends**
+reminds you; **Renew now** signs in again before that.
+
+The window is an ordinary Chromium running on your server. You use it yourself: TorrentLinker passes
+on your pointer and keys, reads nothing in the page and does not keep your password. It keeps the
+session only, encrypted with its other secrets. Its profile is deleted when the window closes. The
+c411 account must be the one of the API key. Passkeys do not work there: use your password.
+
+In a container, Chromium cannot use its own sandbox. TorrentLinker then starts it behind a wall kept
+by the Linux kernel (Landlock): it cannot read TorrentLinker's files, keys or memory, and can open
+TCP connections only to HTTPS sites, or to your proxy. Chromium shows a `--no-sandbox` notice, which you can close.
+Where the kernel is too old for that wall (before Linux 6.12), the window does not open: keep using
+the extension.
+
 ## What it can do
 
 | Capability | How it works |
