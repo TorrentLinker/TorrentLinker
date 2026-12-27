@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from torrentlinker import engine_options, net
+from torrentlinker import autostart, engine_options, net
 from torrentlinker.builtin_client import BuiltinApi, EngineProcess, random_port
 from torrentlinker.domain import TorrentClient
 from torrentlinker.downloads import DownloadFolders
@@ -47,6 +47,8 @@ class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     port: int = Field(ge=1024, le=65535)
+    on_close: Literal["ask", "stay", "quit"] = "ask"  # the desktop's window
+    at_login: bool = False  # the desktop's; the system keeps it, not the settings
     default_folders: bool = True
     save_path: str = Field(default="", max_length=4096)
     start_stopped: bool = False
@@ -143,7 +145,8 @@ class Options(BaseModel):
 
 def shown(options: dict[str, Any]) -> dict[str, Any]:
     """Every option for the settings card."""
-    found = engine_options.complete({"default_folders": True, "save_path": "", **options})
+    usual = {"default_folders": True, "save_path": "", "on_close": "ask", "at_login": False}
+    found = engine_options.complete({**usual, **options})
     found.pop(KEPT, None)
     return found
 
@@ -162,6 +165,7 @@ def apply_to(setup: Setup, draft: Any, profile: Any, body: dict[str, Any] | None
     old = dict(profile.builtin)
     value = Options.model_validate({"port": random_port(), **(body or {})})
     options = value.model_dump()
+    at_login = options.pop("at_login")
     if value.incomplete and not value.incomplete_path.strip():
         raise ValueError("Choose the folder of unfinished downloads.")
     for name in (*FOLDERS, *(() if value.default_folders else ("save_path",))):
@@ -188,6 +192,9 @@ def apply_to(setup: Setup, draft: Any, profile: Any, body: dict[str, Any] | None
     elif not old.get("default_folders", True) and (kept_folders := old.get(KEPT)):
         by_category = {int(k): str(v) for k, v in kept_folders["by_category"].items()}
         draft.download_folders = DownloadFolders(by_category, str(kept_folders["default"]))
+    host = (setup._root or setup).builtin
+    if host is not None and host.tray is not None and at_login != autostart.on():
+        autostart.choose(at_login)
     draft.builtin.options = options
 
 
@@ -221,6 +228,8 @@ class Host:
         self.api = BuiltinApi(self.engine, "")
         self.port = random_port()  # proposed until the card is saved
         self.on_shared: Callable[[str], None] | None = None
+        # The desktop's window says whether this system shows tray icons now; None on a server.
+        self.tray: Callable[[], bool] | None = None
         self.engine.on_shared = self._shared
         self._told: dict[str, Any] | None = None
         self._wake, self._closing = threading.Event(), threading.Event()
@@ -234,6 +243,8 @@ class Host:
         """What the engine is told, as things stand."""
         profile = self._profile()
         options = shown(copy.deepcopy(profile.builtin) if profile is not None else {})
+        for name in ("on_close", "at_login"):  # the window's own
+            options.pop(name)
         way = net.route("torrents") or ""
         if way and not way.startswith("socks5"):
             way = net.BLOCKED  # an HTTP proxy carries no UDP: part of it would go around
@@ -255,6 +266,9 @@ class Host:
 
     def changed(self) -> None:
         """An option, a folder, the client itself or the way out changed: look at once."""
+        if self.tray is not None and self._profile() is None and autostart.on():
+            with contextlib.suppress(ValueError):
+                autostart.choose(False)  # it was for this client's torrents
         self._wake.set()
 
     def _watch(self) -> None:
@@ -303,7 +317,9 @@ class Host:
         if not options["default_folders"] and KEPT in raw:
             folders = DownloadFolders(raw[KEPT]["by_category"], raw[KEPT]["default"])
         options.setdefault("port", self.port)
+        options["at_login"] = self.tray is not None and autostart.on()
         return {
+            "desktop": {"tray": self.tray()} if self.tray is not None else None,
             "available": available(),
             "taken": held is not None and held.id != settings.active_client_id,
             "options": options,
@@ -325,6 +341,38 @@ class Host:
         if row is None or row["kind"] in ("http", "https", "tor"):
             return {"name": row["name"] if row else "", "state": "unfit"}
         return {"name": row["name"], "state": row["state"]}
+
+    # What the desktop's window and tray ask --------------------------------------------------
+
+    def used(self) -> bool:
+        """Whether it is one of the clients, and switched on."""
+        profile = self._profile()
+        return profile is not None and profile.enabled and available()
+
+    def summary(self) -> dict[str, Any] | None:
+        """The torrents in a few numbers, and their connection; None when it is not used."""
+        return {**self.engine.ask("summary"), "way": self.way()} if self.used() else None
+
+    def suspend(self, on: bool) -> None:
+        self.engine.ask("suspend", on=on)
+
+    def slow_down(self, on: bool) -> None:
+        self.engine.ask("slow", on=on)
+
+    def on_close(self) -> str:
+        """What closing the window does: ask, stay or quit."""
+        profile = self._profile()
+        return str(profile.builtin.get("on_close", "ask")) if profile is not None else "quit"
+
+    def keep_on_close(self, choice: str) -> None:
+        root = self.setup._root or self.setup
+        with root.lock:
+            if (profile := self._profile()) is None:
+                return
+            profile.builtin["on_close"] = choice
+            if root.settings.active_client_id == profile.id:
+                root.settings.builtin.options["on_close"] = choice
+            root.save()
 
     def held(self) -> int:
         """How many torrents it holds. Asks only when it is one of the clients."""

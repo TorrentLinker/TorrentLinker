@@ -268,6 +268,8 @@ def create_app(
     builtin = builtin_host.Host(service, directory / "client", installed_version())
     builtin_host.serve(builtin)
     service.builtin = builtin
+    if host is not None:
+        builtin.tray = host.tray
     if service.network is not None:
         service.network.on_routes = builtin.changed
 

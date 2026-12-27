@@ -170,6 +170,16 @@ def test_options_are_kept_and_told(card):
     assert Settings.load(card.path).profile(card.second).builtin["down"] == 100
 
 
+def test_a_server_has_no_window_to_close_nor_session_to_start_with(card):
+    from torrentlinker import autostart
+
+    assert ask(card, card.second)["builtin_client"]["desktop"] is None
+    assert save(card, at_login=True).status_code == 200
+    assert not autostart.on()
+    assert not ask(card, card.second)["builtin_client"]["options"]["at_login"]
+    assert "at_login" not in card.engine.settings() and "on_close" not in card.engine.settings()
+
+
 def test_a_single_folder_and_back(card):
     save(card)
     page = save(card, default_folders=False, save_path=str(card.disk / "one")).json()

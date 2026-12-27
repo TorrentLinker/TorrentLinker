@@ -61,8 +61,18 @@ function engineSettings(form, client) {
   form.append(rules);
   const stopped = field(form, say("Add torrents stopped", "Ajouter les torrents à l’arrêt"), data, "start_stopped", "checkbox");
   stopped.closest("label").style.gridColumn = "1 / -1";
+  if (builtin.desktop) engineWindow(form, data, builtin.desktop.tray);
   engineGroups(form, data);
   Object.assign(network.style, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: ".5rem .75rem" });
+}
+// The desktop app only: what closing its window does, and starting with the computer.
+function engineWindow(form, data, tray) {
+  // Without an icon near the clock, the question at closing is the only way to quit.
+  if (!tray && data.on_close === "stay") data.on_close = "ask";
+  field(form, say("When I close the window", "Quand je ferme la fenêtre"), data, "on_close", "", [["ask", say("Ask", "Demander")], ...(tray ? [["stay", say("Keep sharing", "Continuer à partager")]] : []), ["quit", say("Quit", "Quitter")]]);
+  const text = say("Start with the computer", "Démarrer avec l’ordinateur"), login = field(form, text, data, "at_login", "checkbox"), line = login.closest("label"), words = element("span", text);
+  words.append(" ", infoNode(say("TorrentLinker opens without its window and goes on sharing.", "TorrentLinker s’ouvre sans fenêtre et reprend le partage.")));
+  line.replaceChildren(login, words); line.classList.add("engine-login");
 }
 const engineAdvanced = () => [
   [say("Disk and memory", "Disque et mémoire"), [

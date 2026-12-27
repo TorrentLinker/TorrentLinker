@@ -36,3 +36,14 @@ The adapter is a `ClientApi` like the others and passes the same scenarios. It k
 ## Saving
 
 Only what changed (data exchanged, progress, names, trackers) is written, every minute and on leaving. Seeding times are written together every half hour. `.torrent` files hold private announce addresses, so the folder is readable by its owner only.
+
+## Without the desktop's window
+
+- Closing the window quits, unless the built-in client has active torrents. Then it asks: keep sharing, or quit. The cross leaves the window open. Installs without this client never see any of it.
+- Kept sharing, the app only hides its window and unloads its pages; the engine, the server and the daily work go on. Opening TorrentLinker again brings the window back.
+- GNOME shows no tray icon without an extension. Where there is none, the question is always asked, "keep sharing" is not offered as a setting, and "do not ask again" is not shown: the question is the only way to quit.
+- Where there is one, its icon is there while this client is used. Its menu gives the speeds, opens the window, suspends all, reduces the speed, quits.
+- "Suspend all" marks what ran, and "Resume all" starts those only. One started or stopped by hand in between leaves the mark. Both survive a restart.
+- The reduced speed chosen in the menu holds until the card's hours next change it.
+- "Start with the computer" is kept by the system (autostart folder, launch agent, Run key), not in the settings. It starts the app with `--hidden`; without this client the entry removes itself.
+- The end of the session is never held by the question.

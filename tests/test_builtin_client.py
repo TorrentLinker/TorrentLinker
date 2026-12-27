@@ -626,6 +626,40 @@ def test_speed_limits_and_the_reduced_hours(tmp_path: Path, make: Make) -> None:
         until(lambda: whole(wants, hash), 40)
 
 
+def test_all_is_suspended_then_only_what_ran_starts_again(tmp_path: Path, make: Make) -> None:
+    client = make()
+    ran, stopped, chosen = (seeding(client, tmp_path / name)[0] for name in ("a", "b", "c"))
+    client.pause(stopped)
+    ask = client._engine.ask
+    until(lambda: (s := ask("summary"))["active"] == 2 and s["seeds"] == 2)
+    ask("suspend", on=True)
+    until(lambda: {state(client, h) for h in (ran, stopped, chosen)} == {"stoppedUP"})
+    said = ask("summary")
+    assert (said["active"], said["suspended"], said["seeds"], said["downloads"]) == (0, 2, 2, 0)
+    client.pause(chosen)  # by hand since: it stays stopped
+    kill(client)
+    assert ask("summary")["suspended"] == 1  # kept, and not started by a restart
+    ask("suspend", on=False)
+    until(lambda: state(client, ran) == "stalledUP")
+    assert {state(client, stopped), state(client, chosen)} == {"stoppedUP"}
+    assert ask("summary")["active"] == 1
+
+
+def test_the_reduced_speed_by_hand(tmp_path: Path, make: Make) -> None:
+    client = make(slow_down=20, slow_up=10)
+    ask = client._engine.ask
+    assert ask("summary")["slow"] is False
+    ask("slow", on=True)
+    assert ask("summary")["slow"] is True
+    kill(client)
+    assert ask("summary")["slow"] is True  # the owner's choice is kept
+    # The hours of the card say the same, then no longer: they decide again.
+    client._engine.change(slow=True, slow_from="00:00", slow_to="00:00")
+    assert ask("summary")["slow"] is True
+    client._engine.change(slow=False)
+    assert ask("summary")["slow"] is False
+
+
 def test_anonymous_mode_hides_its_name_except_from_private_trackers(
     tmp_path: Path, make: Make
 ) -> None:

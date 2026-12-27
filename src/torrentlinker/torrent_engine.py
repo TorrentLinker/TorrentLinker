@@ -85,6 +85,7 @@ class Held:
     tags: set[str] = field(default_factory=set)
     category: str = ""
     running: bool = False  # what the owner asked for
+    suspended: bool = False  # it ran when everything was suspended, and will again
     missing: bool = False
     loading: bool = False
     check: str = ""  # "", "queued" or "running"
@@ -144,6 +145,7 @@ class Engine:
             " missing INTEGER NOT NULL DEFAULT 0, seeded INTEGER NOT NULL DEFAULT 0,"
             " final TEXT NOT NULL DEFAULT '', ended INTEGER NOT NULL DEFAULT 0)"
         )
+        self.db.execute("CREATE TABLE IF NOT EXISTS chosen (name TEXT PRIMARY KEY, value TEXT)")
         self.torrents: dict[str, Held] = {}  # the last changed is last
         self.removed: deque[tuple[int, str]] = deque(maxlen=REMOVED_KEPT)
         self.rev = 0
@@ -156,7 +158,11 @@ class Engine:
         self.reached = False  # a member of the internet or the network connected to this port
         self.dropped: dict[str, int] = {}  # the watched folder's files and their size, last look
         self.o = engine_options.complete(settings)
-        self.speeds = engine_options.speeds(self.o, datetime.now())
+        self.slow_hours = engine_options.slow_hours(self.o, datetime.now())
+        row = self.db.execute("SELECT value FROM chosen WHERE name='slow'").fetchone()
+        # The reduced speed chosen by hand, until the card's hours next change it.
+        self.slow: bool | None = bool(int(row[0])) if row else None
+        self.speeds = engine_options.speeds(self.o, datetime.now(), self.slow)
         self.session = lt.session(self._pack(self.o))
         self._classes()
         self._filter()
@@ -211,7 +217,7 @@ class Engine:
 
     def do_settings(self, settings: dict[str, Any]) -> None:
         old, self.o = self.o, engine_options.complete(settings)
-        self.speeds = engine_options.speeds(self.o, datetime.now())
+        self._clock()
         self.session.apply_settings(self._pack(self.o))
         changed = {name for name, value in self.o.items() if old.get(name) != value}
         if changed & {"limit_utp", "limit_lan"}:
@@ -301,11 +307,12 @@ class Engine:
             except Exception as error:  # noqa: BLE001 - one bad row must not lose the others
                 print(f"{hash}: not loaded: {type(error).__name__}", file=sys.stderr, flush=True)
                 continue
-            held.running, held.missing = bool(running), bool(missing)
+            held.running, held.suspended = running == 1, running == 2
+            held.missing = bool(missing)
             held.final, held.ended = more
             # Without anything saved, libtorrent says nothing: there is nothing to wait for.
             held.loading = bool(resume)
-            if not resume and running:
+            if not resume and held.running:
                 self._check(held)
         # One report on all of them: asking for each would take ten times longer.
         self.session.post_torrent_updates()
@@ -367,7 +374,7 @@ class Engine:
                 held.save_path,
                 json.dumps(sorted(held.tags)),
                 held.category,
-                held.running,
+                2 if held.suspended else int(held.running),
                 held.missing,
                 held.final,
                 held.ended,
@@ -842,7 +849,7 @@ class Engine:
 
     def do_start(self, hashes: list[str]) -> None:
         for held in self._all(hashes):
-            held.running = True
+            held.running, held.suspended = True, False
             if held.ended:
                 held.ended = 2  # the owner wants it: the limits leave it alone from now on
             self._keep(held)
@@ -854,19 +861,63 @@ class Engine:
 
     def do_stop(self, hashes: list[str]) -> None:
         for held in self._all(hashes):
-            held.running = False
+            held.running = held.suspended = False
             self._keep(held)
             if not held.check:
                 self._halt(held)
             self._refresh(held)
             self._save(held)
 
+    def do_suspend(self, on: bool) -> None:
+        """Stop all that runs, then start those again and no other. One started or stopped by hand
+        in between, or added since, is left as it is."""
+        for held in list(self.torrents.values()):
+            if on and held.running:
+                held.running, held.suspended = False, True
+                if not held.check:
+                    self._halt(held)
+            elif not on and held.suspended:
+                held.running, held.suspended = True, False
+                if held.missing or held.row.get("state") in ("missingFiles", "error"):
+                    self._check(held)
+                elif not held.check and not held.loading:
+                    self._go(held)
+            else:
+                continue
+            self._keep(held)  # the next report tells its new state
+
+    def do_slow(self, on: bool) -> None:
+        self._choose_slow(None if on == self.slow_hours else on)
+        self._clock()
+
+    def _choose_slow(self, slow: bool | None) -> None:
+        self.slow = slow
+        self.db.execute("DELETE FROM chosen WHERE name='slow'")
+        if slow is not None:
+            self.db.execute("INSERT INTO chosen VALUES ('slow', ?)", (str(int(slow)),))
+
+    def do_summary(self) -> dict[str, Any]:
+        """All torrents in a few numbers, for the desktop's tray."""
+        found = {"active": 0, "suspended": 0, "downloads": 0, "seeds": 0, "down": 0, "up": 0}
+        for held in self.torrents.values():
+            if not (held.running or held.suspended):
+                continue
+            row = held.row
+            found["active" if held.running else "suspended"] += 1
+            found["seeds" if row.get("progress", 0) >= 1 else "downloads"] += 1
+            if held.running:
+                found["down"] += row.get("down_rate", 0)
+                found["up"] += row.get("up_rate", 0)
+        slow = self.slow_hours if self.slow is None else self.slow
+        return {**found, "slow": slow}
+
     def do_check(self, hashes: list[str]) -> None:
         for held in self._all(hashes):
             if held.missing:
                 # Asked for by the owner: if nothing is there, the torrent is left stopped and
                 # empty, and starting it then downloads it again.
-                held.running, held.missing, held.had = False, False, 0
+                held.running = held.suspended = held.missing = False
+                held.had = 0
                 self._keep(held)
             self._check(held)
 
@@ -1064,12 +1115,21 @@ class Engine:
         held.asked = time.monotonic()
         answer(self.send, 0, {"event": "shared", "hash": held.hash})
 
-    def _look(self) -> None:
-        now = engine_options.speeds(self.o, datetime.now())
+    def _clock(self) -> None:
+        """The speeds of this hour, unless the owner chose otherwise since the last change."""
+        at = datetime.now()
+        hours = engine_options.slow_hours(self.o, at)
+        if hours != self.slow_hours:
+            self.slow_hours = hours
+            self._choose_slow(None)
+        now = engine_options.speeds(self.o, at, self.slow)
         if now != self.speeds:
             self.speeds = now
             limits = {"download_rate_limit": now[0], "upload_rate_limit": now[1]}
             self.session.apply_settings(limits)
+
+    def _look(self) -> None:
+        self._clock()
         self._watched()
         self._limits()
         if not self.reached:

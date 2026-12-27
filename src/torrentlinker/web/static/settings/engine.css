@@ -12,3 +12,4 @@
 .engine-group .engine-check>span{flex:1;min-width:0}
 .engine-group .engine-start{justify-self:start}
 @media(prefers-reduced-motion:reduce){.engine-group>summary::before{transition:none}}
+.engine-login{display:flex;flex-wrap:nowrap;align-items:center;align-self:end;min-height:44px}

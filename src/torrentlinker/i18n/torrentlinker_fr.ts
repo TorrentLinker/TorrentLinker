@@ -12278,4 +12278,136 @@ c411 refuse un upload dont l’uploader ne partage pas : ne le publiez pas avant
         <translation>Enregistrer</translation>
     </message>
 </context>
+<context>
+    <name>CloseQuestion</name>
+    <message>
+        <location filename="../gui/tray.py" line="41"/>
+        <source>Close TorrentLinker</source>
+        <translation>Fermer TorrentLinker</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="47"/>
+        <source>Your torrents are still starting</source>
+        <translation>Vos torrents démarrent encore</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="49"/>
+        <source>1 torrent is still active</source>
+        <translation>1 torrent est encore actif</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="51"/>
+        <source>{0} torrents are still active</source>
+        <translation>{0} torrents sont encore actifs</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="58"/>
+        <source>TorrentLinker can go on sharing them with its window closed. You find it again by its icon, near the clock.</source>
+        <translation>TorrentLinker peut continuer à les partager, fenêtre fermée. Vous le retrouvez par son icône, près de l’horloge.</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="63"/>
+        <source>TorrentLinker can go on sharing them with its window closed. To find the window again, open TorrentLinker once more.</source>
+        <translation>TorrentLinker peut continuer à les partager, fenêtre fermée. Pour retrouver la fenêtre, ouvrez de nouveau TorrentLinker.</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="68"/>
+        <source>Do not ask again</source>
+        <translation>Ne plus demander</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="73"/>
+        <source>Quit</source>
+        <translation>Quitter</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="76"/>
+        <source>Keep sharing</source>
+        <translation>Continuer à partager</translation>
+    </message>
+</context>
+<context>
+    <name>Tray</name>
+    <message>
+        <location filename="../gui/tray.py" line="138"/>
+        <source>Open TorrentLinker</source>
+        <translation>Ouvrir TorrentLinker</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="139"/>
+        <source>Show the torrents</source>
+        <translation>Voir les torrents</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="141"/>
+        <source>Reduced speed</source>
+        <translation>Vitesse réduite</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="144"/>
+        <source>Suspend all</source>
+        <translation>Tout suspendre</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="147"/>
+        <source>Quit and stop sharing</source>
+        <translation>Quitter et arrêter le partage</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="214"/>
+        <source>The connection</source>
+        <translation>La connexion</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="217"/>
+        <source>{0} is down: torrents wait</source>
+        <translation>{0} est coupé : torrents en attente</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="219"/>
+        <source>{0} cannot carry torrents</source>
+        <translation>{0} ne peut pas transporter les torrents</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="221"/>
+        <source>Everything is suspended</source>
+        <translation>Tout est suspendu</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="225"/>
+        <source>{0} download</source>
+        <translation>{0} téléchargement</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="225"/>
+        <source>{0} downloads</source>
+        <translation>{0} téléchargements</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="228"/>
+        <source>{0} seeding</source>
+        <translation>{0} en partage</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="230"/>
+        <source>Resume all</source>
+        <translation>Tout reprendre</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="244"/>
+        <source>KiB/s</source>
+        <translation>Kio/s</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="245"/>
+        <source>MiB/s</source>
+        <translation>Mio/s</translation>
+    </message>
+    <message>
+        <location filename="../gui/tray.py" line="248"/>
+        <source>.</source>
+        <comment>decimal separator</comment>
+        <translation>,</translation>
+    </message>
+</context>
 </TS>

@@ -11,13 +11,14 @@ from __future__ import annotations
 import errno
 import json
 import logging
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QKeyEvent
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QGuiApplication, QKeyEvent, QShowEvent
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
@@ -27,7 +28,14 @@ from PySide6.QtWebEngineCore import (
     QWebEngineProfile,
 )
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QFileDialog, QLabel, QMainWindow, QStackedWidget, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QLabel,
+    QMainWindow,
+    QStackedWidget,
+    QWidget,
+)
 from shiboken6 import delete, isValid
 
 from torrentlinker.agent.desktop import DesktopServer
@@ -147,6 +155,7 @@ class WebWindow(QMainWindow):
         super().__init__()
         from torrentlinker.gui.reseed_consent import ReseedConsent
         from torrentlinker.gui.theme import pages_without_gpu
+        from torrentlinker.gui.tray import Tray
 
         pages_without_gpu()
 
@@ -156,6 +165,16 @@ class WebWindow(QMainWindow):
         available = self.screen().availableGeometry()
         self.resize(min(1360, available.width() - 40), min(860, available.height() - 60))
         self.on_screen = Screen(self)
+        self.quitting = False  # closing the window then asks nothing
+        self.asking = False
+        self.put_away = False  # closed, while its torrents go on
+        self.tray_icon = Tray(self, self._builtin, self.appear, self._torrents, self.leave)
+        application = QGuiApplication.instance()
+        if isinstance(application, QGuiApplication):
+            # The session ends: a question would hold the whole computer.
+            application.commitDataRequest.connect(self._session_ends)
+            if sys.platform == "darwin":
+                application.applicationStateChanged.connect(self._dock)
         self.server = DesktopServer(settings, settings_path, store, port=port, host=self)
         self.consent = ReseedConsent(self, lambda: self.server.setup.settings.client.display_name)
         self.media: Any = None
@@ -198,6 +217,7 @@ class WebWindow(QMainWindow):
         self.started.connect(self._open)
         self.failed.connect(self.waiting.setText)
         self.starting: threading.Thread | None = None
+        self.route = ""  # where the pages open, asked before they were there
 
     # The server ----------------------------------------------------------------------------
 
@@ -239,13 +259,27 @@ class WebWindow(QMainWindow):
         self.page.home = QUrl(self.address)
         self._sign_in()
         self.renewal.start()
-        self.view.load(QUrl(self.address))
         self.stack.setCurrentWidget(self.view)
+        if self.isVisible():
+            self._load()
         self._start_receiver()
+        self.tray_icon.start()
+
+    def _load(self) -> None:
+        """The pages, at their first showing: started without its window, the app needs none."""
+        if self.page.home.isValid() and self.page.url().isEmpty():
+            self.view.load(QUrl(self.address + self.route))
+            self.route = ""
 
     def _page_died(self, *_: Any) -> None:
+        if self.put_away:
+            return  # unloaded on purpose
         log.warning("The page's process ended; it is loaded again.")
-        QTimer.singleShot(500, self, self.view.reload)
+        QTimer.singleShot(500, self, self._load_again)
+
+    def _load_again(self) -> None:
+        if not self.put_away and not self.on_screen.closed.is_set():
+            self.view.reload()
 
     def _start_receiver(self) -> None:
         """An extension paired before still answers here, until c411 is signed in to."""
@@ -341,6 +375,9 @@ class WebWindow(QMainWindow):
 
     def go(self, route: str) -> None:
         self.show_pages()
+        if self.page.url().isEmpty():
+            self.route = route
+            return
         self.page.runJavaScript(f"location.hash = {json.dumps(route)}")
 
     def _center(self, enabled: bool) -> None:
@@ -390,7 +427,109 @@ class WebWindow(QMainWindow):
         else:
             super().keyPressEvent(event)
 
+    # Without the window (#59) ------------------------------------------------------------------
+
+    def tray(self) -> bool:
+        return self.tray_icon.there
+
+    def _builtin(self) -> Any:
+        return self.server.setup.builtin
+
+    def appear(self) -> None:
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def _torrents(self) -> None:
+        self.go("#/torrents")
+        self.appear()
+
+    def leave(self) -> None:
+        self.quitting = True
+        self.close()
+        QApplication.quit()
+
+    def _dock(self, state: Qt.ApplicationState) -> None:
+        """A click on the Dock's icon brings back the window that was closed."""
+        if state == Qt.ApplicationState.ApplicationActive and self.put_away:
+            self.appear()
+
+    def _session_ends(self, *_: Any) -> None:
+        self.quitting = True
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.put_away = False
+        QApplication.setQuitOnLastWindowClosed(True)
+        self._load()
+
+    def _goes_on(self) -> bool | None:
+        """Whether the app stays without its window; None when the window is to stay."""
+        from torrentlinker.gui.tray import STAY, CloseQuestion
+
+        if self.quitting or self.on_screen.closed.is_set():
+            return False
+        active = self.tray_icon.active()
+        if active == 0:
+            return False
+        host, tray = self._builtin(), self.tray_icon.there
+        choice = host.on_close()
+        if choice == "quit":
+            return False
+        if choice == "stay" and tray:
+            return True
+        question = CloseQuestion(self, active, tray)
+        self.asking = True
+        try:
+            answer = question.exec()
+        finally:
+            self.asking = False
+            question.deleteLater()  # left to the end of the window, it crashes its engine
+        if not answer:
+            return None
+        if tray and question.again.isChecked():
+            self._keep_choice(host, "stay" if answer == STAY else "quit")
+        return answer == STAY
+
+    def _keep_choice(self, host: Any, choice: str) -> None:
+        """On a thread: whoever holds the settings now may itself be waiting for this window."""
+
+        def keep() -> None:
+            try:
+                host.keep_on_close(choice)
+            except Exception:  # noqa: BLE001 - it is asked again next time
+                log.warning("The choice made at closing was not saved.", exc_info=True)
+
+        saving = threading.Thread(target=keep, daemon=True, name="closing choice")
+        saving.start()
+        saving.join(3)
+
+    def _put_away(self) -> None:
+        """The torrents go on; what is seen or heard ends with the window."""
+        if self.isFullScreen():
+            self._fill_screen(False)
+        if self.media is not None:
+            self.media.stop()
+        if self.player is not None:
+            self.player.stop()
+        self.show_pages()
+        QApplication.setQuitOnLastWindowClosed(False)
+        self.hide()
+        self.put_away = True
+        # Its pages would keep hundreds of MB for nobody. They are loaded again when shown.
+        self.page.setLifecycleState(QWebEnginePage.LifecycleState.Discarded)
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self.asking and not self.quitting:
+            event.ignore()
+            return
+        stays = self._goes_on()
+        if stays is not False:
+            event.ignore()
+            if stays and not self.quitting:
+                self._put_away()
+            return
         self.stop()
         super().closeEvent(event)
 
@@ -398,6 +537,7 @@ class WebWindow(QMainWindow):
         if self.on_screen.closed.is_set():
             return
         self.renewal.stop()
+        self.tray_icon.close()
         if self.media is not None:
             self.media.stop()
         if self.player is not None:

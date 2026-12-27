@@ -12,6 +12,7 @@ from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QApplication
 
 from torrentlinker import i18n
+from torrentlinker.autostart import HIDDEN
 from torrentlinker.config import Settings
 from torrentlinker.gui.theme import apply_theme
 from torrentlinker.gui.web_window import WebWindow, only_one
@@ -301,6 +302,17 @@ def apply_ui_scale(scale: float, environ: MutableMapping[str, str] = os.environ)
         environ["QT_SCALE_FACTOR"] = f"{scale:g}"
 
 
+def without_window(settings: Settings) -> bool:
+    """Whether a start with the computer has torrents to share. If not, it is not asked again."""
+    from torrentlinker import autostart
+    from torrentlinker.builtin_host import available, holder
+
+    profile = holder(settings)
+    if profile is None:
+        autostart.choose(False)
+    return profile is not None and profile.enabled and available()
+
+
 def main() -> int:
     multiprocessing.freeze_support()  # a frozen build re-runs itself for child processes
     QCoreApplication.setApplicationName("TorrentLinker")
@@ -322,9 +334,15 @@ def main() -> int:
     smoke = "--smoke-test" in sys.argv  # used by CI on packaged builds
     if not smoke and not only_one(data_dir(), lambda: window, app):
         return 0
+    hidden = HIDDEN in sys.argv and not smoke
+    if hidden and not without_window(settings):
+        return 0
     store = Store(data_dir() / "state.db")
     window = WebWindow(settings, settings_path, store)
-    window.show()
+    if hidden:
+        app.setQuitOnLastWindowClosed(False)
+    else:
+        window.show()
     from torrentlinker.gui.stall_watchdog import install as watch_for_stalls
 
     watch_for_stalls(window)
@@ -347,6 +365,7 @@ def main() -> int:
     finally:
         from torrentlinker.gui.tasks import shutdown
 
+        window.quitting = True
         window.close()
         shutdown()
 

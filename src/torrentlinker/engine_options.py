@@ -186,9 +186,15 @@ def libtorrent_settings(o: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
-def speeds(o: Mapping[str, Any], now: datetime) -> tuple[int, int]:
-    """Bytes per second allowed now, down and up; 0 for no limit."""
-    slow = o["slow"] and in_hours(o["slow_from"], o["slow_to"], o["slow_days"], now)
+def slow_hours(o: Mapping[str, Any], now: datetime) -> bool:
+    """Whether the card's hours ask for the reduced speed now."""
+    return bool(o["slow"] and in_hours(o["slow_from"], o["slow_to"], o["slow_days"], now))
+
+
+def speeds(o: Mapping[str, Any], now: datetime, chosen: bool | None = None) -> tuple[int, int]:
+    """Bytes per second allowed now, down and up; 0 for no limit. `chosen`: the reduced speed
+    asked for, or refused, by hand."""
+    slow = slow_hours(o, now) if chosen is None else chosen
     down, up = (o["slow_down"], o["slow_up"]) if slow else (o["down"], o["up"])
     return int(down) * 1024, int(up) * 1024
 
