@@ -38,7 +38,7 @@ The adapter is a `ClientApi` like the others and passes the same scenarios. It k
 
 - It says what it is (`TorrentLinker/<version>`, peer id `-TK…`), never another client.
 - Its port is picked once per installation, from 54000 up.
-- Through a proxy or VPN, everything goes through it or nowhere: no direct connection, no port opened on the router, no local discovery. Nobody can connect to us through it either: the engine connects to the others.
+- Through a proxy or VPN, everything goes through it or nowhere: no direct connection, no port opened on the router, no local discovery. Nobody can connect to us through it either: the engine connects to the others. That is libtorrent's doing: with a proxy set it opens no TCP port at all (tried with 2.1.3), and µTP would need a relay of ours. To be reached through a VPN, a server shares the network of its WireGuard container, without any choice in the app: everything then leaves by the tunnel, and the VPN's end sends the torrent port to it.
 - Torrents have their own line in "Network and VPN" (`torrents`). A choice made before it existed sends them with the trackers, never directly. An HTTP proxy or Tor carries no UDP, so part of the traffic would go around: they are stopped instead.
 - "Test the port" asks no outside service. Only another member who came in proves that the port is open; until then it says so.
 - Anonymous mode hides the name from the other members and public trackers. libtorrent still gives it to private trackers.
