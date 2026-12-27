@@ -9,7 +9,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from contextlib import ExitStack, asynccontextmanager, contextmanager, nullcontext
+from contextlib import ExitStack, asynccontextmanager, contextmanager, nullcontext, suppress
 from dataclasses import asdict, replace
 from functools import partial
 from html import escape
@@ -779,18 +779,42 @@ def create_app(
             target.client(), PathMapper(target.settings.path_mappings), target.store.cached_torrent
         )
 
+    class TorrentLeft(Exception):
+        """A torrent left its client between the list and the reading of its files."""
+
     def seeding(selected: Path | None = None) -> list[tuple[Path, dict[str, Any]]]:
         """What each torrent puts on disk, read from the clients themselves every few seconds.
         Fichiers moves a seeded file through its client and copies a free one: a client that
         cannot answer stops the move rather than have its files taken for free."""
+        from torrentlinker.file_storage import StorageError
+
+        if selected is None and time.monotonic() - seeding_cache["at"] < SEEDING_FOR:
+            return seeding_cache["seeds"]
+        # One that left may be in another client by now, already read: all are read again.
+        for _ in range(5):
+            with suppress(TorrentLeft):
+                seeds = read_seeds(selected)
+                seeding_cache.update(at=time.monotonic(), seeds=seeds)
+                return seeds
+        raise StorageError(
+            "Des torrents quittent leur client en ce moment : rien n'est déplacé avant la fin."
+        )
+
+    def read_seeds(selected: Path | None) -> list[tuple[Path, dict[str, Any]]]:
         from collections import Counter
 
         from torrentlinker.file_annotations import link_sources, seeds_of
         from torrentlinker.file_storage import StorageError
         from torrentlinker.paths import MappedQbit, PathMapper
 
-        if selected is None and time.monotonic() - seeding_cache["at"] < SEEDING_FOR:
-            return seeding_cache["seeds"]
+        def own_files(mapped: MappedQbit, torrent: Torrent) -> dict[str, int]:
+            try:
+                return mapped.files(torrent.hash)
+            except Exception as error:
+                if any(t.hash == torrent.hash for t in mapped.torrents(with_files=False)):
+                    raise
+                raise TorrentLeft from error
+
         names = {p.id: p.name for p in service.settings.client_profiles if p.enabled}
         rows = []
         originals = []
@@ -807,7 +831,7 @@ def create_app(
                 # Several torrents in one folder (a series' seasons) each say that folder too.
                 shared = Counter(t.content_path for t in live if t.content_path)
                 live = [
-                    replace(torrent, files=mapped.files(torrent.hash))
+                    replace(torrent, files=own_files(mapped, torrent))
                     if not torrent.files
                     and (
                         (link_root and torrent.save_path.is_relative_to(link_root))
@@ -829,15 +853,15 @@ def create_app(
                                     PathMapper(target.settings.path_mappings),
                                 )
                             )
+            except TorrentLeft:
+                raise
             except Exception as error:  # noqa: BLE001 - any client failure stops the moves
                 raise StorageError(
                     f"{name} ne répond pas : rien n'est déplacé tant qu'on ne sait pas "
                     "quels fichiers il partage."
                 ) from error
             rows += [(client_id, name, torrent) for torrent in live]
-        seeds = seeds_of(rows) + originals
-        seeding_cache.update(at=time.monotonic(), seeds=seeds)
-        return seeds
+        return seeds_of(rows) + originals
 
     def annotate_entries(folder: Path, entries: list[dict[str, Any]]) -> None:
         """Explorateur's rows know their film and the torrent that seeds them."""
