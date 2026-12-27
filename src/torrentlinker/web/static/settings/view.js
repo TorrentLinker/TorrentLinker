@@ -562,6 +562,7 @@ function clientsTab(form) {
   const clientName = field(client, say("Client name", "Nom du client"), data.client, "name");
   clientName.required = true;
   clientName.addEventListener("input", () => editedClientNames.add(data.client));
+  const builtin = data.client.client === "builtin";
   const choice = field(
     client,
     say("Client type", "Type de client"),
@@ -569,6 +570,9 @@ function clientsTab(form) {
     "client",
     "",
     [
+      ...(builtin || (snapshot.builtin_client?.available && !snapshot.builtin_client.taken)
+        ? [["builtin", say("TorrentLinker (built in)", "TorrentLinker (intégré)")]]
+        : []),
       ["qbittorrent", "qBittorrent"],
       ["deluge", "Deluge"],
       ["transmission", "Transmission"],
@@ -583,16 +587,18 @@ function clientsTab(form) {
     data.client.client = choice.value;
     render();
   };
-  field(client, say("Address", "Adresse"), data.client, "host").required = true;
-  if (data.client.client !== "deluge")
+  if (builtin) engineSettings(client, data.client);
+  else field(client, say("Address", "Adresse"), data.client, "host").required = true;
+  if (!builtin && data.client.client !== "deluge")
     field(client, say("Username", "Identifiant"), data.client, "username");
-  secret(
-    client,
-    say("Password", "Mot de passe"),
-    data.client,
-    "password",
-    saved.password,
-  );
+  if (!builtin)
+    secret(
+      client,
+      say("Password", "Mot de passe"),
+      data.client,
+      "password",
+      saved.password,
+    );
   if (data.client.client === "qbittorrent")
     secret(
       client,
@@ -681,23 +687,24 @@ function clientsTab(form) {
       "turn_off_partial_names",
       "checkbox",
     );
-  client.append(button(say("Test connection", "Tester la connexion"), async () => {
+  client.append(button(builtin ? say("Test the port", "Tester le port") : say("Test connection", "Tester la connexion"), async () => {
     const result = await request("test-connection", {
       group: "client",
       value: structuredClone(data.client),
     });
-    return `${say("Connected", "Connecté")} · ${result.version}`;
+    return builtin ? enginePort(result) : `${say("Connected", "Connecté")} · ${result.version}`;
   }));
   fileAccessCard(form);
 }
 // What the Link Folder is used for with this client, and whether the client requires it.
 const linkFolderNative = {
+  builtin: ["moving the files and renaming the torrent's paths", "le déplacement des fichiers et le renommage des chemins du torrent"],
   qbittorrent: ["setLocation and renaming the torrent's paths", "setLocation et le renommage des chemins du torrent"],
   deluge: ["move_storage and renaming the torrent's paths", "move_storage et le renommage des chemins du torrent"],
   transmission: ["torrent-set-location and renaming the torrent's paths", "torrent-set-location et le renommage des chemins du torrent"],
 };
 function linkFolderCard(type, required, root) {
-  const name = { qbittorrent: "qBittorrent", deluge: "Deluge", transmission: "Transmission", utorrent: "µTorrent", bittorrent: "BitTorrent", rtorrent: "rTorrent" }[type] || type;
+  const name = { qbittorrent: "qBittorrent", deluge: "Deluge", transmission: "Transmission", utorrent: "µTorrent", bittorrent: "BitTorrent", rtorrent: "rTorrent", builtin: "TorrentLinker" }[type] || type;
   const native = say(...(linkFolderNative[type] || ["", ""]));
   const uses = [
     [
@@ -1106,7 +1113,7 @@ function clients(form) {
       undefined,
       `client-card${client.id === snapshot.client_id ? " selected" : ""}`,
     );
-    card.append(element("h3", client.name), element("p", client.client));
+    card.append(element("h3", client.name), element("p", client.client === "builtin" ? say("Built into TorrentLinker", "Intégré à TorrentLinker") : client.client));
     if (client.id === snapshot.default_client_id)
       card.append(element("span", say("Default", "Par défaut"), "muted"));
     const actions = element("div", undefined, "settings-actions");
@@ -1556,7 +1563,15 @@ function render() {
   } else if (["library", "downloads", "paths"].includes(section)) {
     storageSection(form, section);
   }
-  $("settings-body").replaceChildren(form);
+  drawBody(form);
+}
+// The status line lives in the Save bar when there is one: below it, it would cover the buttons.
+function drawBody(node) {
+  const body = $("settings-body"), feedback = $("settings-feedback");
+  body.after(feedback);
+  body.replaceChildren(node);
+  const last = node.lastElementChild;
+  if (last?.matches(".settings-actions")) last.append(feedback);
 }
 async function applyEnvironment(value) {
   const changed = environment.client_id !== value.client_id;
@@ -1598,7 +1613,7 @@ async function applyEnvironment(value) {
     }
     snapshot = null;
     $("settings-navigation").inert = true;
-    $("settings-body").replaceChildren(
+    drawBody(
       element("p", say("Loading Settings…", "Chargement des paramètres…")),
     );
     const current = ++generation;

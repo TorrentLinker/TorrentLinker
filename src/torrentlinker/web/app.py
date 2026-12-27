@@ -263,6 +263,14 @@ def create_app(
 
         service.network = Network(service, directory / "network")
 
+    from torrentlinker import builtin_host
+
+    builtin = builtin_host.Host(service, directory / "client", installed_version())
+    builtin_host.serve(builtin)
+    service.builtin = builtin
+    if service.network is not None:
+        service.network.on_routes = builtin.changed
+
     forced_off = frozenset(
         item.strip().lower() for item in os.getenv("TL_WEB_FEATURES_OFF", "").split(",")
     ).intersection(features.FEATURES)
@@ -665,6 +673,7 @@ def create_app(
         if members_enabled:
             app.state.notifications.start()
         webhooks.start()
+        builtin.start()
         assistant.start_scheduler()
         c411_session = service.profile_workspace().session
         if c411_session is not None:
@@ -682,6 +691,7 @@ def create_app(
                 yield
         finally:
             shutdown.set()
+            builtin.close()  # before the network: nothing may look for another way out
             if service.network is not None:
                 service.network.close()
             app.state.music.wake.set()
@@ -726,6 +736,12 @@ def create_app(
     from torrentlinker.web.files import file_routes
 
     file_storage = FileStorage(directory, service.roots)
+
+    def shared_enough(hash: str) -> None:
+        if (profile := builtin_host.holder(service.settings)) is not None:
+            builtin_host.to_trash(builtin, file_storage, profile.id, hash)
+
+    builtin.on_shared = shared_enough
     app.state.feature_activities = activities
     if feature_on("files"):
         file_storage.reconcile()
@@ -1897,6 +1913,7 @@ def create_app(
             ):
                 raise ValueError("This client has pending work or is the only configured client.")
             require_no_file_access(service, profile.id)
+            service.refuse_forgetting(profile)
             remaining = [p for p in service.settings.client_profiles if p.id != profile.id]
             if service.settings.active_client_id == profile.id:
                 service.settings.select_client(remaining[0].id)

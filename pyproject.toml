@@ -29,6 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+client = ["libtorrent>=2.1.3,<2.2"]  # the built-in Torrent Client; not offered without it (ADR-0039)
 discogs = ["indexed-gzip>=1.9,<2"]
 desktop = ["PySide6>=6.6", "torrentlinker[web]"]
 web = ["mcp>=2.3,<3", "fastapi>=0.115,<1", "uvicorn>=0.30,<1", "cryptography>=43", "markdown-it-py>=3,<5", "segno>=1.6,<2", "pywebpush>=2,<3"]

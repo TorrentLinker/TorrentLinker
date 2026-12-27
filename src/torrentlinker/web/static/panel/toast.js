@@ -21,6 +21,11 @@ const TLToast = (() => {
   // The server always sends English. Every known user-facing sentence has its French here, so
   // a panel shows the user's language; an unknown sentence stays as the server wrote it.
   const french = {
+    "The built-in client is not included in this installation.": "Le client intégré n’est pas inclus dans cette installation.",
+    "TorrentLinker's own client is already one of your clients.": "Le client intégré à TorrentLinker fait déjà partie de vos clients.",
+    "Choose the folder of unfinished downloads.": "Choisissez le dossier des téléchargements en cours.",
+    "Choose a download folder.": "Choisissez un dossier de téléchargement.",
+    "The built-in client is not running.": "Le client intégré n’est pas démarré.",
     "No torrent with the same files and sizes was found": "Aucun torrent avec les mêmes fichiers et tailles",
     "Rate limited": "Limite de requêtes atteinte",
     "The torrent left the Torrent Client": "Le torrent a quitté le client torrent",
@@ -106,6 +111,9 @@ const TLToast = (() => {
   };
   // Sentences that carry a name or a number.
   const patterns = [
+    [/^This client still holds (\d+) torrents\. Remove them or move them to another client first\.$/, (n) => `Ce client contient encore ${n} torrents. Retirez-les ou déplacez-les vers un autre client d’abord.`],
+    [/^This is not an address: (.+)$/, (text) => `Ce n’est pas une adresse : ${text}`],
+    [/^This is not a tracker's address: (.+)$/, (text) => `Ce n’est pas une adresse de tracker : ${text}`],
     [/^(.+) manages this folder\.$/, (name) => `${name} gère ce dossier.`],
     [/^(.+) provided only a magnet link\. A \.torrent file is required to verify local files\.$/, (name) => `${name} ne fournit qu’un lien magnet. Le fichier .torrent est nécessaire pour vérifier les fichiers locaux.`],
     [/^C411 rejected the free-download request \(HTTP (\d+)\)\. The torrent was not sent\.$/, code => `C411 a refusé la demande de DL gratuit (HTTP ${code}). Le torrent n’a pas été envoyé au client.`],

@@ -365,6 +365,7 @@ class SettingsWorkspace:
                         raise ValueError("Keep at least one client.")
                     if pending_work(draft, root.store, profile.id):
                         raise ValueError("Finish or remove this client's pending work first.")
+                    root.refuse_forgetting(profile)
                     from torrentlinker.client_profiles import require_no_file_access
 
                     require_no_file_access(root, profile.id)
@@ -399,6 +400,9 @@ class SettingsWorkspace:
             settings = setup.settings
             profile = settings.profile()
             storage = setup.snapshot()
+            root = setup._root or setup
+            builtin = settings.client is TorrentClient.BUILTIN
+            mine = root.builtin.snapshot(settings) if root.builtin else None
             config = getattr(settings, CLIENT_FIELDS[settings.client])
             return {
                 "client_id": profile.id,
@@ -441,12 +445,14 @@ class SettingsWorkspace:
                     "plan_exclusions": settings.plan_exclusions,
                 },
                 "zen": {**asdict(settings.zen), "free_space_margin": settings.free_space_margin},
+                "builtin_client": mine,
                 "connections": {
                     "client": {
                         "client": settings.client,
                         "name": profile.name,
                         "host": config.host,
                         "username": getattr(config, "username", ""),
+                        **({"options": mine["options"]} if builtin and mine else {}),
                     },
                     "indexer": {"url": settings.indexer.url},
                     "announce_hosts": self.announce_hosts(),
@@ -543,6 +549,9 @@ class SettingsWorkspace:
             profile = draft.profile()
             if not value.client.name.strip():
                 raise ValueError("Enter a client name of 1 to 100 characters.")
+            builtin = value.client.client is TorrentClient.BUILTIN
+            if draft.client is TorrentClient.BUILTIN and not builtin:
+                root.refuse_forgetting(profile)
             old_config = getattr(draft, CLIENT_FIELDS[draft.client])
             changed = (
                 draft.client != value.client.client
@@ -566,6 +575,10 @@ class SettingsWorkspace:
             config.host = value.client.host
             if hasattr(config, "username"):
                 config.username = value.client.username
+            if builtin:
+                from torrentlinker import builtin_host
+
+                builtin_host.apply_to(setup, draft, profile, value.client.options)
             draft.client = value.client.client
             profile.name = value.client.name.strip()
             profile.reseed_link_root = value.reseed_link_root.strip()
@@ -577,8 +590,9 @@ class SettingsWorkspace:
                 profile.reseed_link_root = str(setup.path_under_root(profile.reseed_link_root))
             if changed:
                 draft.path_mappings.clear()
-                draft.download_folders.default = ""
-                draft.download_folders.by_category.clear()
+                if not builtin:
+                    draft.download_folders.default = ""
+                    draft.download_folders.by_category.clear()
             draft.indexer.url = value.indexer.url
             if value.announce_hosts is not None:
                 draft.announce_hosts = value.announce_hosts

@@ -28,7 +28,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -270,6 +270,7 @@ class Network:
         self.tested: dict[str, dict[str, str]] = {}
         self.thread: threading.Thread | None = None
         self.tries = 0
+        self.on_routes: Callable[[], None] | None = None  # the ways may have changed
         stop_left_behind(folder)
         self._adopt()
         self.apply()
@@ -334,7 +335,12 @@ class Network:
         """The connection each service was given; "" for none."""
         data = self.data
         if data["all"] == "by":
-            return {name: data["by"].get(name, "") for name in net.SERVICES}
+            by = data["by"]
+            # A choice made before torrents could be chosen: with the trackers, never directly.
+            return {
+                name: by.get(name, by.get("trackers", "") if name == "torrents" else "")
+                for name in net.SERVICES
+            }
         return dict.fromkeys(net.SERVICES, data["all"])
 
     def _clients(self) -> tuple[str, bool]:
@@ -488,7 +494,9 @@ class Network:
             data = self.data
             known = {"": "", **{c["id"]: c["kind"] for c in data["connections"]}}
             whole = str(body.get("all") or "")
-            by = {name: str((body.get("by") or {}).get(name) or "") for name in net.SERVICES}
+            asked = body.get("by") or {}
+            asked = {"torrents": asked.get("trackers"), **asked}
+            by = {name: str(asked.get(name) or "") for name in net.SERVICES}
             if known.get(whole) == "tor":
                 raise ValueError(
                     "Tor is for searches and details only. Choose it service by service."
@@ -496,6 +504,9 @@ class Network:
             for value in by.values() if whole == "by" else [whole]:
                 if value not in known:
                     raise ValueError("This connection no longer exists. Choose another one.")
+            unfit = whole == "by" and known[by["torrents"]] in ("tor", "http", "https")
+            if unfit and any(p.client == "builtin" for p in self.setup.settings.client_profiles):
+                raise ValueError("Torrents need a VPN or a SOCKS proxy. Choose another connection.")
             data["all"], data["by"] = whole, by
             data["block"] = body.get("block") is not False
             data["dns"] = body.get("dns") is not False
@@ -612,9 +623,13 @@ class Network:
             return ways.get(identifier, net.BLOCKED if self.data["block"] else None)
 
         clients, local = self._clients()
-        net.configure_services(
-            {name: way(value) for name, value in self._chosen().items()}, way(clients), local
-        )
+        ways_of = {name: way(value) for name, value in self._chosen().items()}
+        # Such a proxy carries no UDP: part of a torrent's traffic would go around it.
+        if (ways_of["torrents"] or "").startswith("http"):
+            ways_of["torrents"] = net.BLOCKED
+        net.configure_services(ways_of, way(clients), local)
+        if self.on_routes is not None:
+            self.on_routes()
 
     def apply(self) -> None:
         """Puts the settings to work. Anything whose connection is not open yet is blocked from

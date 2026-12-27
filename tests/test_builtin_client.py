@@ -59,11 +59,19 @@ def make(tmp_path: Path) -> Iterator[Make]:
             "address": "127.0.0.1",
             "port": free_port(),
             "version": "0.6.0",
-            "private_only": True,
+            "dht": False,
+            "pex": False,
+            "lsd": False,
             "open_port": False,
             **settings,
         }
         engine = EngineProcess(tmp_path / name, lambda: values)
+
+        def change(**more: Any) -> None:
+            values.update(more)
+            engine.apply()
+
+        engine.change = change  # type: ignore[attr-defined]
         engines.append(engine)
         return BuiltinApi(engine, str(tmp_path / "downloads"))
 
@@ -418,3 +426,235 @@ def test_deleting_with_the_files(tmp_path: Path, make: Make) -> None:
 
 def test_the_port_is_picked_out_of_the_usual_ones() -> None:
     assert {new_port() in PORTS for _ in range(50)} == {True} and PORTS[0] >= 54000
+
+
+# The options of its settings card -------------------------------------------------------------
+
+
+def swap(tmp_path: Path, make: Make, folder: Path, data: bytes, **options: Any):
+    """One client that has the files, and one with `options` that downloads them from it."""
+    has = make("has")
+    has.start(has.add(data, str(folder.parent), []))
+    wants = make("wants", **options)
+    (tmp_path / "final").mkdir(exist_ok=True)
+    return has, wants
+
+
+def whole(client: BuiltinApi, hash: str) -> bool:
+    found = client.torrent(hash, with_files=False)
+    return found is not None and found.progress == 1 and "UP" in found.state
+
+
+def public(folder: Path, url: str) -> bytes:
+    import torf
+
+    made = torf.Torrent(path=folder, trackers=[url])
+    made.generate()
+    return bytes(made.dump())
+
+
+def test_a_download_in_a_folder_apart_moves_once_complete_and_checked(
+    tmp_path: Path, make: Make
+) -> None:
+    folder, final, apart = release(tmp_path / "has-files"), tmp_path / "final", tmp_path / "apart"
+    apart.mkdir()
+    with tracker() as (url, _):
+        data = announced(folder, url)
+        _, wants = swap(
+            tmp_path,
+            make,
+            folder,
+            data,
+            incomplete=True,
+            incomplete_path=str(apart),
+            recheck_done=True,
+            preallocate=True,
+        )
+        hash = wants.download(data, str(final), [], stopped=True)
+        found = wants.torrent(hash)
+        assert found is not None and found.save_path == apart
+        wants.start(hash)
+        until(lambda: (final / folder.name / "0.bin").exists() and whole(wants, hash))
+        found = wants.torrent(hash)
+        assert found is not None and found.save_path == final
+        assert digest(final / folder.name / "1.bin") == digest(folder / "1.bin")
+        until(lambda: not list(apart.rglob("*.bin")))
+
+
+def test_a_download_whose_files_are_there_does_not_use_the_folder_apart(
+    tmp_path: Path, make: Make
+) -> None:
+    folder = release(tmp_path / "final")
+    data = make_torrent(folder)
+    client = make(incomplete=True, incomplete_path=str(tmp_path / "apart"))
+    hash = client.download(data, str(folder.parent), [])
+    until(lambda: whole(client, hash))
+    found = client.torrent(hash)
+    assert found is not None and found.save_path == folder.parent
+
+
+def test_file_names_to_skip_are_not_downloaded(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path / "has-files")
+    (folder / "Run Me.LNK").write_bytes(b"x" * 5000)
+    data = make_torrent(folder)
+    client = make(excluded_names="*.lnk\n*.scr")
+    hash = client.download(data, str(tmp_path / "final"), [], stopped=True)
+    assert {f.name.rsplit("/", 1)[-1]: f.wanted for f in client.file_listing(hash)} == {
+        "0.bin": True, "1.bin": True, "Run Me.LNK": False,
+    }  # fmt: skip
+    # Files already seeded are never touched by it.
+    other = release(tmp_path / "seeded")
+    (other / "kept.lnk").write_bytes(b"y" * 5000)
+    hash = client.add(make_torrent(other), str(other.parent), [])
+    assert all(f.wanted for f in client.file_listing(hash))
+
+
+def test_trackers_are_added_to_public_downloads_only(tmp_path: Path, make: Make) -> None:
+    client = make(extra_trackers="http://127.0.0.1:9/more", copy_torrents=str(tmp_path))
+    first, second = release(tmp_path / "a"), release(tmp_path / "b")
+    data = public(first, "http://127.0.0.1:9/own")
+    hash = client.download(data, str(tmp_path / "x"), [], stopped=True)
+    urls = [a.url for a in client.announce_entries(hash)]
+    assert urls == ["http://127.0.0.1:9/own", "http://127.0.0.1:9/more"]
+    assert [p.read_bytes() for p in tmp_path.glob("*.torrent")] == [data]
+    # The same torrent from another tracker brings that tracker, and is still refused.
+    with pytest.raises(AlreadyInClient):
+        client.download(public(first, "http://127.0.0.1:9/other"), "/x", [])
+    assert [a.url for a in client.announce_entries(hash)][-1] == "http://127.0.0.1:9/other"
+
+    private = announced(second, "http://127.0.0.1:9/private")
+    hash = client.download(private, str(tmp_path / "x"), [], stopped=True)
+    with pytest.raises(AlreadyInClient):
+        client.download(private.replace(b"9/private", b"9/another"), "/x", [])
+    assert [a.url for a in client.announce_entries(hash)] == ["http://127.0.0.1:9/private"]
+
+
+def test_the_watched_folder(tmp_path: Path, make: Make) -> None:
+    watched, folder = tmp_path / "watched", release(tmp_path / "final")
+    watched.mkdir()
+    client = make(watched=str(watched), save_path=str(folder.parent))
+    (watched / "good.torrent").write_bytes(make_torrent(folder))
+    (watched / "bad.torrent").write_bytes(b"not one")
+    (watched / "notes.txt").write_bytes(b"left alone")
+    client.check()
+    until(lambda: len(client.torrents()) == 1)
+    names = {"good.torrent.added", "bad.torrent.refused", "notes.txt"}
+    until(lambda: {p.name for p in watched.iterdir()} == names)
+    until(lambda: whole(client, client.torrents()[0].hash))
+
+
+@pytest.mark.parametrize("then", ["stop", "remove", "trash", "super"])
+def test_seeding_limits(tmp_path: Path, make: Make, then: str) -> None:
+    folder = release(tmp_path / "files")
+    client = make(time_on=True, time=0, ratio_on=True, ratio=5, reached="any", then=then)
+    shared: list[str] = []
+    client._engine.on_shared = shared.append
+    hash = client.add(make_torrent(folder), str(folder.parent), [])
+    client.start(hash)
+    if then == "remove":
+        until(lambda: not client.torrents())
+    elif then == "super":
+        time.sleep(6)
+        assert whole(client, hash)
+    else:
+        until(lambda: state(client, hash) == "stoppedUP")
+        until(lambda: shared == ([hash] if then == "trash" else []))
+        if then == "trash":  # still there: the app could not trash it, and is asked again
+            client._engine.rest()
+            until(lambda: client.torrents() and shared == [hash, hash])
+        client.start(hash)  # the owner wants it: it is left alone from now on
+        time.sleep(6)
+        assert whole(client, hash) and state(client, hash) != "stoppedUP"
+    assert (folder / "0.bin").exists()
+
+
+def test_all_the_seeding_limits_together(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path / "files")
+    client = make(time_on=True, time=0, ratio_on=True, ratio=5, reached="all")
+    hash = client.add(make_torrent(folder), str(folder.parent), [])
+    client.start(hash)
+    time.sleep(7)
+    assert state(client, hash) == "stalledUP"
+
+
+def test_the_queue_gives_each_its_turn_and_can_be_switched_off(tmp_path: Path, make: Make) -> None:
+    values: dict[str, Any] = {"queue": True, "active_up": 1, "active_all": 1, "ignore_slow": False}
+    client = make(**values)
+    hashes = []
+    for number in range(3):
+        folder = release(tmp_path / str(number), (30000 + number,))
+        hashes.append(client.add(make_torrent(folder), str(folder.parent), []))
+    client.act_many(hashes, "resume")
+    states = lambda: sorted(state(client, h) for h in hashes)  # noqa: E731
+    until(lambda: states() == ["queuedUP", "queuedUP", "stalledUP"], 40)
+    client.pause(hashes[0])
+    until(lambda: state(client, hashes[0]) == "stoppedUP")
+    client._engine.change(queue=False)
+    until(lambda: states() == ["stalledUP", "stalledUP", "stoppedUP"])
+
+
+def test_blocked_addresses_stop_a_transfer(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path / "has-files")
+    listed = tmp_path / "list.p2p"
+    listed.write_text("# comment\nHome: of this:127.0.0.0-127.0.0.255\nbroken\n")
+    with tracker() as (url, asked):
+        data = announced(folder, url)
+        _, wants = swap(tmp_path, make, folder, data, ip_filter=str(listed))
+        hash = wants.download(data, str(tmp_path / "final"), [])
+        until(lambda: len({q["port"] for q in asked}) == 2)
+        time.sleep(4)
+        found = wants.torrent(hash)
+        assert found is not None and found.progress == 0
+        wants._engine.change(ip_filter="")
+        wants.reannounce(hash)  # else at the tracker's next answer
+        until(lambda: whole(wants, hash), 40)
+
+
+def test_speed_limits_and_the_reduced_hours(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path / "has-files", (600_000,))
+    with tracker() as (url, _):
+        data = announced(folder, url)
+        # On this computer the limit only counts when the home network is limited too.
+        slow = {"slow": True, "slow_from": "00:00", "slow_to": "00:00", "slow_down": 20}
+        _, wants = swap(tmp_path, make, folder, data, limit_lan=True, **slow)
+        hash = wants.download(data, str(tmp_path / "final"), [])
+        until(lambda: wants.torrent(hash).progress > 0)  # type: ignore[union-attr]
+        time.sleep(3)
+        found = wants.torrent(hash)
+        assert found is not None and 0 < found.progress < 0.9
+        wants._engine.change(slow=False)
+        until(lambda: whole(wants, hash), 40)
+
+
+def test_anonymous_mode_hides_its_name_except_from_private_trackers(
+    tmp_path: Path, make: Make
+) -> None:
+    one, two = release(tmp_path / "one"), release(tmp_path / "two")
+    with tracker() as (url, asked):
+        client = make(anonymous=True)
+        client.start(client.add(public(one, url), str(one.parent), []))
+        until(lambda: asked)
+        assert "TorrentLinker" not in asked[0]["agent"]
+        assert not asked[0]["peer_id"].startswith("-TK")
+        client.start(client.add(announced(two, url), str(two.parent), []))
+        until(lambda: asked[-1]["info_hash"] != asked[0]["info_hash"])
+        # libtorrent always tells them which client this is.
+        assert asked[-1]["agent"].startswith("TorrentLinker/")
+
+
+def test_every_option_reaches_libtorrent() -> None:
+    """A name libtorrent does not know would be ignored without a word."""
+    import libtorrent as lt
+
+    from torrentlinker import engine_options
+
+    changed = {
+        name: (sorted(engine_options.WORDS[name])[0] if name in engine_options.WORDS else value)
+        for name, value in engine_options.ADVANCED.items()
+    }
+    asked = engine_options.libtorrent_settings(engine_options.complete({"advanced": changed}))
+    session = lt.session({"listen_interfaces": "127.0.0.1:0", "alert_mask": 0, **asked})
+    applied = session.get_settings()
+    assert {k: applied.get(k) for k in asked} == {
+        k: int(v) if isinstance(applied.get(k), int) else v for k, v in asked.items()
+    }

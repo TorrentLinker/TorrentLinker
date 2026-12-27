@@ -226,7 +226,10 @@ class DesktopSetup(Setup):
         from urllib.parse import urlsplit
 
         from torrentlinker.config import CLIENT_FIELDS
+        from torrentlinker.domain import TorrentClient
 
+        if self.settings.client is TorrentClient.BUILTIN:
+            return True
         host = urlsplit(getattr(self.settings, CLIENT_FIELDS[self.settings.client]).host).hostname
         return host in {"localhost", "127.0.0.1", "::1"} and not self.settings.path_mappings
 
@@ -280,6 +283,7 @@ class DesktopSetup(Setup):
                     folders.default = checked["local"]
                 else:
                     folders.by_category[category] = checked["local"]
+                self.folder_chosen(category, checked["local"])
                 self.save()
                 root = self._root or self
                 assert isinstance(root, DesktopSetup)

@@ -2602,10 +2602,9 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
         }
         # Capability only: starting a preview still validates the live torrent,
         # sequential mode, single-file layout and verified piece map.
-        public["preview_supported"] = (
-            body.get("kind") == "video"
-            and self.setup(record["client"]).settings.client == "qbittorrent"
-        )
+        public["preview_supported"] = body.get("kind") == "video" and self.setup(
+            record["client"]
+        ).settings.client in ("qbittorrent", "builtin")
         public["subtitles"] = [
             {
                 "id": s["id"],
@@ -4299,7 +4298,7 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
     def preview_pieces(self, client_id, identifier, torrent_hash):
         """The file and its verified pieces, once qBittorrent proves their offsets."""
         setup = self.setup(client_id)
-        if setup.settings.client != "qbittorrent":
+        if setup.settings.client not in ("qbittorrent", "builtin"):
             raise ValueError(
                 "Partial preview requires a confirmed qBittorrent sequential download."
             )

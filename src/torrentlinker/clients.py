@@ -20,6 +20,10 @@ def connect(
         return TransmissionApi(host, username, password)
     if client is TorrentClient.RTORRENT:
         return RtorrentApi(host, username, password)
+    if client is TorrentClient.BUILTIN:
+        from torrentlinker import builtin_host
+
+        return builtin_host.current().api
     if client in {TorrentClient.UTORRENT, TorrentClient.BITTORRENT}:
         return UtorrentApi(host, username, password, client_name=client.display_name)
     return QbitApi(host, username, password, api_key)

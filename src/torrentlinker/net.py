@@ -28,8 +28,15 @@ import httpx
 
 SCHEMES = ("http", "https", "socks5", "socks5h")
 
-Service = Literal["trackers", "info", "notify", "assistant", "updates"]
-SERVICES: tuple[Service, ...] = ("trackers", "info", "notify", "assistant", "updates")
+Service = Literal["trackers", "torrents", "info", "notify", "assistant", "updates"]
+SERVICES: tuple[Service, ...] = (
+    "trackers",
+    "torrents",  # the built-in client: what it exchanges with the other members
+    "info",
+    "notify",
+    "assistant",
+    "updates",
+)
 BLOCKED = "socks5h://127.0.0.1:9"  # nothing listens there: the request fails, and nothing leaks
 HANDSHAKE = 30.0  # seconds a proxy may take to answer
 _LOCAL_NAMES = (".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa", ".localhost")

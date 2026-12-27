@@ -8,6 +8,7 @@ Object.assign(settingsMessages, {
   "The server's name was not found.": "Le nom du serveur est introuvable.",
   "The server refuses the connection. Check the address and the port.": "Le serveur refuse la connexion. Vérifiez l’adresse et le port.",
   "No answer through this connection. Check its settings, then try again.": "Aucune réponse par cette connexion. Vérifiez ses réglages, puis réessayez.",
+  "Torrents need a VPN or a SOCKS proxy. Choose another connection.": "Les torrents ont besoin d’un VPN ou d’un proxy SOCKS. Choisissez une autre connexion.",
   "This proxy does not answer.": "Ce proxy ne répond pas.",
   "This proxy does not answer. Check its address, username and password.": "Ce proxy ne répond pas. Vérifiez son adresse, l’identifiant et le mot de passe.",
   "The VPN engine did not start.": "Le moteur VPN n’a pas démarré.",
@@ -61,8 +62,10 @@ const NET_KINDS = () => [
 ];
 const NET_NATIVE = ["socks5", "http", "https"]; // the others need the engine
 const netKindName = (kind) => NET_KINDS().flatMap(([, list]) => list).find(([id]) => id === kind)?.[1] || kind;
+// Torrents: only those of the client built into TorrentLinker; another client has its own way out.
 const netServices = () => [
   ["trackers", say("c411 and the other indexers", "c411 et les autres indexeurs"), say("Some trackers limit changes of address: use the same connection as your torrents, and check their rules on VPNs.", "Certains trackers limitent les changements d’adresse : prenez la même connexion que vos torrents et vérifiez leurs règles sur les VPN.")],
+  ...(snapshot.clients.some((c) => c.client === "builtin") ? [["torrents", say("Torrents of the built-in client", "Torrents du client intégré"), say("A VPN or a SOCKS proxy: the other kinds cannot carry torrents.", "Un VPN ou un proxy SOCKS : les autres types ne transportent pas les torrents.")]] : []),
   ["info", say("Details, posters and subtitles", "Fiches, affiches et sous-titres")],
   ["notify", say("Notifications and IRC announces", "Notifications et annonces IRC")],
   ["assistant", say("Assistant", "Assistant")],

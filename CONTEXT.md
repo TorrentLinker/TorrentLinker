@@ -61,11 +61,11 @@ A user decision that a given Candidate is not the Orphan, remembered so it is ne
 ### Seeding
 
 **Torrent Client**:
-The program that seeds, qBittorrent, Deluge, Transmission, rTorrent, µTorrent Classic or BitTorrent Classic, as the user chooses; Reseeds and Plans are added to it, and its torrents decide which Local Items are Seeded.
+The program that seeds, qBittorrent, Deluge, Transmission, rTorrent, µTorrent Classic, BitTorrent Classic or TorrentLinker's own built-in client (ADR-0039), as the user chooses; Reseeds and Plans are added to it, and its torrents decide which Local Items are Seeded.
 _Avoid_: Client (alone, when the Indexer's API client could be meant), qBit (outside code)
 
 **Add stopped**:
-The Torrent Client's own "do not start automatically" preference (qBittorrent, Transmission and Deluge say it; rTorrent and µTorrent Classic do not). A download added by Search, the download queue, follows, Requests, RSS, an agent or a Plan goes in stopped when the client says so, and starts otherwise or when the preference cannot be read. TorrentLinker keeps no copy of it: the download queue shows the client's value in an **Ajouter à l'arrêt** box that the Owner can change for one send. Members follow the client's value. Reseeds and cross-seeds always add stopped.
+The Torrent Client's own "do not start automatically" preference (qBittorrent, Transmission, Deluge and the built-in client say it; rTorrent and µTorrent Classic do not). A download added by Search, the download queue, follows, Requests, RSS, an agent or a Plan goes in stopped when the client says so, and starts otherwise or when the preference cannot be read. TorrentLinker keeps no copy of it: the download queue shows the client's value in an **Ajouter à l'arrêt** box that the Owner can change for one send. Members follow the client's value. Reseeds and cross-seeds always add stopped.
 _Avoid_: Paused (a torrent added stopped is stopped, not paused)
 
 **Reseed**:

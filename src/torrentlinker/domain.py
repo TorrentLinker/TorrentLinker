@@ -38,6 +38,7 @@ class TorrentClient(StrEnum):
     UTORRENT = "utorrent"
     BITTORRENT = "bittorrent"
     RTORRENT = "rtorrent"
+    BUILTIN = "builtin"  # the app's own (ADR-0039)
 
     @property
     def display_name(self) -> str:
@@ -48,6 +49,7 @@ class TorrentClient(StrEnum):
             "utorrent": "µTorrent Classic",
             "bittorrent": "BitTorrent Classic",
             "rtorrent": "rTorrent",
+            "builtin": "TorrentLinker",
         }[self.value]
 
 

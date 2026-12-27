@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
 from torrentlinker import indexer_hub, net
 from torrentlinker.c411_session import C411Session
@@ -34,6 +34,7 @@ from torrentlinker.trackers import DEFAULT_TRACKER, TRACKERS, tracker_of_url
 from torrentlinker.web.security import ServerSecrets
 
 if TYPE_CHECKING:
+    from torrentlinker.builtin_host import Host
     from torrentlinker.disk_rename import RenameApproval
     from torrentlinker.network import Network
 
@@ -61,6 +62,7 @@ CLIENT_SETTINGS = {
     "utorrent": "utorrent",
     "bittorrent": "utorrent",
     "rtorrent": "rtorrent",
+    "builtin": "builtin",
 }
 
 
@@ -118,16 +120,19 @@ class Connection(BaseModel):
     client_id: str = ""
     name: str = Field(default="", max_length=100)
     client: TorrentClient
-    host: str = Field(max_length=2048)
+    host: str = Field(default="", max_length=2048, validate_default=True)
     username: str = Field(default="", max_length=256)
     password: str | None = Field(default=None, max_length=4096)
     api_key: str | None = Field(default=None, max_length=4096)
+    options: dict[str, Any] | None = None  # the built-in client's, checked by `builtin_host`
     # The user agreed to untick Transmission's "Append .part to incomplete files' names".
     turn_off_partial_names: bool = False
 
     @field_validator("host")
     @classmethod
-    def valid_host(cls, value: str) -> str:
+    def valid_host(cls, value: str, info: ValidationInfo) -> str:
+        if info.data.get("client") is TorrentClient.BUILTIN:
+            return ""  # it runs inside the app
         # rTorrent's SCGI port is reached over TCP only here, never a socket path.
         value = with_scheme(value)
         hint = SCGI_ADDRESS if value.lower().startswith("scgi:") else CLIENT_ADDRESS
@@ -246,6 +251,7 @@ class FolderSetup(FolderRemoval):
 
 class Setup:
     network: Network | None = None  # the Web UI's VPNs and proxies
+    builtin: Host | None = None  # the Torrent Client inside the app
     # The desktop window's own question before files are renamed on disk (µTorrent, rTorrent).
     approve_renames: RenameApproval | None = None
     tags_categories = False  # the desktop app writes c411's categories as the client's tags
@@ -473,6 +479,10 @@ class Setup:
         )
 
     def test_client(self, body: Connection, *, save: bool = False) -> dict[str, Any]:
+        if body.client is TorrentClient.BUILTIN:
+            return self._builtin_client(body, save)
+        if save:
+            self.refuse_forgetting(self.settings.profile())
         with self.lock:
             name = CLIENT_SETTINGS[body.client]
             password = (
@@ -579,6 +589,42 @@ class Setup:
                 self.configured = True
                 self._client = client
             return {"version": version, "folders": folders, "warning": warning}
+
+    def _builtin_client(self, body: Connection, save: bool) -> dict[str, Any]:
+        """The app's own client has no connection to test: its port, and its options."""
+        from torrentlinker import builtin_host
+        from torrentlinker.client_profiles import pending_work
+
+        host = builtin_host.current()
+        found = host.test(body.options)
+        with self.lock:
+            if save:
+                old, profile = self.settings.client, self.settings.profile()
+                if old is not body.client and pending_work(
+                    self.settings, self.store, self.settings.active_client_id
+                ):
+                    raise ValueError(
+                        "Finish pending Reseed Verifications before changing Torrent Clients."
+                    )
+                builtin_host.apply_to(self, self.settings, profile, body.options)
+                self.settings.client = body.client
+                if old is not body.client:
+                    self.settings.path_mappings.clear()
+                profile.name = body.name.strip() or body.client.display_name
+                self.save()
+                self.marker.write_text("connected", encoding="utf-8")
+                self.configured = True
+                self._client = None
+        return {"version": "libtorrent", "folders": [], "warning": "", **found}
+
+    def refuse_forgetting(self, profile: Any) -> None:
+        """The built-in client's torrents live in this app: without it, nothing seeds them."""
+        host = (self._root or self).builtin
+        if profile.client is TorrentClient.BUILTIN and host is not None and (n := host.held()):
+            raise ValueError(
+                f"This client still holds {n} torrents. Remove them or move them to another "
+                "client first."
+            )
 
     def test_indexer(self, body: IndexerConnection, *, save: bool = False) -> dict[str, Any]:
         with self.lock:
@@ -1310,6 +1356,7 @@ class Setup:
                     self.settings.download_folders.default = str(path)
                 else:
                     self.settings.download_folders.by_category[category] = str(path)
+                self.folder_chosen(category, str(path))
                 self.save()
             return {**checked, "category": category, "saved": save}
 
@@ -1330,6 +1377,12 @@ class Setup:
                 "Check the storage mount and test the mapping again in Settings."
             )
         return local
+
+    def folder_chosen(self, category: int | None, path: str) -> None:
+        if self.settings.client is TorrentClient.BUILTIN:
+            from torrentlinker import builtin_host
+
+            builtin_host.folder_chosen(self.settings, category, path)
 
     def remove_folder(self, body: FolderRemoval) -> None:
         # Do not resolve this path: removing a disconnected mount must still work.
@@ -1374,6 +1427,8 @@ class Setup:
             temporary.replace(self.path)
         except OSError as error:
             raise SettingsNotSaved from error
+        if self.builtin is not None:
+            self.builtin.changed()
 
     def keep_plan_limits(self, options: PlanOptions, categories: list[int] | None) -> None:
         """Make these the current Plan limits. Unchanged limits write nothing, so a locked

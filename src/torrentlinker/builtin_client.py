@@ -55,6 +55,8 @@ class EngineProcess:
         self.settings = settings
         self.version = ""
         self.generation = 0  # a new one has its own revisions
+        # Called with the hash of a torrent whose files go to the Trash: it has shared enough.
+        self.on_shared: Callable[[str], None] | None = None
         self._lock = threading.RLock()
         self._sending = threading.Lock()
         self._process: Any = None
@@ -84,7 +86,12 @@ class EngineProcess:
         process.start()
         theirs.close()  # held here too, its end would never be seen
         if self.generation:
-            log.warning("The built-in client had stopped (%s): started again.", self._exit_code())
+            code = self._exit_code()
+            log.log(
+                logging.INFO if code == 0 else logging.WARNING,
+                "The built-in client had stopped (%s): started again.",
+                code,
+            )
         self._process, self._pipe = process, ours
         threading.Thread(target=self._read, args=(ours,), daemon=True).start()
         try:
@@ -102,6 +109,10 @@ class EngineProcess:
         with contextlib.suppress(EOFError, OSError):
             while True:
                 said = json.loads(pipe.recv_bytes())
+                if (event := said["result"] if not said["id"] else None) and self.on_shared:
+                    threading.Thread(
+                        target=self.on_shared, args=(event["hash"],), daemon=True
+                    ).start()
                 answer = self._answers.pop(said["id"], None)
                 if answer is None:
                     continue
@@ -145,6 +156,13 @@ class EngineProcess:
         if running:
             self.ask("settings", settings=dict(self.settings()))
 
+    def rest(self) -> None:
+        """Let it save and leave; the next request starts it again, with its settings of then."""
+        with self._lock:
+            if self._process is not None and self._process.is_alive():
+                self._stop(self._process, self._pipe)
+                self._starts = []  # wanted, unlike a client that stops on its own
+
     def close(self) -> None:
         """Let it save and leave."""
         with self._lock:
@@ -180,6 +198,9 @@ class BuiltinApi:
         self._rows: dict[str, dict[str, Any]] = {}
         self._made: dict[str, tuple[float, Torrent]] = {}
         self._files: dict[str, tuple[int, dict[str, int]]] = {}
+
+    def prefer(self, save_path: str, add_stopped: bool) -> None:
+        self._save_path, self._add_stopped = save_path, add_stopped
 
     # Reading -------------------------------------------------------------------------------
 
@@ -292,7 +313,8 @@ class BuiltinApi:
     # Adding --------------------------------------------------------------------------------
 
     def add(self, data: bytes, save_path: str, tags: list[str]) -> str:
-        return self.download(data, save_path, tags, stopped=True)
+        """Its files are already there, under names the app may still change."""
+        return self._add(data, save_path, tags, stopped=True, sequential=False, fresh=False)
 
     def download(
         self,
@@ -303,14 +325,23 @@ class BuiltinApi:
         sequential: bool = False,
         stopped: bool = False,
     ) -> str:
+        return self._add(
+            data,
+            save_path,
+            tags,
+            stopped=stopped,
+            sequential=sequential,
+            fresh=True,
+        )
+
+    def _add(self, data: bytes, save_path: str, tags: list[str], **how: bool) -> str:
         return str(
             self._engine.ask(
                 "add",
                 data=base64.b64encode(data).decode(),
                 save_path=save_path,
                 tags=tags,
-                stopped=stopped,
-                sequential=sequential,
+                **how,
             )
         )
 

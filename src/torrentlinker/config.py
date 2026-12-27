@@ -100,6 +100,14 @@ class RtorrentSettings:
     username: str = ""
 
 
+@dataclass
+class BuiltinSettings:
+    """The Torrent Client inside the app: no address, but options of its own."""
+
+    host: str = ""
+    options: dict = field(default_factory=dict)
+
+
 C411_ID = "c411"
 C411_URL = "https://c411.org/api/torznab"
 HUB_SECRET = "indexer-hub-key"  # the Prowlarr or Jackett API key
@@ -201,6 +209,7 @@ CLIENT_FIELDS = {
     TorrentClient.UTORRENT: "utorrent",
     TorrentClient.BITTORRENT: "utorrent",  # same WebUI protocol; secrets scoped per profile
     TorrentClient.RTORRENT: "rtorrent",
+    TorrentClient.BUILTIN: "builtin",
 }
 CLIENT_SECRET_NAMES = {
     "qbit-password",
@@ -224,6 +233,7 @@ class ClientProfile:
     enabled: bool = True
     reseed_link_root: str = ""
     reseed_layout: str = "auto"  # auto | client | links; disk-rename clients always use links
+    builtin: dict = field(default_factory=dict)  # the built-in client's options
 
     def __post_init__(self):
         if self.reseed_layout not in {"auto", "client", "links"}:
@@ -242,6 +252,7 @@ class Settings:
     transmission: TransmissionSettings = field(default_factory=TransmissionSettings)
     utorrent: UtorrentSettings = field(default_factory=UtorrentSettings)
     rtorrent: RtorrentSettings = field(default_factory=RtorrentSettings)
+    builtin: BuiltinSettings = field(default_factory=BuiltinSettings)
     indexers: list[IndexerSettings] = field(default_factory=lambda: [IndexerSettings()])
     indexer_hub: IndexerHubSettings = field(default_factory=IndexerHubSettings)
     # SABnzbd and NZBGet (#289): never Torrent Clients, so no seeding path reads this list.
@@ -332,6 +343,7 @@ class Settings:
         profile.client = self.client
         profile.host = config.host
         profile.username = getattr(config, "username", "")
+        profile.builtin = copy.deepcopy(getattr(config, "options", {}))
         profile.path_mappings = copy.deepcopy(self.path_mappings)
         profile.download_folders = copy.deepcopy(self.download_folders)
 
@@ -350,6 +362,8 @@ class Settings:
         config.host = profile.host
         if hasattr(config, "username"):
             config.username = profile.username
+        if isinstance(config, BuiltinSettings):
+            config.options = copy.deepcopy(profile.builtin)
         self.path_mappings = copy.deepcopy(profile.path_mappings)
         self.download_folders = copy.deepcopy(profile.download_folders)
 
@@ -401,7 +415,7 @@ class Settings:
         self.capture_client()
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {
-            "client_profiles": [asdict(p) for p in self.client_profiles],
+            "client_profiles": [_profile_to_json(p) for p in self.client_profiles],
             "active_client_id": self.active_client_id,
             "default_client_id": self.default_client_id,
             "client": self.client.value,
@@ -410,6 +424,7 @@ class Settings:
             "transmission": asdict(self.transmission),
             "utorrent": asdict(self.utorrent),
             "rtorrent": asdict(self.rtorrent),
+            "builtin": asdict(self.builtin),
             "indexers": [asdict(i) for i in self.indexers],
             "indexer_hub": asdict(self.indexer_hub),
             "usenet_clients": [asdict(c) for c in self.usenet_clients],
@@ -467,6 +482,7 @@ class Settings:
             transmission=TransmissionSettings(**data.get("transmission", {})),
             utorrent=UtorrentSettings(**data.get("utorrent", {})),
             rtorrent=RtorrentSettings(**data.get("rtorrent", {})),
+            builtin=BuiltinSettings(**data.get("builtin", {})),
             indexers=indexers_from(data),
             indexer_hub=IndexerHubSettings(**data.get("indexer_hub", {})),
             usenet_clients=[UsenetClientSettings(**c) for c in data.get("usenet_clients", [])],
@@ -548,6 +564,14 @@ class Settings:
         else:
             result.ensure_profiles()
         return result
+
+
+def _profile_to_json(profile: ClientProfile) -> dict[str, object]:
+    """Without `builtin` for the others: an earlier version refuses a name it does not know."""
+    data = asdict(profile)
+    if not profile.builtin:
+        del data["builtin"]
+    return data
 
 
 def _folder_to_json(f: LibraryFolder) -> dict[str, object]:
