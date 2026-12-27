@@ -656,3 +656,26 @@ def test_delayed_select_all_uses_the_latest_selection_intent(torrent_selection_p
     for command in commands:
         assert len(command["keys"]) == len(expected)
         assert set(command["keys"]) == expected
+
+
+@pytest.mark.parametrize("width", [390, 630, 1500])
+def test_ticking_leaves_the_rows_under_the_finger(torrent_selection_panel, width):
+    """The commands of a selection can take more lines than the search bar did, and more again
+    with a second torrent: the rows stay where they are."""
+    page, panel, *_ = torrent_selection_panel
+    page.set_viewport_size({"width": width, "height": 800})
+    page.wait_for_timeout(500)
+    rows = panel.locator("#list-rows tr[data-row]")
+    row = rows.filter(has_text="Book 0003")
+
+    def place() -> float:
+        return row.evaluate("(e) => e.getBoundingClientRect().top")
+
+    before = place()
+    for name in ("Book 0003", "Book 0004"):
+        rows.filter(has_text=name).locator("input").check()
+        page.wait_for_timeout(200)
+        assert abs(place() - before) <= 1
+    panel.locator("#clear-selection").click()
+    page.wait_for_timeout(200)
+    assert abs(place() - before) <= 1

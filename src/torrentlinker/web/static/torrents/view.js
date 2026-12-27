@@ -186,7 +186,7 @@ function statusLine() {
 // What the page shows around the rows; while it stays the same, a refresh only touches the rows.
 const frameKey = () =>
   JSON.stringify([lang, theme, client, scenario, scenario === "normal" ? "" : lastError, cols, filters, metrics, sizeUnits, sortKey, sortDir, listUi, unreg.on, repl.on, gone.on, selected.size, !!pendingSelection, everyMatch(), snapshot.categories, snapshot.trackers, snapshot.tags, snapshot.total]);
-let paintedKey = "";
+let paintedKey = "", pickedCount = 0;
 function refreshPage() {
   if (!$("list-rows") || frameKey() !== paintedKey) return render();
   // Typing sets the search at once; another page or « Effacer les filtres » can change it too.
@@ -226,6 +226,7 @@ function paint() {
   bind();
   if (listUi.detail) inspect();
   paintedKey = frameKey();
+  pickedCount = selected.size;
 }
 function showDetail(open) {
   listUi.detail = open;
@@ -655,7 +656,9 @@ function render() {
   const top = window.scrollY,
     scroller = document.querySelector(".table-scroll"),
     scrollTop = scroller?.scrollTop || 0,
-    scrollLeft = scroller?.scrollLeft || 0;
+    scrollLeft = scroller?.scrollLeft || 0,
+    place = scroller?.getBoundingClientRect().top,
+    picked = pickedCount;
   const expanded = document.querySelector(".metric-filters")?.open;
   const active = document.activeElement,
     id = active?.id,
@@ -673,7 +676,9 @@ function render() {
     document.querySelector(".metric-filters").open = expanded;
   const next = document.querySelector(".table-scroll");
   if (next) {
-    next.scrollTop = scrollTop;
+    // The commands of a selection take more lines than the search: the rows stay under the finger.
+    const moved = scroller && picked !== pickedCount ? next.getBoundingClientRect().top - place : 0;
+    next.scrollTop = scrollTop + moved;
     next.scrollLeft = scrollLeft;
   }
   window.scrollTo(0, top);
