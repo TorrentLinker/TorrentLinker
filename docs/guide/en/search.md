@@ -98,4 +98,4 @@ When c411 explicitly reports that a torrent is unavailable for download, Torrent
 
 ## XXX searches
 
-With **Show XXX content** on, XXX results come through your signed-in c411 session, by way of the browser companion, and through Torznab otherwise. Update the companion extension from **Settings → Companion** (reload it in your browser). Keep a c411 tab open. The first read can take about 30 seconds.
+With **Show XXX content** on, XXX results come through your [c411 session](companion.md), and through Torznab otherwise. The first read can take about 30 seconds.

@@ -20,6 +20,13 @@ function c411SessionCard(form) {
   const client = environment.client_id;
   const draw = (s) => {
     if (!card.isConnected || client !== environment.client_id) return;
+    const tabbed = companionTab();
+    c411Known = s;
+    if (tabbed !== companionTab()) {
+      const fresh = element("div");
+      connectionTabBar(fresh);
+      form.querySelector(".conn-tabs").replaceWith(fresh.firstChild);
+    }
     const again = () => c411SessionDialog(draw);
     const line = element("p", undefined, "test-result");
     line.setAttribute("role", "status");
@@ -32,7 +39,9 @@ function c411SessionCard(form) {
       acts.append(
         renew,
         button(say("Sign out", "Se déconnecter"), async () => {
-          if (confirm(say("Sign out? Comments, votes and messages wait until you sign in again.", "Se déconnecter ? Les commentaires, votes et messages attendront votre prochaine connexion.")))
+          if (confirm(s.extension
+            ? say("Sign out? The browser extension takes over.", "Se déconnecter ? L’extension du navigateur prend le relais.")
+            : say("Sign out? Comments, votes and messages wait until you sign in again.", "Se déconnecter ? Les commentaires, votes et messages attendront votre prochaine connexion.")))
             draw(await c411Session("sign-out"));
         }),
       );
@@ -58,13 +67,55 @@ function c411SessionCard(form) {
     box.onchange = () => guard(async () => draw(await c411Session("warn", { enabled: box.checked })));
     words.append(" ", infoNode(say("c411 ends every session after 7 days, even when it is used. Signing in again takes a minute.", "c411 termine chaque session au bout de 7 jours, même si elle sert. Se reconnecter prend une minute.")));
     warn.append(box, words);
-    body.replaceChildren(line, warn, acts);
+    const files = element("label", undefined, "settings-check"),
+      pick = element("input"),
+      about = element("span", say("Download .torrent files with my c411 session", "Télécharger les .torrent avec ma session c411"));
+    pick.type = "checkbox";
+    pick.checked = s.downloads;
+    pick.disabled = s.state !== "on";
+    pick.setAttribute("aria-label", about.textContent);
+    pick.onchange = () => guard(async () => draw(await c411Session("downloads", { enabled: pick.checked })));
+    about.append(" ", infoNode(say("If c411 refuses the session, these downloads stop. They never fall back to the API key.", "Si c411 refuse la session, ces téléchargements s’arrêtent. Ils ne passent jamais par la clé API.")));
+    files.append(pick, about);
+    body.replaceChildren(line, warn, files, acts);
+    if (s.extension) {
+      const old = element("div", undefined, "session-old");
+      if (s.state === "on")
+        old.append(
+          element("p", say("The browser extension is no longer used. You can remove it.", "L’extension du navigateur ne sert plus. Vous pouvez la retirer.")),
+          button(say("Remove the extension", "Retirer l’extension"), () => removeExtension(draw)),
+        );
+      else if (!s.missing)
+        old.append(element("p", say("For now your browser extension does this work. Sign in here and TorrentLinker takes over.", "Pour l’instant, l’extension de votre navigateur fait ce travail. Connectez-vous ici et TorrentLinker prend le relais.")));
+      if (old.firstChild) body.append(old);
+    }
     if (s.missing)
       body.append(element("p", s.missing === "kernel"
         ? say("The sign-in window needs a Linux 6.12 kernel or newer on this server. The browser extension still works.", "La fenêtre de connexion demande un noyau Linux 6.12 ou plus récent sur ce serveur. L’extension navigateur fonctionne toujours.")
         : say("The sign-in window needs Chromium and TigerVNC on the server. The Docker image has both.", "La fenêtre de connexion demande Chromium et TigerVNC sur le serveur. L’image Docker contient les deux."), "muted"));
   };
   queueMicrotask(() => guard(async () => draw(await c411Session("state"))));
+}
+// Unpairs the extension here; only the browser can delete it.
+function removeExtension(draw) {
+  const { dialog, form } = aDialog(say("Remove the extension", "Retirer l’extension"));
+  const steps = element("ol", undefined, "session-steps"),
+    acts = element("div", undefined, "settings-actions");
+  steps.append(
+    element("li", say("TorrentLinker unpairs it. Your c411 session stays open.", "TorrentLinker la dissocie. Votre session c411 reste ouverte.")),
+    element("li", say("In your browser, right-click the TorrentLinker extension’s icon, then remove it.", "Dans votre navigateur, faites un clic droit sur l’icône de l’extension TorrentLinker, puis supprimez-la.")),
+  );
+  acts.append(
+    button(say("Unpair", "Dissocier"), async () => {
+      const s = await c411Session("unpair");
+      dialog.close();
+      draw(s);
+      return say("Extension unpaired", "Extension dissociée");
+    }, "primary"),
+    button(say("Cancel", "Annuler"), () => dialog.close()),
+  );
+  form.onsubmit = (event) => event.preventDefault();
+  form.append(steps, acts);
 }
 function c411SessionDialog(done) {
   const { dialog, form } = aDialog(say("Sign in to c411", "Se connecter à c411"));

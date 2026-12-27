@@ -92,4 +92,4 @@ Lorsque c411 indique explicitement qu’un torrent n’est pas disponible au té
 
 ## Recherches XXX
 
-Avec **Afficher le contenu XXX** activé, les résultats XXX passent par votre session c411 connectée, via l’extension navigateur, et par Torznab sinon. Mettez l’extension à jour depuis **Paramètres → Extension** (rechargez-la dans votre navigateur). Gardez un onglet c411 ouvert. La première lecture peut prendre environ 30 secondes.
+Avec **Afficher le contenu XXX** activé, les résultats XXX passent par votre [session c411](companion.md), et par Torznab sinon. La première lecture peut prendre environ 30 secondes.

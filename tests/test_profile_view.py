@@ -52,7 +52,9 @@ def test_profile_is_first_desktop_tab_and_shows_api_and_companion(
     )
     assert "124" in js(qtbot, view, "document.querySelector('#profile-zen').textContent")
     wait_js(
-        qtbot, view, "document.querySelector('#profile-seeding').textContent.includes('Connect')"
+        qtbot,
+        view,
+        "document.querySelector('#profile-seeding').textContent.includes('Sign in to c411')",
     )
     from tests.settings_support import service_view
 
@@ -115,7 +117,9 @@ def test_profile_is_first_desktop_tab_and_shows_api_and_companion(
     workspace.disconnect()
     view.show_state(workspace.state())
     wait_js(
-        qtbot, view, "document.querySelector('#profile-seeding').textContent.includes('Connect')"
+        qtbot,
+        view,
+        "document.querySelector('#profile-seeding').textContent.includes('Sign in to c411')",
     )
 
 

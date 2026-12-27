@@ -89,6 +89,7 @@ main,
   }
   #settings-navigation {
     display: flex;
+    position: static;
     overflow: auto;
     padding: 3px 0 8px;
   }

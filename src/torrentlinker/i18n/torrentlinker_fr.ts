@@ -2141,8 +2141,8 @@ Vérifiez que le disque ou le partage réseau est accessible, puis relancez l’
     </message>
     <message>
         <location filename="../gui/errors.py" line="47"/>
-        <source>The c411 session download stopped: {0} Check Settings → Companion. It never falls back to your API key.</source>
-        <translation>Le téléchargement par session c411 s’est arrêté : {0} Vérifiez Paramètres → Extension. Il ne bascule jamais sur votre clé API.</translation>
+        <source>The c411 session download stopped: {0} Check Settings → Connections → c411. It never falls back to your API key.</source>
+        <translation>Le téléchargement par session c411 s’est arrêté : {0} Vérifiez Paramètres → Connexions → c411. Il ne bascule jamais sur votre clé API.</translation>
     </message>
     <message>
         <location filename="../gui/errors.py" line="53"/>

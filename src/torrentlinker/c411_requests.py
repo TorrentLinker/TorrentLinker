@@ -26,7 +26,7 @@ LIST_CRITERIA = ("resolution", "language", "source", "season", "format", "platfo
 FORMATS = ("EPUB", "PDF", "MOBI", "AZW3", "CBZ", "CBR", "FLAC", "MP3", "M4B", "M4A", "OGG", "WAV")
 LANGUAGES = ("MULTI", "VFF", "VFQ", "VF2", "VFI", "VOSTFR", "VF", "VO")
 UNKNOWN_CATEGORY = "Autres"
-NO_COMPANION = "Connect the updated companion and keep a signed-in c411 tab open."
+NO_SESSION = "Sign in to c411 in Settings → Connections first."
 
 
 def norm(text: str) -> str:
@@ -446,14 +446,14 @@ def follow(read: dict, infohash: str, bounty: int, now: float) -> dict | None:
 # The service --------------------------------------------------------------------------------
 
 REFUSALS = {
-    "origin": "Open c411.org in the browser the companion runs in.",
-    "account": "The browser is signed in to another c411 account than the one connected here.",
+    "origin": "c411 could not be opened. Sign in again in Settings → Connections.",
+    "account": "The c411 session belongs to another account than the one connected here.",
     "schema": "c411 answered in a format TorrentLinker does not know.",
     "closed": "c411 refused the proposal: the request is no longer open, or it already has one.",
     "own": "c411 does not accept a proposal on your own request.",
     "unpublished": "This torrent is not published on c411 yet.",
-    "token": "The c411 page gave no token. Reload the c411 tab.",
-    "auth": "Sign in to c411 in the browser the companion runs in.",
+    "token": "c411 gave no token. Try again in a moment.",
+    "auth": "c411 refused the session. Sign in again in Settings → Connections.",
     "permission": "c411 refused the proposal for this account.",
     "rate": "c411 asked to wait before the next call. Try again later.",
     "network": "c411 did not answer. Check the request on c411 before trying again.",

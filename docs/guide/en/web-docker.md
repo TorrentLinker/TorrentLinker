@@ -40,7 +40,7 @@ Without `--build`, Compose uses the published image named by `TL_IMAGE_TAG` (`la
 
 Open `http://localhost:8787` and sign in. The default port binding is host-only. Set `TL_BIND_ADDRESS` to your host's LAN address for LAN access. For remote access, use an HTTPS reverse proxy and `TL_SECURE_COOKIE=1`; that proxy can also replace this password (see [Sign in through a reverse proxy](#sign-in-through-a-reverse-proxy)). Do not expose the plain HTTP port directly to the Internet.
 
-To keep the browser companion updating itself, mount a host folder and set `TL_COMPANION_DIR`, `TL_PUBLIC_URL` and optionally `TL_COMPANION_HOST_DIR`: see [Automatic updates](companion.md#automatic-updates).
+Only if you still use the browser extension: to keep it updating itself, mount a host folder and set `TL_COMPANION_DIR`, `TL_PUBLIC_URL` and optionally `TL_COMPANION_HOST_DIR`: see [Automatic updates](companion.md#automatic-updates).
 
 ## GPU access for streaming
 
@@ -227,7 +227,7 @@ The two modes ignore each other's settings: in proxy mode `TL_WEB_PASSWORD` and 
 Two clients cannot pass the proxy's sign-in, and sign in on their own instead:
 
 - Agents connect to `/mcp`. They are programs, not browsers, so they cannot follow a sign-in page; each request carries the agent token you create, and can revoke, in the Web UI.
-- The browser companion, the extension that reads your c411 session for Profile, uses five paths under `/api/companion/`. It runs in the background and sends no cookies, so it never carries the proxy's session; each request carries the token it received when you paired it from Profile, and must come from the paired extension.
+- The browser extension, needed only when TorrentLinker is not [signed in to c411 itself](companion.md), uses five paths under `/api/companion/`. It runs in the background and sends no cookies, so it never carries the proxy's session; each request carries the token it received when you paired it from Profile, and must come from the paired extension.
 
 To keep them working, route only these paths around the proxy's sign-in: `/mcp` and everything under `/mcp/`, and exactly `/api/companion/pair`, `/api/companion/snapshot`, `/api/companion/disconnect`, `/api/companion/commands` and `/api/companion/result`. Never bypass a wider prefix: a request routed around the sign-in still arrives from the proxy's address, so any other path under `/api/` would treat it as the owner. With basic auth, agents need this bypass, since their `Authorization` header carries their token. Leave out the bypass for a client you do not use.
 
@@ -282,7 +282,7 @@ Open **Settings → Client Paths** to revisit storage: import client folders and
 - **Right now** lists the players watching (title, who, direct or transcoded, current bitrate), your torrent clients (speeds, active and stalled torrents, or "Not responding") and the running tasks, which you can stop.
 - **Indicators** switch between 7 and 30 days. Cards compare with the previous period and draw a trend: library additions, titles watched, peak simultaneous streams, transcoded share, most watched titles, requests fulfilled with their median wait, failed downloads, free space with the days left until full, space freed by cleanup rules. Upload, ratio, c411 buffer and seeding stay on Profile, Community figures on Community and the Catalogue's freshness on Catalogue. Figures that have no history of their own (titles watched, free space, streaming) are recorded from the day you update; until two days exist the card says "Data collected since" that date.
 - **By member** gives each Member's watched hours, requests and streaming bandwidth. The server adds each playing session's bitrate times the time it played to the day's total, so the figure is what was really streamed. A Member only receives their own line; the Owner sees everyone.
-- **Health** lists what needs a look: indexer limits, the c411 session and the companion. Click ⓘ for the explanation. Torrent client problems are shown in Right now, not here.
+- **Health** lists what needs a look: indexer limits and the c411 session, or the browser extension while it does that work. Click ⓘ for the explanation. Torrent client problems are shown in Right now, not here.
 - **History** groups identical jobs ("×48 today"). Filter by **All**, **Failures only** or **Today**; **Details** opens the job's result. A Catalogue refresh only appears here when it failed.
 
 ### Feature switches

@@ -296,7 +296,7 @@ def activity_routes(
             lines.append(
                 {"key": "session", "level": "green", "updated": state.get("api_updated_at")}
             )
-        if state.get("paired"):
+        if state.get("extension_paired") and not workspace.own_session:
             seen = (state.get("companion_seen") or {}).get("version") or ""
             lines.append(
                 {

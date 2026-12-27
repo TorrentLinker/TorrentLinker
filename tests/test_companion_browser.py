@@ -24,6 +24,8 @@ def test_connect_click_pairs_and_syncs_without_extension_confirmation(tmp_path, 
 
     (tmp_path / "server").mkdir()
     app, setup = prepared(tmp_path / "server", monkeypatch)
+    # The extension is paired from its own tab, shown where the sign-in window cannot run.
+    monkeypatch.setattr("torrentlinker.web.c411_session.missing", lambda: "kernel")
     workspace = setup.profile_workspace()
     workspace.refresh(setup.settings.indexer.url, "fake-key")
     with socket.socket() as listener:
@@ -169,6 +171,26 @@ def test_connect_click_pairs_and_syncs_without_extension_confirmation(tmp_path, 
             extension_page.goto(worker.url.replace("background.js", "companion.html"))
             expect(extension_page.locator("#status")).to_contain_text("Connected.", timeout=15000)
             assert workspace.state()["received_at"] > before_restart
+
+            # TorrentLinker signs in to c411 itself: the extension says so, reads nothing more
+            # and offers to delete itself; it works again once the app is signed out.
+            wake = "chrome.alarms.create('companion-commands', {delayInMinutes: 0.001})"
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(type(workspace), "own_session", property(lambda self: True))
+                worker.evaluate(wake)
+                expect(extension_page.locator("#uninstall")).to_be_visible(timeout=15000)
+                expect(extension_page.locator("#working")).to_be_hidden()
+                quiet = len([url for url in reads if "/api/" in url])
+                worker.evaluate("""() => {
+                    const clock = Date.now;
+                    Date.now = () => clock() + 120001;
+                    return chrome.alarms.create('profile-sync', {delayInMinutes: 0.001});
+                }""")
+                extension_page.wait_for_timeout(1500)
+                assert len([url for url in reads if "/api/" in url]) == quiet
+            worker.evaluate(wake)
+            expect(extension_page.locator("#working")).to_be_visible(timeout=15000)
+            expect(extension_page.locator("#replaced")).to_be_hidden()
 
             # A different signed-in browser account must never overwrite the app.
             account["id"] = 99

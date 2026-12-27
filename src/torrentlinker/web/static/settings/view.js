@@ -336,13 +336,18 @@ function box(form, title) {
   form.append(box);
   return fields;
 }
+// The extension's tab: always in the desktop app; in the Web UI only while the extension does the
+// work of the c411 session, or where the sign-in window cannot run.
+let c411Known = null; // the last state of the c411 session
+const companionTab = () =>
+  environment.mode !== "web" || (c411Known ? c411Known.extension_tab : connectionTab === "companion");
 // Connections is one draft saved by one button; its tabs only decide which cards are shown.
 const connectionTabs = () => [
   ["c411", "c411"],
   ["indexers", say("Indexers", "Indexeurs")],
   ["arr", "Imports"],
   ["clients", "Clients"],
-  ["companion", say("Companion", "Compagnon")],
+  ...(companionTab() ? [["companion", say("Companion", "Compagnon")]] : []),
   ["services", "Services"],
   // One tab per newer connection category.
   ["usenet", "Usenet"],
@@ -356,7 +361,7 @@ const connectionTabs = () => [
 let connectionTab = "c411";
 // An older link or saved location to Clients, Indexers or Companion lands on that tab.
 const connectionTabOf = (value) =>
-  ["clients", "indexers", "companion", "usenet", "subtitles", "mediaservers", "metadata", "music"].includes(value) ? value : null;
+  ["c411", "clients", "indexers", "companion", "usenet", "subtitles", "mediaservers", "metadata", "music"].includes(value) ? value : null;
 const hasSecret = (data, key, saved) => Boolean(data[key]) || (saved && data[key] !== "");
 // The tabs stay on one row that scrolls sideways; the selected tab is brought into view, and the
 // arrow keys, Home and End move between tabs (Enter or Space opens the focused one).
@@ -415,6 +420,7 @@ function saveBar(form, group) {
   form.append(actions);
 }
 function connections(form) {
+  if (connectionTab === "companion" && !companionTab()) connectionTab = "c411";
   connectionTabBar(form);
   if (connectionTab === "arr") {
     const root = element("div");
@@ -436,7 +442,13 @@ function connections(form) {
   if (connectionTab === "companion") {
     const root = element("div");
     form.append(root);
-    queueMicrotask(() => guard(() => loadSettingsCompanion(root)));
+    queueMicrotask(() =>
+      guard(async () => {
+        if (environment.mode === "web") c411Known = await c411Session("state");
+        if (companionTab()) await loadSettingsCompanion(root);
+        else if (root.isConnected) render(); // an older link, once signed in
+      }),
+    );
     return;
   }
   const own = { usenet: settingsUsenetClients, subtitles: settingsSubtitles, mediaservers: settingsMediaServers, music: settingsMusic };
@@ -519,6 +531,7 @@ function c411Tab(form) {
       "muted card-note",
     ),
   );
+  if (environment.mode === "web") return; // the account card says it all
   const card = element("section", undefined, "settings-card");
   card.append(element("h3", say("c411 companion", "Compagnon c411")));
   form.append(card);

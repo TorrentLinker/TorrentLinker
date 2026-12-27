@@ -135,7 +135,7 @@ class CompanionDownloads:
             if now - job["created"] > (FINISHED_KEEP if finished else 600):
                 del self.jobs[key]
             elif job["status"] in ("pending", "running") and now > job["expires"]:
-                job.update(status="failed", error="Companion timed out. No automatic retry.")
+                job.update(status="failed", error="c411 did not answer in time. Not repeated.")
                 if job.get("kind") == "fill":
                     job["outcome"] = "uncertain" if job.get("sent_possible") else "refused"
 
@@ -202,13 +202,13 @@ class CompanionDownloads:
                 return self._public(job)
         state = self.state()
         if not state["available"]:
-            raise ValueError("Connect the updated companion and keep a signed-in c411 tab open.")
+            raise ValueError("Sign in to c411 in Settings → Connections first.")
         if self.blocked:
             raise ValueError("c411 refused the session. Check the account and reconnect.")
         if state["retry_after"]:
             raise ValueError(f"c411 requested a wait. Retry after {state['retry_after']} seconds.")
         if sum(j["status"] in ("pending", "running") for j in self.jobs.values()) >= MAX_QUEUE:
-            raise ValueError("The companion download queue is full.")
+            raise ValueError("Too many c411 downloads are waiting. Try again later.")
         if len(self.jobs) >= MAX_HISTORY:
             raise ValueError("Recent test history is full. Wait for older results to expire.")
         now = self.clock()
@@ -233,13 +233,13 @@ class CompanionDownloads:
             raise ValueError("This page cannot be read through the session.")
         state = self.state()
         if not state["available"]:
-            raise ValueError("Connect the updated companion and keep a signed-in c411 tab open.")
+            raise ValueError("Sign in to c411 in Settings → Connections first.")
         if self.blocked:
             raise ValueError("c411 refused the session. Check the account and reconnect.")
         if state["retry_after"]:
             raise ValueError(f"c411 requested a wait. Retry after {state['retry_after']} seconds.")
         if sum(j["status"] in ("pending", "running") for j in self.jobs.values()) >= MAX_QUEUE:
-            raise ValueError("The companion queue is full.")
+            raise ValueError("Too many c411 readings are waiting. Try again later.")
         now = self.clock()
         identifier = secrets.token_hex(16)
         job = dict(
@@ -266,7 +266,7 @@ class CompanionDownloads:
             raise ValueError("Use a torrent info hash, not a URL.")
         state = self.state()
         if not state["available"]:
-            raise ValueError("Connect the updated companion and keep a signed-in c411 tab open.")
+            raise ValueError("Sign in to c411 in Settings → Connections first.")
         if self.blocked:
             raise ValueError("c411 refused the session. Check the account and reconnect.")
         if state["retry_after"]:

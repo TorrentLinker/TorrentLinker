@@ -4,13 +4,13 @@
 
 Use **Seeding** to inspect torrents already in your clients. Use **Plan** to propose what to add next. Building a Plan does not start it.
 
-## Profile and browser companion
+## Profile and c411 session
 
 ![Zen → Profile](../images/en/zen.png)
 
 **Profile** is the first Zen tab on desktop and WebUI. The header shows your
 Class, level, team and membership date, with badges for download access, freeleech
-and how fresh the API and companion data are. Below come your ratio, buffer,
+and how fresh the API and session data are. Below come your ratio, buffer,
 transfer totals, Zen Balance and active seeds; charts of volumes, Zen and ratio;
 progression; Zen earned, spent and estimated from your Torrent Clients; transfer
 accounting with credit; active seeds on c411 against each Torrent Client; and a
@@ -23,13 +23,13 @@ or its key starts a new history. The profile refreshes every two minutes while
 the desktop app is running or the WebUI Profile tab is visible. **Refresh**
 requests an immediate update; errors appear alongside the last successful values.
 
-The optional Chrome, Brave or Edge companion adds active seed count, validated
-uploads, total seed time and transfer statistics. Manage its installation and
-connection in **Settings → Connections → Companion**. That page also offers the optional
+Signing in to c411 adds active seed count, validated uploads, total seed time and
+transfer statistics. Do it in **Settings → Connections → c411**; the desktop app uses the
+browser extension instead (**Connections → Companion**). The same page offers the optional
 **Download .torrent files with my c411 session** setting, which is off by default.
 
-See [Browser companion](companion.md) for installation, remote WebUI setup,
-session downloads, exchanged data, pausing, updates and troubleshooting.
+See [c411 session](companion.md) for signing in, session downloads, the browser
+extension and how to remove it.
 
 ## Zen integration
 

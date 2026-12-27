@@ -20,6 +20,8 @@ def test_profile_first_pair_snapshot_disconnect_browser(tmp_path, monkeypatch):
     from playwright.sync_api import expect, sync_playwright
 
     app, setup = prepared(tmp_path, monkeypatch)
+    # The extension is paired from its own tab, shown where the sign-in window cannot run.
+    monkeypatch.setattr("torrentlinker.web.c411_session.missing", lambda: "kernel")
     setup.profile_workspace().refresh(setup.settings.indexer.url, "fake-key")
     from tests.test_community import observation
 

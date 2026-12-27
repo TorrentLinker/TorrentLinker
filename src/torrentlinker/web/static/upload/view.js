@@ -919,7 +919,7 @@ function proposalStep(i) {
 }
 function c411View() {
   if (!c411.companion)
-    return `<section class="panel"><div class="c411off"><div class="row"><b>${t("Connectez le compagnon pour lire les demandes c411", "Connect the companion to read c411 requests")}</b>${infoBtn("Le compagnon lit c411 avec votre session, en lecture seule. Rien n’est modifié sur c411.", "The companion reads c411 with your session, read-only. Nothing is changed on c411.")}</div><button class="primary" data-c411="connect">${t("Connecter le compagnon", "Connect the companion")}</button></div></section>`;
+    return `<section class="panel"><div class="c411off"><div class="row"><b>${t("Connectez-vous à c411 pour lire les demandes", "Sign in to c411 to read the requests")}</b>${infoBtn("TorrentLinker lit c411 avec votre session, en lecture seule. Rien n’est modifié sur c411.", "TorrentLinker reads c411 with your session, read-only. Nothing is changed on c411.")}</div><button class="primary" data-c411="connect">${t("Se connecter à c411", "Sign in to c411")}</button></div></section>`;
   const rows = c411.requests, fit = rows.filter(reqFit_).length, ign = rows.filter((r) => r.ignored).length;
   const q = reqQuery.toLowerCase();
   const cats = ["all", ...[...new Set(rows.map((r) => r.cat))]];
@@ -927,11 +927,11 @@ function c411View() {
   const sorter = { prime: (a, b) => b.bounty - a.bounty, votes: (a, b) => b.votes - a.votes, recent: (a, b) => b.created - a.created }[reqSort];
   const live = pool.filter((r) => !reqFit || reqFit_(r)).sort(sorter), rest = reqFit ? pool.filter((r) => !reqFit_(r)).sort(sorter) : [];
   const mins = Math.max(0, Math.round((Date.now() / 1000 - c411.read_at) / 60));
-  return `<section class="panel"><div class="tools"><div class="c411head row between"><div><b>${fit} ${t("à remplir avec votre Bibliothèque", "can be filled from your Library")}</b> <span class="muted">· ${c411.open_total} ${t("ouvertes sur c411", "open on c411")}</span></div><div class="row"><small>${!c411.read_at ? t("Pas encore lu", "Not read yet") : mins ? t("Lu via le compagnon il y a ", "Read through the companion ") + mins + t(" min", " min ago") : t("Lu à l’instant via le compagnon", "Read just now through the companion")}</small>${infoBtn("Le compagnon lit c411 avec votre session, en lecture seule. Rien n’est modifié sur c411.", "The companion reads c411 with your session, read-only. Nothing is changed on c411.")}<button data-c411="refresh">${t("Actualiser", "Refresh")}</button></div></div>
+  return `<section class="panel"><div class="tools"><div class="c411head row between"><div><b>${fit} ${t("à remplir avec votre Bibliothèque", "can be filled from your Library")}</b> <span class="muted">· ${c411.open_total} ${t("ouvertes sur c411", "open on c411")}</span></div><div class="row"><small>${!c411.read_at ? t("Pas encore lu", "Not read yet") : mins ? t("Lu sur c411 il y a ", "Read on c411 ") + mins + t(" min", " min ago") : t("Lu à l’instant sur c411", "Read on c411 just now")}</small>${infoBtn("TorrentLinker lit c411 avec votre session, en lecture seule. Rien n’est modifié sur c411.", "TorrentLinker reads c411 with your session, read-only. Nothing is changed on c411.")}<button data-c411="refresh">${t("Actualiser", "Refresh")}</button></div></div>
 <label class="sr" for="c411-search">${t("Rechercher", "Search")}</label><input class="search" id="c411-search" placeholder="${t("Rechercher une demande…", "Search a request…")}" value="${esc(reqQuery)}">
 <div class="chips">${cats.map((c) => `<button class="chip ${reqCat === c ? "on" : ""}" data-c411="cat:${esc(c)}">${c === "all" ? t("Toutes", "All") : esc(c)}</button>`).join("")}</div>
 <div class="c411bar row between"><div class="chips">${[["prime", t("Prime", "Bounty")], ["votes", t("Votes", "Votes")], ["recent", t("Récentes", "Newest")]].map(([k, l]) => `<button class="chip ${reqSort === k ? "on" : ""}" data-c411="sort:${k}">${l}</button>`).join("")}</div><button class="switch ${reqFit ? "on" : ""}" role="switch" aria-checked="${reqFit}" data-c411="fit"><i></i>${t("Seulement celles que je peux remplir", "Only those I can fill")}</button></div></div>
-${c411Reading ? `<div class="empty">${t("Lecture des demandes via le compagnon…", "Reading the requests through the companion…")}</div>` : ""}
+${c411Reading ? `<div class="empty">${t("Lecture des demandes sur c411…", "Reading the requests on c411…")}</div>` : ""}
 <div class="listhead"><span>${t("Demandes ouvertes", "Open requests")}</span><span>${ign ? `<button class="linkbtn" data-c411="restore">${ign} ${t("ignorée(s) · rétablir", "ignored · restore")}</button>` : ""}</span></div>
 ${live.map(requestRow).join("") || `<div class="empty">${t("Aucune demande pour ce filtre.", "No request for this filter.")}</div>`}
 ${rest.length ? `<div class="listhead"><span>${t("Déjà couvertes", "Already covered")}</span></div>${rest.map(requestRow).join("")}` : ""}
@@ -949,8 +949,8 @@ async function requestAction(code, e) {
   else if (k === "sort") reqSort = v;
   else if (k === "fit") reqFit = !reqFit;
   else if (k === "connect") {
-    if (mode === "web") parent.location.hash = "#/setup/companion";
-    else toast(t("Ouvrez Réglages → Connexions → Compagnon.", "Open Settings → Connections → Companion."));
+    if (mode === "web") parent.location.hash = "#/setup/c411";
+    else toast(t("Ouvrez Paramètres → Connexions → c411.", "Open Settings → Connections → c411."));
     return;
   }
   else if (k === "refresh") { await readRequests(); return; }
@@ -967,14 +967,14 @@ async function requestAction(code, e) {
 }
 
 const loadC411 = async (body = {}) => ({ companion: true, requests: [], open_total: 0, read_at: 0, ...(await api("c411-requests", body)) });
-// Read c411's open requests again through the companion (one slow call: the companion pages through them).
+// Read c411's open requests again (one slow call: it pages through them).
 async function readRequests() {
   c411Reading = true;
   c411Tried = true;
   render();
   try {
     c411 = await loadC411({ refresh: true });
-    toast(t("Demandes relues via le compagnon.", "Requests read again through the companion."));
+    toast(t("Demandes relues sur c411.", "Requests read again on c411."));
   } catch (e) {
     toast(e.message, "bad");
   } finally {

@@ -1,4 +1,5 @@
-#c411-session .settings-check { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+#c411-session .settings-check { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; margin: 12px 0; }
+#c411-session .settings-check input { margin-top: 5px; }
 .session-window { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 12px 0; }
 .session-address { padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 dialog.session-dialog { padding: 14px; width: min(720px, calc(100vw - 16px)); max-width: none; height: min(760px, calc(100dvh - 16px)); max-height: none; overflow: hidden; }
@@ -10,3 +11,6 @@ dialog.session-dialog { padding: 14px; width: min(720px, calc(100vw - 16px)); ma
 .session-page img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
 .session-page img[hidden] { display: none; }
 .session-keys { position: absolute; bottom: 0; left: 0; width: 1px !important; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+.session-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.session-old p { margin: 0; flex: 1 1 240px; }
+.session-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }

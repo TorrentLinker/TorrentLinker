@@ -23,6 +23,79 @@ pytestmark = [
 
 
 @pytest.mark.parametrize("phone", [False, True])
+def test_leaving_the_extension(ready, stand_ins, monkeypatch, phone):  # noqa: F811
+    """The old extension's tab leads to the sign-in; signed in, the card offers to remove it."""
+    from fastapi.testclient import TestClient
+    from playwright.sync_api import expect, sync_playwright
+
+    from tests.test_companion_downloads import pair
+
+    app, _, workspace = ready
+    pair(TestClient(app))
+    with socket.create_server(("127.0.0.1", 0)) as door:
+        port = door.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error"))
+        thread = threading.Thread(target=server.run, args=([door],), daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch()
+                size = {"width": 390, "height": 844} if phone else {"width": 1366, "height": 900}
+                context = browser.new_context(
+                    viewport=size, locale="fr-FR", is_mobile=phone, has_touch=phone
+                )
+                page, errors = context.new_page(), []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(f"http://127.0.0.1:{port}/")
+                page.locator("#login-form input[type=password]").fill("test-password-long")
+                page.locator("#login-form button.primary").click()
+                page.locator("#login-form").wait_for(state="hidden")
+                page.evaluate("location.hash = '#/setup/companion'")  # an older link
+                panel = page.frame_locator("#settings-frame")
+                tab = panel.get_by_role("tab", name="Compagnon")
+                leaving = panel.get_by_text("Cette extension n’est plus nécessaire")
+                expect(leaving).to_be_visible(timeout=15000)
+                panel.get_by_role("button", name="Se connecter à c411").click()
+                card = panel.locator("#c411-session")
+                expect(card).to_contain_text("Pour l’instant, l’extension de votre navigateur")
+                expect(tab).to_have_count(1)
+                expect(card.get_by_role("checkbox", name="Télécharger")).to_be_disabled()
+                if phone:  # the section buttons stay above the page, never over it
+                    nav = panel.locator("#settings-navigation")
+                    assert nav.evaluate("e => getComputedStyle(e).position") == "static"
+                workspace.session.sign_in("sess-0123456789")
+                panel.locator("#settings-navigation").get_by_role(
+                    "button", name="Connexions", exact=True
+                ).click()
+                expect(card.get_by_role("status")).to_contain_text("Connecté en tant que")
+                expect(tab).to_have_count(0)
+                box = card.get_by_role("checkbox", name="Télécharger")
+                box.uncheck()
+                expect(box).not_to_be_checked()
+                deadline = time.monotonic() + 5
+                while workspace.session_downloads and time.monotonic() < deadline:
+                    page.wait_for_timeout(50)
+                assert not workspace.session_downloads
+                if shots := os.getenv("TL_SHOTS"):
+                    page.screenshot(path=f"{shots}/leaving-{'phone' if phone else 'laptop'}.png")
+                card.get_by_role("button", name="Retirer l’extension").click()
+                panel.get_by_role("button", name="Dissocier", exact=True).click()
+                expect(card.get_by_role("button", name="Retirer l’extension")).to_have_count(0)
+                expect(card.get_by_role("status")).to_contain_text("Connecté en tant que")
+                assert not workspace.extension_paired and workspace.session.active
+                # The older link now leads to the account card.
+                page.evaluate("location.hash = '#/zen'")
+                page.evaluate("location.hash = '#/setup/companion'")
+                expect(card).to_be_visible(timeout=15000)
+                expect(tab).to_have_count(0)
+                assert errors == []
+                browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+
+
+@pytest.mark.parametrize("phone", [False, True])
 def test_signing_in_and_out_from_the_card(ready, stand_ins, monkeypatch, phone):  # noqa: F811
     from playwright.sync_api import expect, sync_playwright
 

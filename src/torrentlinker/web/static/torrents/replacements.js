@@ -83,7 +83,7 @@ function replRow(r, now) {
   </li>`;
 }
 function replEmptyText(d) {
-  if (!d.companion && !d.read_at) return t("Connectez le companion et gardez un onglet c411 ouvert pour lire vos notifications.", "Connect the companion and keep a c411 tab open to read your notifications.");
+  if (!d.companion && !d.read_at) return t("Connectez-vous à c411 pour lire vos notifications.", "Sign in to c411 to read your notifications.");
   if (!d.read_at) return t("Vos notifications c411 n’ont pas encore été lues. Appuyez sur Actualiser.", "Your c411 notifications have not been read yet. Press Refresh.");
   return t("Aucun remplacement à traiter.", "No replacement to handle.");
 }

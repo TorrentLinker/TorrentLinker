@@ -24,7 +24,7 @@ GUIDES = (
     ("media", "media", "Médias", "Media"),
     ("zen", "zen", "Zen et Plans", "Zen and Plans"),
     ("community", "community", "Communauté", "Community"),
-    ("companion", "companion", "Extension navigateur", "Browser companion"),
+    ("companion", "companion", "Session c411", "c411 session"),
     ("upload", "upload", "Préparer un upload", "Prepare an Upload"),
     ("upload-categories", "upload-categories", "Règles des uploads", "Upload category rules"),
     ("donnees", "data", "Données et dépannage", "Data and troubleshooting"),

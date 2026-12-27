@@ -174,6 +174,6 @@ def test_a_fill_without_a_paired_companion_is_refused_before_anything_is_queued(
 ):
     app, setup = prepared(tmp_path, monkeypatch)
     with TestClient(app):
-        with pytest.raises(SessionFetchError, match="companion"):
+        with pytest.raises(SessionFetchError, match="Sign in to c411"):
             setup.profile_workspace().fill_request(4821, HASH)
         assert OWNER  # the owner header is only needed once paired

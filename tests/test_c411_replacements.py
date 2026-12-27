@@ -284,7 +284,7 @@ def test_reading_is_incremental_and_keeps_the_account_and_the_read_time(tmp_path
 def test_a_read_needs_the_companion_and_a_failed_one_keeps_what_was_held(tmp_path):
     store = Store(tmp_path / "state.db")
     reader = cr.Replacements(store, Session(paired=False), lambda: NOW)
-    with pytest.raises(ValueError, match="companion"):
+    with pytest.raises(ValueError, match="Sign in to c411"):
         reader.read()
     session = Session([[FULL_DELETED]])
     reader = cr.Replacements(store, session, lambda: NOW)
@@ -443,7 +443,7 @@ def test_without_a_paired_companion_the_list_says_so_and_a_refresh_is_refused(op
     service = workspace(operations, paired=False)
     state = service.request("replacements", {})
     assert state["companion"] is False and state["items"] == []
-    with pytest.raises(ValueError, match="companion"):
+    with pytest.raises(ValueError, match="Sign in to c411"):
         service.request("replacement-refresh", {})
 
 

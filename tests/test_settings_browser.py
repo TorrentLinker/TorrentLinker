@@ -26,6 +26,8 @@ def test_connection_drafts_survive_section_changes_and_failed_save(
 
     config, setup, client, _ = prepared(tmp_path)
     monkeypatch.setattr(client, "check", lambda: "fixture-client", raising=False)
+    # The extension is paired from its own tab, shown where the sign-in window cannot run.
+    monkeypatch.setattr("torrentlinker.web.c411_session.missing", lambda: "kernel")
     setup.configured = configured
     if not configured:
         setup.marker.unlink(missing_ok=True)

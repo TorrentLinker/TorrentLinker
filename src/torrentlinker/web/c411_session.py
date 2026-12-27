@@ -29,7 +29,7 @@ class Inputs(BaseModel):
     events: list[dict[str, Any]] = Field(max_length=200)
 
 
-class Warn(BaseModel):
+class Switch(BaseModel):
     enabled: bool
 
 
@@ -43,7 +43,19 @@ def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
     window = LoginWindow(lambda *found: held().sign_in(*found))
 
     def state() -> dict[str, Any]:
-        return {**held().state(), **window.state(), "missing": missing()}
+        workspace, lacking = setup.profile_workspace(), missing()
+        with workspace.lock:
+            on, extension = workspace.own_session, workspace.extension_paired
+            downloads = workspace.session_downloads
+        return {
+            **held().state(),
+            **window.state(),
+            "missing": lacking,
+            "downloads": downloads,
+            "extension": extension,
+            # The extension's own tab stays only while it does the work, or has to.
+            "extension_tab": not on and (extension or bool(lacking)),
+        }
 
     @app.get("/api/c411-session")
     def session_state() -> dict[str, Any]:
@@ -80,8 +92,21 @@ def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
         return state()
 
     @app.post("/api/c411-session/warn")
-    def session_warn(body: Warn) -> dict[str, Any]:
+    def session_warn(body: Switch) -> dict[str, Any]:
         held().set_warn(body.enabled)
+        return state()
+
+    @app.post("/api/c411-session/downloads")
+    def session_downloads(body: Switch) -> dict[str, Any]:
+        try:
+            setup.profile_workspace().set_session_downloads(body.enabled)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        return state()
+
+    @app.post("/api/c411-session/unpair")
+    def session_unpair() -> dict[str, Any]:
+        setup.profile_workspace().disconnect()  # the extension only: the session goes on
         return state()
 
     @app.post("/api/c411-session/sign-out")

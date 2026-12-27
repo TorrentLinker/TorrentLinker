@@ -10,12 +10,12 @@ Captures de l’interface française en thème sombre, avec des données d’exe
 
 ![Zen → Profil](../images/zen.png)
 
-## Profil et extension navigateur
+## Profil et session c411
 
 **Profil** est le premier onglet Zen sur le bureau et dans l'interface web.
 L'en-tête présente la Classe, le niveau, l'équipe et la date d'inscription, avec des
 badges pour l'accès au téléchargement, le freeleech et la fraîcheur des données API
-et de l'extension. Suivent le ratio, le tampon, les transferts, le solde Zen et les
+et de la session. Suivent le ratio, le tampon, les transferts, le solde Zen et les
 seeds actifs ; les graphiques des volumes, du Zen et du ratio ; la progression ; le
 Zen gagné, dépensé et estimé depuis vos clients torrent ; la comptabilité des
 transferts avec le crédit ; les seeds actifs sur c411 comparés à chaque client
@@ -29,15 +29,14 @@ s'actualise toutes les deux minutes lorsque l'application de bureau est ouverte 
 que le Profil web est visible. **Actualiser** permet une mise à jour immédiate ; les
 erreurs restent affichées à côté des dernières valeurs reçues.
 
-L'extension facultative pour Chrome, Brave ou Edge ajoute les seeds actifs, les
-uploads validés, la durée totale de seed et les statistiques de transfert. Gérez
-son installation et sa connexion dans **Paramètres → Extension** sur le bureau,
-ou **Paramètres → Connexions → Compagnon** dans l'interface web. Cette page propose aussi
+Se connecter à c411 ajoute les seeds actifs, les uploads validés, la durée totale de
+seed et les statistiques de transfert. Faites-le dans **Paramètres → Connexions → c411** ;
+l'application de bureau utilise plutôt l'extension navigateur (**Connexions → Compagnon**).
+La même page propose aussi
 **Télécharger les .torrent avec ma session c411**, désactivé par défaut.
 
-Consultez [Extension navigateur](companion.md) pour l'installation, la WebUI
-distante, les téléchargements par session, les données échangées, la pause,
-les mises à jour et le dépannage.
+Consultez [Session c411](companion.md) pour la connexion, les téléchargements par
+session, l'extension navigateur et la façon de la retirer.
 
 ## Intégration Zen
 

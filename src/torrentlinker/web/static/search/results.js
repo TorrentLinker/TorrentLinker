@@ -266,13 +266,13 @@ function renderFacets() {
   host.replaceChildren();
   if (!SS.native) return;
   if (SS.adultNote) {
-    // XXX through Torznab: c411's own filters need the signed-in companion.
+    // XXX through Torznab: c411's own filters need the c411 session.
     host.append(
       element(
         "p",
         say(
-          "Connect the extension for XXX filters",
-          "Connectez l'extension pour les filtres XXX",
+          "Sign in to c411 for XXX filters",
+          "Connectez-vous à c411 pour les filtres XXX",
         ),
         "muted",
       ),

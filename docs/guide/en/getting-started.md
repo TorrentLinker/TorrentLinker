@@ -55,7 +55,7 @@ Use the section’s **Save** button after editing. ReleaseScore has its own **Sa
 | Tune video preferences and equipment | ReleaseScore | Profiles, equipment and the score Media's tracker rows require |
 | Set seed hours, disk reserve and Zen assumptions | Zen | These are estimates used by Plans, not tracker account changes |
 | Set up a model for chat | Assistant | Test the selected provider before starting a conversation |
-| Pair the browser extension | Connections → Companion | The paired status appears after following the connection steps |
+| Sign in to c411 | Connections → c411 | The **c411 account** card says until when you are signed in (desktop app: Connections → Companion) |
 
 ![Download Folder settings for the selected client](../images/en/settings-downloads.png)
 

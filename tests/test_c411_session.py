@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_companion_downloads import pair
+from tests.test_web_jobs import login
 from tests.test_web_profile import OWNER, prepared, snapshot
 from tests.torrents import make_torrent
 from torrentlinker import c411_session as module
@@ -458,6 +459,49 @@ def test_the_extension_gets_no_work_while_the_app_is_signed_in(ready, site):
         ext = pair(browser)
         workspace.session.sign_out()
         assert ask("actions-demand")["collect"] is True
+
+
+def test_the_card_leads_away_from_the_extension(ready, monkeypatch):
+    from torrentlinker.web import c411_session as routes
+
+    app, _, workspace = ready
+    monkeypatch.setattr(routes, "missing", lambda: "")
+    with TestClient(app) as browser:
+
+        def card(action="", **body):
+            path = "/api/c411-session" + (f"/{action}" if action else "")
+            answer = browser.post(path, headers=OWNER, json=body) if action else browser.get(path)
+            assert answer.status_code == 200, answer.text
+            return {k: answer.json()[k] for k in ("extension", "extension_tab", "downloads")}
+
+        def demand():
+            path = "/api/companion/actions-demand"
+            return browser.post(path, headers=ext, json={"accountId": "42"}).json()
+
+        login(browser)
+        # Nobody has ever paired it: its tab is not offered, unless the window cannot run.
+        assert card() == {"extension": False, "extension_tab": False, "downloads": False}
+        refused = browser.post("/api/c411-session/downloads", headers=OWNER, json={"enabled": True})
+        assert refused.status_code == 409 and "Sign in to c411" in refused.json()["detail"]
+        monkeypatch.setattr(routes, "missing", lambda: "kernel")
+        assert card()["extension_tab"] is True
+        monkeypatch.setattr(routes, "missing", lambda: "")
+
+        ext = pair(browser)
+        assert card()["extension"] and card()["extension_tab"]
+        assert demand()["replaced"] is False and "companion_version" not in demand()
+        browser.post("/api/companion/commands", headers=ext, json={})
+        workspace.session.sign_in(COOKIE)
+        assert card()["extension"] and not card()["extension_tab"]
+        # It learns it on the one call it always makes, with the version that can say so.
+        assert demand()["replaced"] is True and demand()["companion_version"]
+        # Unpairing takes nothing from the session, not even a download under way.
+        job = workspace.downloads.submit(H, "kept", "app")
+        after = card("unpair")
+        assert after == {"extension": False, "extension_tab": False, "downloads": True}
+        assert workspace.session.active and workspace.downloads.get(job["id"], "app")
+        assert card("downloads", enabled=False)["downloads"] is False
+        assert card("downloads", enabled=True)["downloads"] is True
 
 
 def test_another_c411_account_in_settings_forgets_the_session(signed):

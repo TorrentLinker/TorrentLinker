@@ -276,6 +276,8 @@ def test_webui_to_real_extension_and_durable_receipt(tmp_path, monkeypatch):
 
     (tmp_path / "server").mkdir()
     app, setup = prepared(tmp_path / "server", monkeypatch)
+    # The extension is paired from its own tab, shown where the sign-in window cannot run.
+    monkeypatch.setattr("torrentlinker.web.c411_session.missing", lambda: "kernel")
     w = setup.profile_workspace()
     w.refresh(setup.settings.indexer.url, "fake-key")
     # Keep wall-clock progression during browser setup; only offset cooldowns.

@@ -1,7 +1,8 @@
 # Community
 
-Open **Zen → Community** on desktop or WebUI. Install the updated companion from
-Settings → Connections → Companion, pair it, and keep a signed-in c411 tab open. The app/server
+Open **Zen → Community** on desktop or WebUI. Sign in to c411 in
+Settings → Connections → c411 first; the desktop app uses the [browser extension](companion.md)
+instead, with a signed-in c411 tab kept open. The app/server
 must remain running. Uploads are outside this feature.
 
 Your active seeds and writable general/class channels load automatically when you
@@ -24,7 +25,7 @@ General and class channels share one chat budget. Chat messages require at
 least five words; repeated messages are refused. The queue does not create
 positive votes automatically or invent an opinion about downloaded content.
 
-*From beta.53.* **Send now** sends a scheduled entry as soon as the companion is ready, without
+*From beta.53.* **Send now** sends a scheduled entry as soon as c411 is ready, without
 waiting for its slot; c411's daily quota and interval between sends still apply.
 In manual mode you can pause the entire queue. In either mode you can pause an individual entry, move it first, cancel it,
 or edit it. Editing pauses the entry immediately; saving returns it to draft,
@@ -34,7 +35,7 @@ here. Pausing cannot recall a request already sent to c411.
 ![The Community queue with a scheduled entry open and Send now](../images/en/community-waitlist.png)
 
 The waitlist shows timers, site counters, local usage and outcomes. Timers are
-an earliest send time, not an exact appointment: the browser polls about every
+an earliest send time, not an exact appointment: TorrentLinker checks about every
 30 seconds. The site may impose slower timing or refuse a message. Each action
 has a maximum of five/day, adjustable downward. Site and local daily quotas reset at midnight in Europe/Paris,
 including daylight-saving changes. The interval between posts still applies
@@ -42,7 +43,7 @@ across midnight. Other activity on the site can consume the available daily quot
 
 Scheduled items, templates, quotas and receipts survive restarting the app or
 browser. The journal follows the c411 account ID, so changing an API key does
-not reset duplicate checks. A closed browser or disconnected companion leaves
+not reset duplicate checks. Being signed out of c411 leaves
 items waiting. A rate limit preserves the server's requested wait.
 
 If a request might have succeeded but its response is lost, the item becomes
@@ -69,7 +70,7 @@ older operations. Open an entry to inspect its edits, attempts and receipt.
 ## Automatic mode
 
 Open **Automatic mode** above the four Community tabs, then enable
-**Plan automatically** and choose comments, prepared votes and/or chat. Scheduled sending runs automatically. If the site refuses the browser session, the queue waits at least 15 minutes. The companion verifies the account and site limits again before retrying. Set the daily limits and intervals,
+**Plan automatically** and choose comments, prepared votes and/or chat. Scheduled sending runs automatically. If the site refuses the session, the queue waits at least 15 minutes. TorrentLinker verifies the account and site limits again before retrying. Set the daily limits and intervals,
 publication hours and IANA timezone. The planner reserves up to seven days ahead.
 
 Comments use your template; `{titre}` or `{title}` inserts the torrent title.

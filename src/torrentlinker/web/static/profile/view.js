@@ -132,11 +132,11 @@ function showProfileHeader(o, data) {
     h.companion.received_at
       ? [
           h.companion.stale ? "warn" : "ok",
-          `${say("Companion", "Extension")} · ${profileAgo(h.companion.received_at)}`,
+          `${say("c411 session", "Session c411")} · ${profileAgo(h.companion.received_at)}`,
         ]
       : [
           "off",
-          `${say("Companion", "Extension")} · ${h.companion.paired ? say("waiting", "en attente") : say("not connected", "non connectée")}`,
+          `${say("c411 session", "Session c411")} · ${h.companion.paired ? say("waiting", "en attente") : say("not connected", "non connectée")}`,
         ],
   );
   $("profile-badges").replaceChildren(
@@ -904,7 +904,7 @@ function showProfileSeeding(o) {
     }
     body.append(r);
   };
-  const connect = say("Connect the companion", "Connectez l’extension");
+  const connect = say("Sign in to c411", "Connectez-vous à c411");
   if (typeof companion?.active_seeds === "number")
     line([
       [say("Active on c411", "Actifs sur c411")],
@@ -1001,7 +1001,7 @@ function showProfileSeeding(o) {
   host.replaceChildren(
     eyebrow(
       say("Seeding · tracker vs clients", "Seed · tracker et clients"),
-      say("companion", "extension"),
+      say("c411 session", "session c411"),
       "clients",
     ),
     wrap,
@@ -1011,7 +1011,7 @@ function showProfileSeeding(o) {
 
 function showProfileSync(o) {
   const names = {
-    ok: say("API and companion OK", "API et extension OK"),
+    ok: say("API and session OK", "API et session OK"),
     api: say("API only", "API seule"),
     failed: say("Failed", "Échec"),
     none: say("App not running", "Application fermée"),
@@ -1067,7 +1067,7 @@ function showProfileContribution(quotas) {
     host.append(
       element(
         "p",
-        say("Connect the companion", "Connectez l’extension"),
+        say("Sign in to c411", "Connectez-vous à c411"),
         "pf-empty",
       ),
     );
@@ -1192,8 +1192,8 @@ function showZenProfile(data) {
     $("profile-avatar").dataset.token = "";
   }
   $("profile-privacy").textContent = say(
-    "Connect and manage the companion in Settings → Companion. Your login stays in the browser.",
-    "Connectez et gérez l’extension dans Réglages → Extension. Votre session reste dans le navigateur.",
+    "Manage your c411 account in Settings → Connections → c411.",
+    "Gérez votre compte c411 dans Paramètres → Connexions → c411.",
   );
 }
 

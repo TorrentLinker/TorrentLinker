@@ -255,6 +255,10 @@ class ProfileWorkspace:
         return self.session is not None and self.session.active
 
     @property
+    def extension_paired(self) -> bool:
+        return bool(self._pair)
+
+    @property
     def linked(self) -> bool:
         """Something can act on c411 as the owner: this app's own session or the extension."""
         return self.own_session or bool(self._pair)
@@ -487,9 +491,9 @@ class ProfileWorkspace:
     def disconnect(self, tracker_id: str = C411) -> None:
         with self.lock:
             self._code, self._pair = "", None
-            self.downloads.clear()
             self.data.pop("connection", None)
             if not self.own_session:  # they are the session's too
+                self.downloads.clear()
                 self.data.pop("companion", None)
                 self.data.pop("received_at", None)
                 self.data.pop("session_downloads", None)
@@ -509,6 +513,12 @@ class ProfileWorkspace:
                 self.data["companion_seen"] = {"version": version, "at": self.clock()}
                 if known != version:  # a new version is worth a write; the time alone is not
                     self._save()
+        if route == "/api/companion/actions-demand":
+            # The one call an extension makes even without a c411 tab: it learns here that the
+            # app's own session does the work, and says so on its page.
+            if self.own_session:
+                reply = {**reply, "companion_version": bundled_version()}
+            return {**reply, "replaced": self.own_session}
         if route != "/api/companion/snapshot":
             return reply
         return {**reply, "companion_version": bundled_version()}
@@ -688,9 +698,11 @@ class ProfileWorkspace:
     def test_download(self, infohash: str, request_id: str, actor: str = "owner") -> dict[str, Any]:
         with self.lock:
             if not self.linked:
-                raise ValueError("Connect the companion first.")
+                raise ValueError("Sign in to c411 in Settings → Connections first.")
             if not self.session_downloads:
-                raise ValueError("Turn on session downloads in Settings → Companion first.")
+                raise ValueError(
+                    "Turn on session downloads in Settings → Connections → c411 first."
+                )
             return self.downloads.submit(infohash, request_id, actor)
 
     @property
@@ -702,7 +714,7 @@ class ProfileWorkspace:
     def set_session_downloads(self, enabled: bool) -> bool:
         with self.lock:
             if enabled and not self.linked:
-                raise ValueError("Connect the companion first.")
+                raise ValueError("Sign in to c411 in Settings → Connections first.")
             if type(enabled) is not bool:
                 raise ValueError("Use true or false.")
             self.data["session_downloads"] = enabled
@@ -741,7 +753,7 @@ class ProfileWorkspace:
                             fatal=job.get("reason") != "timeout",
                         )
                 if time.monotonic() > deadline:
-                    raise SessionFetchError("The browser did not answer in time.")
+                    raise SessionFetchError("c411 did not answer in time.")
                 time.sleep(0.1)
         except ValueError as error:  # the job expired
             raise SessionFetchError(str(error)) from error
@@ -759,7 +771,7 @@ class ProfileWorkspace:
         """One fixed c411 page through the browser session; blocks. Never uses the API key."""
         with self.lock:
             if not self.linked:
-                raise SessionFetchError("Connect the companion first.")
+                raise SessionFetchError("Sign in to c411 in Settings → Connections first.")
             try:
                 job = self.downloads.submit_read(path)
             except ValueError as error:
@@ -781,7 +793,7 @@ class ProfileWorkspace:
                             int(job.get("retry_after") or 0),
                         )
                 if time.monotonic() > deadline:
-                    raise SessionFetchError("The browser did not answer in time.")
+                    raise SessionFetchError("c411 did not answer in time.")
                 time.sleep(0.1)
         except ValueError as error:  # the job expired
             raise SessionFetchError(str(error)) from error
@@ -798,7 +810,7 @@ class ProfileWorkspace:
         including silence (`uncertain`), is reported and never retried."""
         with self.lock:
             if not self.linked:
-                raise SessionFetchError("Connect the companion first.")
+                raise SessionFetchError("Sign in to c411 in Settings → Connections first.")
             try:
                 job = self.downloads.submit_fill(request_id, infohash)
             except ValueError as error:

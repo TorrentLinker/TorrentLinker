@@ -214,7 +214,7 @@ def make_server(service: AgentService):
         """Fetch ONE .torrent through the paired browser session, validate and discard it.
 
         Requires execute/downloads authority. Uses no API key or Torrent Client.
-        The browser must have the updated companion and a signed-in c411 tab.
+        TorrentLinker must be signed in to c411, itself or through its extension.
         Poll get_companion_download_test for the result; never use this to bypass
         API refusals or claim unlimited capacity. Reuse request_id to avoid duplicates.
         """

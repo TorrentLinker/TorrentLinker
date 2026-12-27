@@ -1,6 +1,8 @@
 const $ = (id) => document.getElementById(id);
 async function update(action = "status") {
   const data = await chrome.runtime.sendMessage({ action });
+  $("replaced").hidden = !data.replaced;
+  $("working").hidden = Boolean(data.replaced);
   if (data.error) {
     $("status").textContent = data.error;
     return;
@@ -19,6 +21,24 @@ async function update(action = "status") {
     : "Pause companion";
   $("forget").disabled = !data.connected;
 }
+// TorrentLinker holds the c411 session itself: this page then only offers to delete the extension.
+const say = (en, fr) => (navigator.language.startsWith("fr") ? fr : en);
+$("replaced-title").textContent = say("TorrentLinker has taken over.", "TorrentLinker a pris le relais.");
+$("replaced-text").textContent = say(
+  "Your c411 account is now connected in TorrentLinker itself. This extension is no longer used and reads nothing on c411.",
+  "Votre compte c411 est maintenant connecté directement dans TorrentLinker. Cette extension ne sert plus et ne lit plus rien sur c411.",
+);
+$("replaced-remove").textContent = say("You can delete it", "Vous pouvez la supprimer");
+$("replaced-status").textContent = say("The browser will ask you to confirm.", "Le navigateur vous demandera de confirmer.");
+$("uninstall").textContent = say("Delete the extension", "Supprimer l’extension");
+$("uninstall").onclick = async () => {
+  await update("disconnect"); // TorrentLinker unpairs it first: once deleted, it can say nothing
+  try {
+    await chrome.management.uninstallSelf({ showConfirmDialog: true });
+  } catch {
+    $("replaced-status").textContent = say("Unpaired. You can delete it later.", "Extension dissociée. Vous pourrez la supprimer plus tard.");
+  }
+};
 $("pause").onclick = () => update("pause");
 $("forget").onclick = () => update("disconnect");
 chrome.storage.onChanged.addListener(() => update());

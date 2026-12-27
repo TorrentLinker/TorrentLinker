@@ -413,9 +413,9 @@ def test_without_the_companion_the_tab_asks_to_connect_it(web):
 
 def test_the_companion_missing_when_reading_is_reported_not_swallowed(web):
     browser, uploads, _ = web
-    uploads.session.fail = SessionFetchError(cr.NO_COMPANION)
+    uploads.session.fail = SessionFetchError(cr.NO_SESSION)
     answer = call(browser, "c411-requests", refresh=True)
-    assert answer.status_code == 400 and "companion" in answer.json()["detail"]
+    assert answer.status_code == 400 and "Sign in to c411" in answer.json()["detail"]
 
 
 def test_prepare_creates_the_ordinary_local_draft_with_the_request_stored_on_it(web):
@@ -589,13 +589,13 @@ def test_a_missing_companion_when_proposing_sends_nothing_and_keeps_the_proposal
     draft = sent_draft(uploads, root, proposal={"state": "published"})
 
     def missing(request_id, infohash):
-        raise SessionFetchError(cr.NO_COMPANION)
+        raise SessionFetchError(cr.NO_SESSION)
 
     uploads.session.fill_request = missing
     refused = call(
         browser, "c411-propose", id=draft["id"], revision=draft["revision"], confirmed=True
     )
-    assert refused.status_code == 400 and "companion" in refused.json()["detail"]
+    assert refused.status_code == 400 and "Sign in to c411" in refused.json()["detail"]
     assert call(browser, "state").json()["drafts"][0]["result"]["proposal"]["state"] == "published"
 
 

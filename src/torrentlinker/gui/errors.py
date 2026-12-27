@@ -68,7 +68,7 @@ def error_text(error: Exception) -> str:
     if isinstance(error, SessionRefused):
         return QCoreApplication.translate(
             "Errors",
-            "The c411 session download stopped: {0} Check Settings → Companion. "
+            "The c411 session download stopped: {0} Check Settings → Connections → c411. "
             "It never falls back to your API key.",
         ).format(str(error))
     if isinstance(error, KeyRefused) and error.scope == "drafts:rw":

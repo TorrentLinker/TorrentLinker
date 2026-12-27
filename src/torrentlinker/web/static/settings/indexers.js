@@ -472,8 +472,8 @@ function drawIndexers(root) {
     element(
       "p",
       say(
-        "c411 is the Tracker, with its own tab for the key, the passkey and the companion; only its search shows here.",
-        "c411 est le tracker, avec son propre onglet pour la clé, le passkey et le compagnon ; ici seule sa recherche s’affiche.",
+        "c411 is the Tracker, with its own tab for the key, the passkey and your account; only its search shows here.",
+        "c411 est le tracker, avec son propre onglet pour la clé, le passkey et votre compte ; ici seule sa recherche s’affiche.",
       ),
       "muted",
     ),

@@ -145,7 +145,7 @@ def test_without_the_companion_the_tab_says_how_to_connect_it(served):
         shell_navigate(page, "torrents")
         panel = page.frame_locator("#torrents-frame")
         panel.locator("#tab-repl").click()
-        expect(panel.locator(".repl-panel")).to_contain_text("Connectez le companion")
+        expect(panel.locator(".repl-panel")).to_contain_text("Connectez-vous à c411")
         expect(panel.get_by_role("button", name="Actualiser")).to_be_disabled()
         assert errors == []
         browser.close()

@@ -1,8 +1,8 @@
 # Communauté
 
-Ouvrez **Zen → Communauté**, sur ordinateur ou dans la WebUI. Installez le
-compagnon mis à jour depuis Paramètres → Connexions → Compagnon, associez-le et gardez un onglet
-c411 connecté ouvert. L'application ou le serveur doit rester actif. Les uploads
+Ouvrez **Zen → Communauté**, sur ordinateur ou dans la WebUI. Connectez-vous
+d'abord à c411 dans Paramètres → Connexions → c411 ; l'application de bureau utilise plutôt
+l'[extension navigateur](companion.md), avec un onglet c411 connecté gardé ouvert. L'application ou le serveur doit rester actif. Les uploads
 ne font pas partie de cette fonction.
 
 Les torrents en seed et les canaux général/de classe se chargent automatiquement
@@ -27,7 +27,7 @@ des citations. Les canaux général et de classe partagent le même quota de cha
 Un message de chat doit contenir au moins cinq mots ; les répétitions sont refusées.
 Vous choisissez vous-même votre vote. Aucun avis positif n'est créé automatiquement.
 
-*À partir de la version qui suit la bêta 52.* **Envoyer maintenant** envoie un élément programmé dès que le compagnon est prêt,
+*À partir de la version qui suit la bêta 52.* **Envoyer maintenant** envoie un élément programmé dès que c411 est prêt,
 sans attendre son créneau ; le quota du jour et l'intervalle de c411 restent appliqués.
 En mode manuel, vous pouvez suspendre la file entière. Dans les deux modes, vous pouvez suspendre un élément, le passer en premier,
 l'annuler ou le modifier. **Modifier** le suspend immédiatement. Une fois
@@ -38,7 +38,7 @@ ne peut pas rappeler une requête déjà envoyée au site.
 ![La file Communauté avec un élément programmé ouvert et Envoyer maintenant](../images/community-waitlist.png)
 
 La file affiche délais, compteurs du site, usage local et résultats. L'heure
-indiquée est la première heure possible : le compagnon vérifie environ toutes
+indiquée est la première heure possible : TorrentLinker vérifie environ toutes
 les 30 secondes. Le site peut imposer un délai supplémentaire ou refuser le
 message. Chaque action est plafonnée à cinq par jour, avec une limite utilisateur
 plus basse possible. Les quotas du site et de l'application sont remis à zéro à minuit,
@@ -77,7 +77,7 @@ les opérations filtrées au format JSON.
 
 Ouvrez **Mode automatique** au-dessus des quatre onglets de Communauté, puis
 activez **Planifier automatiquement** et choisissez les commentaires, votes
-préparés et/ou messages du chat. Les envois programmés sont alors actifs. Si le site refuse la session du navigateur, la file attend au moins 15 minutes. Le compagnon vérifie à nouveau le compte et les limites du site avant de réessayer.
+préparés et/ou messages du chat. Les envois programmés sont alors actifs. Si le site refuse la session, la file attend au moins 15 minutes. TorrentLinker vérifie à nouveau le compte et les limites du site avant de réessayer.
 Réglez les plafonds, intervalles, heures de publication et fuseau IANA, par exemple
 `Europe/Paris`. Le planning réserve jusqu'à sept jours à l'avance.
 

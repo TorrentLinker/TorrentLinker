@@ -20,7 +20,7 @@ PER_PAGE = 50  # c411's own maximum
 MAX_PAGES = 40  # 2,000 notifications of these two types; c411 had 48 in 1,237 on 13 December 2026
 TYPES = ("torrent_deleted", "slot_seeder_superseded")
 ROUTE = "/api/notifications?offset={offset}&perPage=" + str(PER_PAGE) + "&types=" + ",".join(TYPES)
-NO_COMPANION = "Connect the updated companion and keep a signed-in c411 tab open."
+NO_SESSION = "Sign in to c411 in Settings → Connections first."
 HASH = re.compile(r"[a-f0-9]{40}")
 
 
@@ -380,7 +380,7 @@ class Replacements:
     def read(self, stop: Callable[[], bool] = lambda: False) -> dict:
         """Read the new notifications (through the companion) and keep them with their time."""
         if not getattr(self.session, "paired", False):
-            raise ValueError(NO_COMPANION)
+            raise ValueError(NO_SESSION)
         account = str(self.session.community_account())
         with self._lock:
             if account in self._reading:
@@ -407,7 +407,7 @@ class Replacements:
         """Keep what happened to a confirmed removal, with the row as it was listed."""
         account = self.account()
         if account is None:
-            raise ValueError(NO_COMPANION)
+            raise ValueError(NO_SESSION)
         snapshot = {**item, "state": "open", "error": "", "uncertain": False, "done_at": None}
         self.store.save_c411_replacement_outcome(
             account, key, outcome, detail, self.clock(), snapshot

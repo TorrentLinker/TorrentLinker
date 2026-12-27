@@ -123,6 +123,24 @@ function companionUnseenText(data) {
     "Aucun compagnon n’a encore contacté TorrentLinker depuis un navigateur.",
   );
 }
+// Where the sign-in window runs, the extension is no longer needed.
+function companionLeaving() {
+  if (environment.mode !== "web" || c411Known?.missing !== "") return [];
+  const card = element("section", undefined, "settings-card"),
+    acts = element("div", undefined, "settings-actions");
+  acts.append(
+    button(say("Sign in to c411", "Se connecter à c411"), () => {
+      connectionTab = "c411";
+      render();
+    }, "primary"),
+  );
+  card.append(
+    element("h3", say("This extension is no longer needed", "Cette extension n’est plus nécessaire")),
+    element("p", say("TorrentLinker can now sign in to c411 itself. The extension keeps working until you do.", "TorrentLinker peut maintenant se connecter lui-même à c411. L’extension continue de fonctionner jusque-là.")),
+    acts,
+  );
+  return [card];
+}
 async function loadSettingsCompanion(root) {
   const client = environment.client_id;
   const data = await request("companion", { action: "state" });
@@ -261,7 +279,7 @@ async function loadSettingsCompanion(root) {
       "muted",
     ),
   );
-  root.replaceChildren(extension, trackers, session);
+  root.replaceChildren(...companionLeaving(), extension, trackers, session);
   return data;
 }
 

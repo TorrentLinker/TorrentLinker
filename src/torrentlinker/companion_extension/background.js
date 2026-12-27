@@ -41,6 +41,8 @@ async function request(connection, path, body) {
     error.status = response.status;
     throw error;
   }
+  // TorrentLinker is signed in to c411 itself (or no longer is): this extension then rests.
+  if (typeof data.replaced === "boolean") await chrome.storage.local.set({ replaced: data.replaced });
   // Never reload mid-pairing: the caller has not stored the token yet; the next sync does.
   if (path !== "pair") await reloadIfNewer(data.companion_version);
   return data;
@@ -102,6 +104,7 @@ async function connect(pending) {
     connection,
     lastAttempt: 0,
     lastSync: null,
+    replaced: false,
   });
   if (old && old.target !== connection.target) {
     try {
@@ -130,10 +133,10 @@ async function commands() {
   }
 }
 async function step() {
-  const { connection, downloadRetryAt = 0 } = await chrome.storage.local.get([
-    "connection", "downloadRetryAt",
+  const { connection, replaced, downloadRetryAt = 0 } = await chrome.storage.local.get([
+    "connection", "replaced", "downloadRetryAt",
   ]);
-  if (!connection || connection.paused || Date.now() < downloadRetryAt) return "stop";
+  if (!connection || connection.paused || replaced || Date.now() < downloadRetryAt) return "stop";
   const tabs = await chrome.tabs.query({ url: tabPattern("c411"), status: "complete" });
   if (!tabs.length) return "stop";
   try {
@@ -311,10 +314,11 @@ async function communityCommands() {
 async function sync() {
   const {
     connection,
+    replaced,
     lastAttempt = 0,
     lastLedger = 0,
-  } = await chrome.storage.local.get(["connection", "lastAttempt", "lastLedger"]);
-  if (!connection || connection.paused || Date.now() - lastAttempt < PERIOD)
+  } = await chrome.storage.local.get(["connection", "replaced", "lastAttempt", "lastLedger"]);
+  if (!connection || connection.paused || replaced || Date.now() - lastAttempt < PERIOD)
     return;
   const tabs = await chrome.tabs.query({
     url: tabPattern("c411"),
@@ -368,8 +372,9 @@ async function ensureAlarm() {
     await chrome.alarms.create("companion-commands", { periodInMinutes: 0.5 });
 }
 async function state() {
-  const { connection, message, lastSync } = await chrome.storage.local.get([
+  const { connection, message, lastSync, replaced } = await chrome.storage.local.get([
     "connection",
+    "replaced",
     "message",
     "lastSync",
   ]);
@@ -378,6 +383,7 @@ async function state() {
     accountId: connection?.accountId,
     paused: connection?.paused,
     connected: !!connection,
+    replaced: !!replaced,
     message,
     lastSync,
   };
@@ -405,11 +411,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     }
     if (message.action === "disconnect") {
       const { connection } = await chrome.storage.local.get("connection");
-      const {communityReceipts, communityRetry} = await chrome.storage.local.get(["communityReceipts", "communityRetry"]);
+      const {communityReceipts, communityRetry, replaced} = await chrome.storage.local.get(["communityReceipts", "communityRetry", "replaced"]);
       await chrome.storage.local.clear();
       await chrome.storage.local.set({
         communityReceipts: communityReceipts || {},
         communityRetry: communityRetry || {},
+        replaced: !!replaced,
       });
       if (connection) {
         try {

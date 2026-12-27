@@ -53,10 +53,11 @@ const TLToast = (() => {
     "Choose an Upload Category first.": "Choisissez d’abord une catégorie d’upload.",
     "Choose an Upload subcategory first.": "Choisissez d’abord une sous-catégorie d’upload.",
     "Link this app to the community first.": "Liez d’abord cette application à la communauté.",
-    "Connect the companion first.": "Connectez d’abord l’extension.",
+    "Sign in to c411 in Settings → Connections first.":
+      "Connectez-vous d’abord à c411 dans Paramètres → Connexions.",
     "Refresh the c411 profile first.": "Actualisez d’abord le profil c411.",
-    "Turn on session downloads in Settings → Companion first.":
-      "Activez d’abord les téléchargements par session dans Paramètres → Extension.",
+    "Turn on session downloads in Settings → Connections → c411 first.":
+      "Activez d’abord les téléchargements par session dans Paramètres → Connexions → c411.",
     "A selected torrent no longer exists. Refresh the list first.":
       "Un torrent sélectionné n’existe plus. Actualisez d’abord la liste.",
     "Review the Upload description, files and category warnings first.":

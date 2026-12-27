@@ -1,16 +1,15 @@
-# Browser companion
+# c411 session
 
 [Documentation](../../README.md) · [Français](../fr/companion.md)
 
-The optional TorrentLinker companion connects a signed-in c411 browser tab to
-TorrentLinker. It supports Chrome, Brave and Edge. Firefox is not supported.
-Manage the connection in **Settings → Connections → Companion** on desktop and WebUI. View the
-account statistics in **Zen → Profile**.
+Some things on c411 need a signed-in member, not only the API key: comments, votes, messages,
+requests, notifications, XXX results and part of your statistics. In the Web UI, TorrentLinker signs
+in itself. The desktop app uses the [browser extension](#the-browser-extension).
 
-## Sign in without the extension
+## Sign in to c411
 
-*From beta.54, Web UI on Linux; the Docker image has all it needs.* TorrentLinker can hold the c411
-session itself. The extension then stays idle, and takes over again if you sign out.
+*From beta.54, Web UI on Linux; the Docker image has all it needs.* TorrentLinker holds the c411
+session itself.
 
 1. Open **Settings → Connections → c411** and click **Sign in to c411** on the **c411 account** card.
 2. c411's own page opens in a window of TorrentLinker. Sign in as usual: name, password, anti-robot
@@ -31,6 +30,27 @@ by the Linux kernel (Landlock): it cannot read TorrentLinker's files, keys or me
 TCP connections only to HTTPS sites, or to your proxy. Chromium shows a `--no-sandbox` notice, which you can close.
 Where the kernel is too old for that wall (before Linux 6.12), the window does not open: keep using
 the extension.
+
+**Download .torrent files with my c411 session**, on the same card, is described
+[below](#enable-session-downloads).
+
+## Leave the extension
+
+*From beta.54, Web UI.* Until you sign in, the extension keeps working and the **Companion** tab stays.
+Once you are signed in, the extension rests, the tab disappears, and the **c411 account** card offers
+**Remove the extension**:
+
+1. **Unpair** in TorrentLinker. Your c411 session stays open.
+2. In your browser, right-click the extension's icon and remove it. An up-to-date extension also has
+   a **Delete the extension** button on its own page.
+
+If you sign out while the extension is still paired, it takes over again.
+
+## The browser extension
+
+The TorrentLinker companion connects a signed-in c411 browser tab to TorrentLinker. You need it in
+the desktop app, or where the sign-in window cannot run. It supports Chrome, Brave and Edge, not
+Firefox. Manage it in **Settings → Connections → Companion**.
 
 ## What it can do
 
@@ -98,13 +118,13 @@ and cannot pass that sign-in. Route its five paths around it, as described in
 
 ## Enable session downloads
 
-After connecting, enable **Download .torrent files with my c411 session** in
-**Settings → Connections → Companion**. This setting is off by default and survives restarts
-while the connection remains valid.
+Once signed in, enable **Download .torrent files with my c411 session** in
+**Settings → Connections → c411** (with the extension: **Connections → Companion**). This setting is
+off by default and survives restarts.
 
-For `.torrent` files not already cached, TorrentLinker now asks the browser to
-fetch them using the c411 session instead of the API key. Queue and Plan sends can
-request up to 100 files ahead, with four concurrent browser requests by default.
+For `.torrent` files not already cached, TorrentLinker now
+fetches them with the c411 session instead of the API key. Queue and Plan sends can
+request up to 100 files ahead, with four concurrent requests by default.
 TorrentLinker adds no download quota of its own, but c411's permissions and rate
 limits still apply. This is not a guarantee of unlimited downloads or throughput.
 
@@ -116,7 +136,7 @@ limits still apply. This is not a guarantee of unlimited downloads or throughput
   signed-out or unresponsive browser tab can prevent the batch from completing.
 
 Turn the setting off to use the API key for subsequent uncached `.torrent`
-requests. Disconnecting the companion also turns the setting off.
+requests. Signing out of c411, or disconnecting the extension when it does this work, stops it too.
 
 ## Data exchanged and stored
 
