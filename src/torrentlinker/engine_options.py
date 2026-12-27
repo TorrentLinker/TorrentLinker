@@ -62,10 +62,10 @@ DEFAULTS: dict[str, Any] = {
     "idle": 7,
     "reached": "any",  # any | all
     "then": "stop",  # stop | remove | trash | super
-    # Privacy
-    "dht": True,
-    "pex": True,
-    "lsd": True,
+    # Privacy. The tracker alone says who has a torrent, unless the owner wants more.
+    "dht": False,
+    "pex": False,
+    "lsd": False,
     "encryption": "allow",  # allow | require | off
     "anonymous": False,
     "extra_trackers": "",

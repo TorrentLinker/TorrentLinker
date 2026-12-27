@@ -39,6 +39,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from torrentlinker import engine_options
+from torrentlinker.trackers import tracker_of_url
 
 TICK = 0.2  # seconds between two looks at what libtorrent reports, when nobody asks
 UPDATE_EVERY = 1.0
@@ -240,7 +241,7 @@ class Engine:
             for held in self.torrents.values():
                 held.handle.set_max_connections(self.o["connections_torrent"] or -1)
                 held.handle.set_max_uploads(self.o["slots_torrent"] or -1)
-                self._flag(held, self.lt.torrent_flags.disable_pex, not self.o["pex"])
+                self._seek(held)
                 if "queue" in changed and held.running and not held.check and not held.loading:
                     self._go(held)
         self._next_checks()
@@ -348,8 +349,8 @@ class Engine:
         params.flags |= flags.apply_ip_filter  # without it, the torrent ignores the filter
         if trusted == 1:  # and libtorrent asks nobody for a piece
             params.flags |= flags.seed_mode | flags.upload_mode
-        if not self.o["pex"]:
-            params.flags |= flags.disable_pex
+        # Known to its trackers only, until `_seek` has looked at them.
+        params.flags |= flags.disable_dht | flags.disable_pex | flags.disable_lsd
         params.max_connections = self.o["connections_torrent"] or -1
         params.max_uploads = self.o["slots_torrent"] or -1
         handle = self.session.add_torrent(params)
@@ -376,7 +377,17 @@ class Engine:
             trusted=trusted,
         )
         self.torrents[held.hash] = held
+        self._seek(held)
         return held
+
+    def _seek(self, held: Held) -> None:
+        """Whether others may be found without its trackers. Never for a torrent of a Tracker we
+        know, such as c411, even when its file does not say it is private."""
+        flags = self.lt.torrent_flags
+        alone = any(tracker_of_url(url) for url, _ in held.trackers)
+        self._flag(held, flags.disable_dht, alone)
+        self._flag(held, flags.disable_lsd, alone)
+        self._flag(held, flags.disable_pex, alone or not self.o["pex"])
 
     @staticmethod
     def _hash(info: Any) -> str:
@@ -1133,6 +1144,7 @@ class Engine:
         if trackers is not None:
             held.handle.replace_trackers([{"url": url, "tier": tier} for url, tier in trackers])
             held.trackers = [(str(url), int(tier)) for url, tier in trackers]
+            self._seek(held)
             urls = {url for url, _ in held.trackers}
             held.answered &= urls
             held.said = {url: said for url, said in held.said.items() if url in urls}
@@ -1141,7 +1153,10 @@ class Engine:
         return [[url, tier] for url, tier in held.trackers]
 
     def do_reannounce(self, hash: str) -> None:
-        self._find(hash).handle.force_reannounce()
+        """Now, as the owner asks: without the flag, libtorrent waits for the tracker's shortest
+        delay, often half an hour."""
+        now = self.lt.torrent_handle.ignore_min_interval
+        self._find(hash).handle.force_reannounce(seconds=0, flags=now)
 
     def do_status(self) -> dict[str, Any]:
         """`listening` is false when another program holds the port, or nothing can listen."""

@@ -93,9 +93,9 @@ class Options(BaseModel):
     idle: float = Field(default=7, gt=0, le=36_500)
     reached: Literal["any", "all"] = "any"
     then: Literal["stop", "remove", "trash", "super"] = "stop"
-    dht: bool = True
-    pex: bool = True
-    lsd: bool = True
+    dht: bool = False
+    pex: bool = False
+    lsd: bool = False
     encryption: Literal["allow", "require", "off"] = "allow"
     anonymous: bool = False
     extra_trackers: str = Field(default="", max_length=20_000)

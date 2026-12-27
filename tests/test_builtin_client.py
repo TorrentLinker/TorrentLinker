@@ -105,8 +105,9 @@ def release(root: Path, sizes: tuple[int, ...] = (70000, 50000)) -> Path:
 
 
 @contextmanager
-def tracker() -> Iterator[tuple[str, list[dict[str, str]]]]:
-    """A tracker on this computer: it says who else announced the same torrent."""
+def tracker(every: int = 2, least: int = 1) -> Iterator[tuple[str, list[dict[str, str]]]]:
+    """A tracker on this computer: it says who else announced the same torrent, and how many
+    seconds to wait before asking again."""
     asked: list[dict[str, str]] = []
 
     class Answer(BaseHTTPRequestHandler):
@@ -119,7 +120,8 @@ def tracker() -> Iterator[tuple[str, list[dict[str, str]]]]:
             peers = b"".join(
                 b"\x7f\x00\x00\x01" + int(p).to_bytes(2, "big") for p in ports - {query["port"]}
             )
-            body = b"d8:intervali2e12:min intervali1e5:peers%d:%se" % (len(peers), peers)
+            waits = b"8:intervali%de12:min intervali%de" % (every, least)
+            body = b"d%s5:peers%d:%se" % (waits, len(peers), peers)
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -609,6 +611,55 @@ def test_blocked_addresses_stop_a_transfer(tmp_path: Path, make: Make) -> None:
         wants._engine.change(ip_filter="")
         wants.reannounce(hash)  # else at the tracker's next answer
         until(lambda: whole(wants, hash), 40)
+
+
+def test_reannounce_asks_the_tracker_at_once(tmp_path: Path, make: Make) -> None:
+    """Asked by the owner, it does not wait for the tracker's shortest delay."""
+    folder = release(tmp_path / "has-files")
+    with tracker(every=3600, least=1800) as (url, asked):
+        client = make()
+        hash = client.add(announced(folder, url), str(folder.parent), [])
+        client.start(hash)
+        until(lambda: len(asked) == 1)
+        time.sleep(2)
+        assert len(asked) == 1
+        client.reannounce(hash)
+        until(lambda: len(asked) == 2, 10)
+        assert "event" not in asked[1]
+
+
+def test_a_c411_torrent_is_known_to_its_tracker_only(tmp_path: Path) -> None:
+    """Whatever the settings, and even when its file does not say it is private."""
+    import torf
+
+    from torrentlinker import engine_options
+    from torrentlinker.torrent_engine import Engine
+
+    assert not any(engine_options.DEFAULTS[name] for name in ("dht", "pex", "lsd"))
+    # DHT itself stays off here: it would look for its starting points on the internet.
+    every = {"dht": False, "pex": True, "lsd": True, "open_port": False}
+    settings = {"address": "127.0.0.1", "port": free_port(), "version": "1", **every}
+    folder = release(tmp_path / "has-files")
+    made = torf.Torrent(path=folder, private=False, trackers=["http://127.0.0.1:9/announce"])
+    made.generate()
+    engine = Engine(tmp_path / "engine", engine_options.complete(settings), lambda *_: None)
+    try:
+        params = engine.lt.load_torrent_buffer(bytes(made.dump()))
+        params.save_path = str(folder.parent)
+        held = engine._hold(params, tags=set(), category="")
+        flags = engine.lt.torrent_flags
+        ways = (flags.disable_dht, flags.disable_pex, flags.disable_lsd)
+        off = lambda: [bool(held.handle.flags() & way) for way in ways]  # noqa: E731
+        until(lambda: off() == [False] * 3)
+        engine.do_trackers(held.hash, [["https://tk.c411.tw/announce/key", 0]])
+        until(lambda: off() == [True] * 3)
+        engine.do_settings({**settings, "pex": False})
+        engine.do_settings(settings)
+        assert off() == [True] * 3
+        engine.do_trackers(held.hash, [["http://127.0.0.1:9/announce", 0]])
+        until(lambda: off() == [False] * 3)
+    finally:
+        engine.close()
 
 
 def test_speed_limits_and_the_reduced_hours(tmp_path: Path, make: Make) -> None:
