@@ -265,6 +265,42 @@ def test_a_full_check_is_waited_for_and_can_be_paused(tmp_path: Path) -> None:
     assert f.over()["moved"] == 1
 
 
+def test_one_that_must_be_read_whole_lets_the_others_go_first(tmp_path: Path) -> None:
+    """With files its owner did not want, a few pieces prove too little."""
+    f = Fixture(tmp_path, 4)
+    slow = f.hashes[0]
+    f.old.priorities[slow] = {1: 0}
+    f.moves.start(f.items, quick=True)
+    until(lambda: slow in f.own.by_hash)
+    assert f.old.diary.count("own take") == 3 and f.old.diary[-1] == "own take whole"
+    said = f.moves.state()
+    assert said["done"] == 3 and said["stayed"] == [] and said["now"] == "Film 0"
+    assert f.old.by_hash[slow].state == "stalledUP"
+    # Closed and opened again in the middle of it: it is read again, not put off for ever.
+    f.moves.close()
+    f.own.by_hash.pop(slow)
+    f.open().resume()
+    until(lambda: slow in f.own.by_hash)
+    f.own.finish_check(slow, 1)
+    end = f.over()
+    assert end["state"] == "done" and end["moved"] == 4 and f.whole()
+
+
+def test_the_time_left_counts_what_must_be_read_whole(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(torrent_move, "READ_RATE", 1000)
+    f = Fixture(tmp_path, 2)
+    slow = f.hashes[0]
+    f.old.priorities[slow] = {1: 0}
+    f.old.by_hash[slow] = replace(f.old.by_hash[slow], size=90_000)
+    f.moves.start(f.items, quick=True)
+    until(lambda: slow in f.own.by_hash)
+    assert f.moves.state()["left"] == 90
+    f.own.finish_check(f.hashes[0], 1)
+    assert f.over()["moved"] == 2
+
+
 def test_stopping_there_keeps_the_rest_in_the_old_client(tmp_path: Path) -> None:
     f = Fixture(tmp_path, 3)
     gate = threading.Event()

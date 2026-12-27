@@ -40,6 +40,7 @@ SHOWN = 200  # torrents named in an answer, per reason
 STOPPED = ("paused", "stopped")
 BUSY = ("checking", "moving", "allocating", "meta", "queuedforchecking")
 BROKEN = ("missingfiles", "error")
+WHOLE = "whole"  # why one still waits: it must be read whole, so the quick ones go first
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS move (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS item (
@@ -369,15 +370,16 @@ class Moves:
             db = self._open()
             behind, size = self._behind()
             stayed = db.execute("SELECT name, why FROM item WHERE state='stayed'").fetchall()
-            left, left_size = db.execute(
-                "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM item"
-                " WHERE state NOT IN ('done','stayed')"
+            left, left_size, slow, slow_size = db.execute(
+                "SELECT COUNT(*), COALESCE(SUM(size), 0), COALESCE(SUM(why=?), 0),"
+                " COALESCE(SUM(size * (why=?)), 0) FROM item WHERE state NOT IN ('done','stayed')",
+                (WHOLE, WHOLE),
             ).fetchone()
             sources = [r[0] for r in db.execute("SELECT DISTINCT client_id FROM item")]
         spent, (count, sized) = time.monotonic() - self._begun, self._since
         if self.plan["quick"]:
             pace = spent / (behind - count) if behind - count >= 5 else QUICK_SECONDS
-            seconds = left * pace
+            seconds = (left - slow) * pace + slow_size / READ_RATE
         else:
             pace = spent / (size - sized) if size - sized > READ_RATE * 30 else 1 / READ_RATE
             seconds = left_size * pace
@@ -415,11 +417,18 @@ class Moves:
                 self._open()
                 .execute(
                     "SELECT * FROM item WHERE state NOT IN ('done','stayed')"
-                    " ORDER BY state='waiting', position LIMIT 1"
+                    " ORDER BY state='waiting', why=?, position LIMIT 1",
+                    (WHOLE,),
                 )
                 .fetchone()
             )
         return Item(**{**dict(row), "running": bool(row["running"])}) if row else None
+
+    def _others(self) -> bool:
+        """Whether some are waiting that may only need a quick check."""
+        waits = "SELECT 1 FROM item WHERE state='waiting' AND why<>? LIMIT 1"
+        with self._lock:
+            return self._open().execute(waits, (WHOLE,)).fetchone() is not None
 
     def _set(self, item: Item, state: str, why: str = "") -> None:
         item.state, item.why = state, why
@@ -488,6 +497,8 @@ class Moves:
                     except Exception:  # noqa: BLE001 - whatever its library raises
                         raise Outage(side.name) from None
                 raise
+            if item.state == "waiting":  # put off
+                return
             if halt.is_set() and item.state in steps:
                 raise Interrupted
 
@@ -508,6 +519,7 @@ class Moves:
             if halt.is_set():
                 raise Interrupted
 
+        late = item.why if item.why == WHOLE else ""
         torrent = old.client.torrent(item.hash)
         if item.state == "waiting":
             why = "gone" if torrent is None else moment(torrent)
@@ -518,7 +530,7 @@ class Moves:
                 self._set(item, "stayed", why)
                 return
             item.running = not torrent.state.casefold().startswith(STOPPED)
-            self._set(item, "adding")
+            self._set(item, "adding", late)
         elif torrent is None:
             raise Stays("gone")
         elif own.client.torrent(item.hash, with_files=False) is not None:
@@ -534,6 +546,11 @@ class Moves:
                 quick = check_pieces(folder, files, data)
             except OSError:
                 raise Stays("missing") from None
+        if not quick and not late and self.plan and self.plan["quick"]:
+            if self._others():
+                self._set(item, "waiting", WHOLE)
+                return
+            self._set(item, "adding", WHOLE)
         read = getattr(old.client, "announce_entries", None)
         trackers = [(entry.url, entry.tier) for entry in read(item.hash)] if read else []
         own.client.take(data, own.to_client(str(folder)), files, trackers, torrent, quick=quick)
