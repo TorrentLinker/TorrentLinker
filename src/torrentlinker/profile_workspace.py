@@ -106,7 +106,9 @@ def fetch_avatar(url: str) -> bytes | None:
     """At most AVATAR_MAX_BYTES of a raster image; no key, cookie or credential is sent."""
     try:
         with (
-            net.client(timeout=15, follow_redirects=True, max_redirects=3) as client,
+            net.client(
+                service="trackers", timeout=15, follow_redirects=True, max_redirects=3
+            ) as client,
             client.stream("GET", url) as response,
         ):
             if response.status_code != 200 or response.url.scheme != "https":

@@ -250,7 +250,7 @@ def test_rss_details_use_shared_readonly_panel(qtbot, tmp_path, monkeypatch, req
 
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kw: httpx.Client(
+        lambda service="", **kw: httpx.Client(
             transport=httpx.MockTransport(
                 lambda r: httpx.Response(200, content=png(), headers={"Content-Type": "image/png"})
             ),

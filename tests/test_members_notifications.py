@@ -7,6 +7,7 @@ import pytest
 from tests.test_members_requests import server as requests_server
 from tests.test_members_signin import PASSWORD, member
 from tests.test_web_jobs import login
+from torrentlinker import member_notifications
 from torrentlinker.accounts import OWNER, Accounts, Permission
 from torrentlinker.member_notifications import Channels, NoticeSettings, Notifications, Preferences
 from torrentlinker.member_requests import Release, Requests
@@ -210,7 +211,6 @@ def test_settings_and_notices_are_account_scoped(server, monkeypatch):
 
 @pytest.mark.parametrize("security", ["ssl", "starttls"])
 def test_smtp_uses_tls_and_minimal_message(store, monkeypatch, security):
-    import smtplib
 
     _accounts, _requests, notices, _vault = store
     notices.save_settings(
@@ -245,8 +245,8 @@ def test_smtp_uses_tls_and_minimal_message(store, monkeypatch, security):
         def send_message(self, message):
             calls.append(("message", message))
 
-    monkeypatch.setattr(smtplib, "SMTP_SSL", SMTP)
-    monkeypatch.setattr(smtplib, "SMTP", SMTP)
+    monkeypatch.setattr(member_notifications, "_MailTLS", SMTP)
+    monkeypatch.setattr(member_notifications, "_Mail", SMTP)
     notices.send_email("lea@example.test", "Film", "available", "https://app.example.test/")
     assert calls[0][-1] is (security == "ssl")
     assert (("tls",) in calls) is (security == "starttls")

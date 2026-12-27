@@ -130,6 +130,10 @@ _Avoid_: Duplicate (that is Team Pending's verdict)
 The Owner's signed-in access to c411, for what the API key cannot do. In the Web UI TorrentLinker holds it itself, after the Owner signs in on c411's own page in Settings; in the desktop app, or where that window cannot run, the browser extension (the Companion) lends it. Never both at once: the extension rests while TorrentLinker is signed in.
 _Avoid_: Browser session
 
+**Connection** (network):
+A VPN or proxy of the Owner that the app's own traffic can take, chosen for the whole app or for each service (trackers, details, notifications, Assistant, updates). While one that is chosen is down, its services are blocked unless the Owner allows direct traffic. Servers of the home network are always reached directly.
+_Avoid_: tunnel, gateway
+
 **c411 Request**:
 A c411 member's ask for a release, open until someone fills it, sometimes with a Zen bounty and criteria (resolution, language, source, season). TorrentLinker reads the open ones with the c411 Session, read-only, and matches them with Local Items by TMDb id (a title and year alone only suggest). An Upload tagged with the c411 Request is a Local Draft like any other; once published on c411, the Owner's confirmation sends one proposal, which the request's author accepts or refuses within three days. Nothing is proposed automatically, and an agent cannot propose.
 _Avoid_: Request (alone: a Member's Request is the ask for a film in the Médias tab), claim, bounty (that is its Zen amount)

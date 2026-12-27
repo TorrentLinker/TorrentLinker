@@ -189,6 +189,8 @@ class BundledView(QWidget):
                             "media-servers.js",
                             "metadata.js",
                             "music.js",
+                            "network.js",
+                            "network.css",
                             "music.css",
                             "music-check.js",
                             "music-missing.js",

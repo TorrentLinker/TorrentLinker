@@ -13,6 +13,7 @@ dependencies = [
   "packaging>=24",  # validate installed stable and prerelease package metadata
   "qbittorrent-api>=2026.10",
   "httpx[socks]>=0.27",
+  "httpcore>=1,<2",  # httpx's own connections: a proxy that stops answering is given up
   "requests[socks]",  # SOCKS proxies for qBittorrent's adapter
   "guessit>=4.4,<4.5",  # 4.5 reads "1964-04 - Title" as an episode and may give several years
   "torf>=4.2",

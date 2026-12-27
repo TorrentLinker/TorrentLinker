@@ -2,7 +2,7 @@
 
 [Documentation](../../README.md) · [English](../en/getting-started.md)
 
-[Installation](#installation) · [Configuration initiale](#configuration-initiale) · [Client torrent dans Docker, sur un NAS ou sur un autre ordinateur](#client-torrent-dans-docker-sur-un-nas-ou-sur-un-autre-ordinateur) · [Proxy](#proxy) · [Se repérer dans l’interface](#se-repérer-dans-linterface)
+[Installation](#installation) · [Configuration initiale](#configuration-initiale) · [Client torrent dans Docker, sur un NAS ou sur un autre ordinateur](#client-torrent-dans-docker-sur-un-nas-ou-sur-un-autre-ordinateur) · [VPN et proxys](#vpn-et-proxys) · [Se repérer dans l’interface](#se-repérer-dans-linterface)
 
 Commencez par connecter votre indexeur et votre client torrent. Vous pourrez ensuite ajouter vos dossiers et choisir les fonctions qui vous intéressent.
 
@@ -86,9 +86,34 @@ Ajoutez séparément les cinq dossiers dans **Paramètres → Dossiers de biblio
 
 Tant que Sonarr ou Radarr gère ces fichiers, laissez ses dossiers de bibliothèque et de téléchargement sans rôle dans Organisation. En particulier, attribuer le rôle Provenance à un dossier de téléchargements terminés permet à Auto de ranger le prochain torrent terminé.
 
-## Proxy
+## VPN et proxys
 
-Pour accéder à Internet par un proxy, renseignez **Paramètres → Connexions → Proxy** : `http://host:port`, `https://…`, `socks5://host:port` ou `socks5h://…` pour résoudre aussi les noms de domaine via le proxy. Ajoutez ses identifiants si nécessaire ; le mot de passe reste dans le trousseau système. Les connexions à c411, TMDb, au catalogue Zen Lab, aux images et au test de débit passent alors par ce proxy. Le client torrent est contacté directement, car il se trouve généralement sur cet ordinateur ou sur le réseau local, sauf si vous cochez l’option qui lui applique également le proxy. **Tester le proxy** affiche l’adresse vue par c411. Le proxy s’applique dès l’enregistrement.
+### Application web et serveur
+
+**Paramètres → Connexions → Réseau et VPN** liste les VPN et les proxys que TorrentLinker peut utiliser. Il les ouvre lui-même, sans droits d’administrateur, et le reste de l’ordinateur n’est pas concerné.
+
+1. Choisissez **Ajouter un VPN ou un proxy**, puis son type :
+   - **WireGuard** ou **OpenVPN** : donnez le fichier `.conf` ou `.ovpn` de votre fournisseur. Un fichier OpenVPN doit contenir ses certificats.
+   - **VPN d’entreprise** : Cisco AnyConnect, GlobalProtect, Fortinet, F5, Pulse ou Juniper, avec une adresse, un identifiant et un mot de passe. Un VPN qui demande de se connecter sur une page web n’est pas pris en charge.
+   - **Tailscale** : une clé d’accès et le nœud de sortie à utiliser.
+   - **VPN déjà actif sur cette machine** : choisissez son réseau. Dans Docker, seuls les réseaux du conteneur sont listés.
+   - Un proxy **SOCKS5, SOCKS4, HTTP** ou **HTTPS**, ou un **tunnel SSH**.
+   - Un lien **Shadowsocks, VLESS, VMess, Trojan, Hysteria 2** ou **TUIC**.
+   - **Tor**, s’il est installé sur le serveur.
+2. **Tester** affiche l’adresse vue par c411.
+3. Dans **Ce qui passe par ces connexions**, choisissez une connexion pour toute l’application, ou une par service : c411 et les autres indexeurs, fiches et affiches, notifications et IRC, Assistant, mises à jour.
+
+Votre réseau local reste toujours en direct : clients torrent, serveurs multimédia et tout ce qui a une adresse locale. Vos clients torrent gardent leurs propres réglages réseau pour les torrents eux-mêmes ; TorrentLinker n’y touche pas.
+
+**Tout arrêter si la connexion tombe** est activé par défaut : rien ne sort par votre adresse habituelle avant le retour de la connexion. **Résoudre aussi les noms par cette connexion** évite que votre fournisseur d’accès voie quels sites l’application contacte.
+
+Si vous retirez une connexion encore utilisée, ce qui l’utilisait s’arrête jusqu’à ce que vous en choisissiez une autre. Les clés, mots de passe et fichiers sont enregistrés chiffrés. Le proxy réglé dans une version précédente est repris avec les mêmes choix.
+
+Certains trackers limitent les changements d’adresse : vérifiez d’abord leurs règles sur les VPN.
+
+### Application de bureau
+
+Pour accéder à Internet par un proxy, renseignez **Paramètres → Connexions → Services** : `http://host:port`, `https://…`, `socks5://host:port` ou `socks5h://…` pour résoudre aussi les noms de domaine via le proxy. Ajoutez ses identifiants si nécessaire ; le mot de passe reste dans le trousseau système. Les connexions à c411, TMDb, au catalogue Zen Lab, aux images et au test de débit passent alors par ce proxy. Le client torrent est contacté directement, car il se trouve généralement sur cet ordinateur ou sur le réseau local, sauf si vous cochez l’option qui lui applique également le proxy. **Tester le proxy** affiche l’adresse vue par c411. Le proxy s’applique dès l’enregistrement.
 
 ## Se repérer dans l’interface
 

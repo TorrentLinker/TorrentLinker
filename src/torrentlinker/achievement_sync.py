@@ -168,7 +168,9 @@ class AchievementSync:
         token = self._capability(permission)
         try:
             with net.client(
-                timeout=15, follow_redirects=False, transport=self.site.transport
+                timeout=15,
+                follow_redirects=False,
+                transport=self.site.transport,
             ) as client:
                 response = client.post(
                     SITE_URL + path,

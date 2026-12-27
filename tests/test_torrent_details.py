@@ -84,7 +84,7 @@ def test_image_requests_do_not_send_api_credentials_or_follow_local_redirects(mo
 
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kw: httpx.Client(transport=httpx.MockTransport(handler), **kw),
+        lambda service="", **kw: httpx.Client(transport=httpx.MockTransport(handler), **kw),
     )
     with pytest.raises(ValueError, match="Local"):
         fetch_image("https://images.example/a.png")
@@ -96,7 +96,7 @@ def test_image_byte_limit_and_decoder(monkeypatch, qtbot):
     monkeypatch.setattr("torrentlinker.torrent_details.MAX_IMAGE_BYTES", 8)
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kw: httpx.Client(
+        lambda service="", **kw: httpx.Client(
             transport=httpx.MockTransport(
                 lambda r: httpx.Response(
                     200, content=b"a" * 9, headers={"content-type": "image/png"}
@@ -117,7 +117,7 @@ def test_large_valid_cover_is_not_rejected_by_old_ten_mib_limit(monkeypatch, qtb
     content = png() + b"\0" * 17_018_281
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kw: httpx.Client(
+        lambda service="", **kw: httpx.Client(
             transport=httpx.MockTransport(
                 lambda r: httpx.Response(
                     200, content=content, headers={"content-type": "image/png"}

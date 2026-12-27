@@ -26,6 +26,8 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from torrentlinker import net
+
 if TYPE_CHECKING:
     from torrentlinker.feed_control import FeedControl
 
@@ -224,7 +226,7 @@ class IrcSession:
         self.buffer = b""
 
     def _open(self) -> socket.socket:
-        sock = socket.create_connection((self.cfg.server, self.cfg.port), timeout=15)
+        sock = net.connect("notify", self.cfg.server, self.cfg.port, 15)
         if self.cfg.tls:
             sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.cfg.server)
         sock.settimeout(0.5)

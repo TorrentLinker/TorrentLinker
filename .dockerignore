@@ -6,5 +6,6 @@
 **/*.pyc
 !docs/
 !docs/README.md
+!docs/third-party.md
 !docs/guide/
 !docs/guide/**

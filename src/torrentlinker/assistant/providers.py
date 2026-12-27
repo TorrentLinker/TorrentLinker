@@ -9,6 +9,8 @@ from urllib.parse import quote, urlsplit
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from torrentlinker import net
+
 PRESETS = {
     "ollama": "http://localhost:11434/v1",
     "lmstudio": "http://localhost:1234/v1",
@@ -88,8 +90,12 @@ class Models:
         if provider.kind == "anthropic":
             headers["anthropic-version"] = "2023-06-01"
         try:
-            with httpx.Client(
-                transport=self.transport, timeout=timeout, trust_env=False, follow_redirects=False
+            with net.client(
+                service="assistant",
+                transport=self.transport,
+                timeout=timeout,
+                trust_env=False,
+                follow_redirects=False,
             ) as client:
                 with client.stream(
                     "POST" if body is not None else "GET",

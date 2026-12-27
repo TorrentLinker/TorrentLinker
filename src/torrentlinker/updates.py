@@ -67,7 +67,7 @@ def check_for_update(cache: Path, *, current: str | None = None) -> Release | No
         pass
     if tag is None:
         try:
-            with net.client(timeout=5.0) as client:
+            with net.client(service="updates", timeout=5.0) as client:
                 response = client.get(
                     LATEST_RELEASE,
                     headers={

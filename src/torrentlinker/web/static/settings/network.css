@@ -1,0 +1,14 @@
+.net-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.net-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.net-head .indexer-tag { margin: 0; }
+.net-row p { margin: 4px 0 0; }
+.net-actions { display: flex; gap: 6px; }
+.net-services { margin: 12px 0; }
+.net-service { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 260px); align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+#network-routes .settings-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.net-fields { margin-top: 12px; }
+.net-fields [hidden] { display: none; }
+.net-wide { grid-column: 1 / -1; margin: 0; }
+.net-wide textarea { width: 100%; margin-top: 8px; }
+#network-routes > .settings-actions, #network-card > .settings-actions { margin-top: 12px; }
+@media (max-width: 720px) { .net-service { grid-template-columns: 1fr; gap: 6px; } .net-service select { width: 100%; } }

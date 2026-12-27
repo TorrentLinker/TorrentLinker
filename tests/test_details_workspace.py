@@ -22,7 +22,9 @@ def test_details_keep_safe_markup_and_retry_images_without_refetching_metadata(m
 
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kwargs: httpx.Client(transport=httpx.MockTransport(image_response), **kwargs),
+        lambda service="", **kwargs: httpx.Client(
+            transport=httpx.MockTransport(image_response), **kwargs
+        ),
     )
     service = DetailsWorkspace(fake_indexer(lambda r: httpx.Response(200, json=DETAILS)))
     with pytest.raises(ValueError, match="valid hash"):
@@ -57,7 +59,9 @@ def test_image_host_cooldown_applies_to_other_images_until_retry_time(monkeypatc
 
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kwargs: httpx.Client(transport=httpx.MockTransport(response), **kwargs),
+        lambda service="", **kwargs: httpx.Client(
+            transport=httpx.MockTransport(response), **kwargs
+        ),
     )
     service = DetailsWorkspace(
         fake_indexer(lambda r: httpx.Response(200, json=payload)), clock=lambda: now[0]
@@ -75,7 +79,7 @@ def test_image_retry_recovers_after_more_than_twenty_four_details(monkeypatch):
 
     monkeypatch.setattr(
         "torrentlinker.torrent_details.net.client",
-        lambda **kw: httpx.Client(
+        lambda service="", **kw: httpx.Client(
             transport=httpx.MockTransport(
                 lambda r: httpx.Response(200, content=png(), headers={"content-type": "image/png"})
             ),

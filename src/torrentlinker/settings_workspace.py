@@ -559,6 +559,9 @@ class SettingsWorkspace:
             draft.proxy = ProxySettings(
                 value.proxy.address, value.proxy.username, value.proxy.torrent_client
             )
+            if root.network is not None:  # the Web UI: its own tab decides, not this form
+                draft.proxy = original.proxy
+                value.proxy.password = None
             values = {
                 draft.secret_name(CLIENT_FIELDS[draft.client] + "-password"): value.client.password,
                 "indexer-api-key": value.indexer.api_key,
@@ -579,7 +582,9 @@ class SettingsWorkspace:
                         for i in range(4)
                     }
                 )
-            if not root.configured:
+            if not root.configured and root.network is not None:
+                setup.test_client(value.client)
+            elif not root.configured:
                 from torrentlinker import net
 
                 previous_proxy, previous_client_proxy = net.current()
@@ -615,12 +620,15 @@ class SettingsWorkspace:
                 setup.configured = True
             from torrentlinker import net
 
-            net.configure(
-                net.proxy_url(
-                    draft.proxy.address, draft.proxy.username, setup.secrets.get("proxy-password")
-                ),
-                draft.proxy.torrent_client,
-            )
+            if root.network is None:
+                net.configure(
+                    net.proxy_url(
+                        draft.proxy.address,
+                        draft.proxy.username,
+                        setup.secrets.get("proxy-password"),
+                    ),
+                    draft.proxy.torrent_client,
+                )
             root._folder_proofs.clear()
             root._client = root._indexer = None
             if setup is not root:

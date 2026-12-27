@@ -63,4 +63,4 @@ Une interface web est publiée en image Docker pour les NAS et seedboxes : `ghcr
 
 ## Licence
 
-TorrentLinker est un logiciel libre distribué sous la [licence publique générale GNU](LICENSE), version 3 ou (à votre choix) toute version ultérieure (GPL-3.0-or-later). La formule [ReleaseScore](https://github.com/Pilaleur/releasescore) incluse reste sous sa propre licence MIT.
+TorrentLinker est un logiciel libre distribué sous la [licence publique générale GNU](LICENSE), version 3 ou (à votre choix) toute version ultérieure (GPL-3.0-or-later). La formule [ReleaseScore](https://github.com/Pilaleur/releasescore) incluse reste sous sa propre licence MIT. L’image Docker contient aussi des [programmes tiers](docs/third-party.md), chacun sous sa licence.

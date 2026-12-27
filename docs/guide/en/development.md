@@ -50,8 +50,9 @@ Releases ship the Catalogue encrypted inside the app (ADR-0019), so every releas
    ```
 
 2. If the release changes what users see or do, update the guides in `docs/guide/en` and `docs/guide/fr`, and the screenshots they show. Check the README and `CONTEXT.md` too.
-3. Set the version in `pyproject.toml` and `TL_IMAGE_TAG` in `docs/guide/{en,fr}/web-docker.md`, and write `docs/releases/v<version>.md`.
-4. Once CI is green, commit "Release <version>", tag `v<version>` and push the tag.
+3. Compare the sing-box version of the `Dockerfile` with its [releases](https://github.com/SagerNet/sing-box/releases) and [security advisories](https://github.com/SagerNet/sing-box/security/advisories). To change it, update both fingerprints and `docs/third-party.md`, then run `TL_SING_BOX=/path/to/sing-box .venv/bin/pytest tests/test_network_tunnels.py`.
+4. Set the version in `pyproject.toml` and `TL_IMAGE_TAG` in `docs/guide/{en,fr}/web-docker.md`, and write `docs/releases/v<version>.md`.
+5. Once CI is green, commit "Release <version>", tag `v<version>` and push the tag.
 
 The release workflow downloads the export with the `CATALOGUE_TOKEN` secret, a fine-grained token with read-only access to the contents of `TorrentLinker/torrentlinker-catalogue`. A tagged build refuses an export older than two days: export again, then re-run the failed jobs. Without the secret, the release ships no Catalogue.
 

@@ -323,7 +323,7 @@ def _image_url(url: str) -> str:
 
 def fetch_image(url: str) -> bytes:
     # A separate client intentionally carries no Indexer keys, cookies or referer.
-    with net.client(timeout=15, follow_redirects=False) as http:
+    with net.client(service="trackers", timeout=15, follow_redirects=False) as http:
         for _ in range(4):
             with http.stream("GET", _image_url(url)) as response:
                 if response.is_redirect:

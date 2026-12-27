@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import socket
 from html.parser import HTMLParser
 from urllib.parse import urlencode, urljoin
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
+
+from torrentlinker import net
 
 
 class SearchSettings(BaseModel):
@@ -21,8 +22,7 @@ class SearchSettings(BaseModel):
 class PublicTransport(httpx.BaseTransport):
     """Resolve once, validate every address, then connect to that exact IP with original SNI."""
 
-    def __init__(self):
-        self.http = httpx.HTTPTransport(retries=0)
+    http: httpx.HTTPTransport | None = None
 
     def handle_request(self, request):
         host = request.url.host
@@ -34,11 +34,10 @@ class PublicTransport(httpx.BaseTransport):
         ):
             raise ValueError("Only public HTTP(S) pages on standard ports are allowed.")
         try:
-            addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-            ips = [item[4][0] for item in addresses]
+            ips = net.addresses("assistant", host, port)
             if not ips or any(not ipaddress.ip_address(ip).is_global for ip in ips):
                 raise ValueError("Only public Internet addresses are allowed.")
-        except OSError:
+        except (OSError, httpx.HTTPError):
             raise ValueError("Public website could not be resolved.") from None
         headers = dict(request.headers)
         headers["host"] = host
@@ -49,10 +48,13 @@ class PublicTransport(httpx.BaseTransport):
             content=request.content,
             extensions={**request.extensions, "sni_hostname": host},
         )
+        if self.http is None:
+            self.http = net.transport("assistant", ips[0], retries=0)
         return self.http.handle_request(pinned)
 
     def close(self):
-        self.http.close()
+        if self.http:
+            self.http.close()
 
 
 class TextPage(HTMLParser):
@@ -146,7 +148,9 @@ class Research:
         searx = self.settings().get("searxng_url", "")
         if searx:
             # This endpoint is explicitly configured by the owner, not supplied by the model.
-            with httpx.Client(timeout=20, trust_env=False, follow_redirects=False) as client:
+            with net.client(
+                service="assistant", timeout=20, trust_env=False, follow_redirects=False
+            ) as client:
                 with client.stream(
                     "GET", searx.rstrip("/") + "/search", params={"q": query, "format": "json"}
                 ) as response:

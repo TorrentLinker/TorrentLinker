@@ -148,7 +148,7 @@ class TorznabIndexer:
         # and maintenance apart (ADR-0025, ADR-0032).
         self.tracker = tracker
         self._fallback = DEFAULT_RETRY_AFTER
-        self._http = http or net.client(timeout=30, follow_redirects=True)
+        self._http = http or net.client(service="trackers", timeout=30, follow_redirects=True)
         self._sleep = sleep
         self.pacer = Pacer(clock, sleep)
         self._timeouts = net.TrackerTimeouts(clock)

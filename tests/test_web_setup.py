@@ -251,28 +251,6 @@ def test_reverse_proxy_prefix_cannot_bypass_authentication(tmp_path: Path):
         assert browser.get("/tl/static/app.js").status_code == 200
 
 
-def test_proxy_setup_keeps_password_out_of_settings_and_can_be_disabled(tmp_path: Path):
-    with TestClient(create_app(tmp_path, password="test-password-long")) as browser:
-        browser.headers["X-TorrentLinker"] = "1"
-        browser.post("/api/login", json={"password": "test-password-long"})
-        response = browser.post(
-            "/api/setup/proxy",
-            json={
-                "address": "socks5://proxy.example:1080",
-                "username": "owner",
-                "password": "proxy-private",
-                "torrent_client": False,
-            },
-        )
-        assert response.status_code == 200, response.text
-        setup = browser.get("/api/setup")
-        assert setup.json()["proxy"]["address"] == "socks5://proxy.example:1080"
-        assert setup.json()["has_proxy_password"] is True
-        assert "proxy-private" not in setup.text
-        assert browser.post("/api/setup/proxy", json={"address": ""}).status_code == 200
-        assert browser.get("/api/setup").json()["proxy"]["address"] == ""
-
-
 def test_suggested_mapping_uses_only_allowed_storage_roots(tmp_path: Path):
     from torrentlinker.domain import Torrent
 

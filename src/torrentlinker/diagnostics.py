@@ -128,7 +128,9 @@ def build_report(settings: Settings, store: Store, jobs: Jobs | None = None) -> 
         "preferences": {
             "language": _choice(snapshot.language, {"auto", "en", "fr"}),
             "theme": _choice(snapshot.theme, {"auto", "light", "dark"}),
-            "proxy_configured": bool(snapshot.proxy.address.strip()),
+            "proxy_configured": bool(
+                snapshot.proxy.address.strip() or snapshot.network.get("connections")
+            ),
             "proxy_for_client": bool(snapshot.proxy.torrent_client),
         },
         "clients": clients,

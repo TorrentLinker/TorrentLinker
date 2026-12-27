@@ -252,7 +252,9 @@ class CommunityItems:
         try:
             digest, length = hashlib.sha256(), 0
             with net.client(
-                timeout=60, follow_redirects=False, transport=self.site.transport
+                timeout=60,
+                follow_redirects=False,
+                transport=self.site.transport,
             ) as client:
                 with client.stream(
                     "GET",

@@ -177,4 +177,6 @@ def reach_local_fakes(monkeypatch, fallback) -> None:
         def handle_request(self, request: httpx.Request) -> httpx.Response:
             return (local if request.url.host == "127.0.0.1" else mock).handle_request(request)
 
-    monkeypatch.setattr(net, "client", lambda **kw: httpx.Client(transport=Router(), **kw))
+    monkeypatch.setattr(
+        net, "client", lambda service="", **kw: httpx.Client(transport=Router(), **kw)
+    )

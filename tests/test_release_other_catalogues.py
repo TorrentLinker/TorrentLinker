@@ -33,7 +33,9 @@ def local(monkeypatch):
 
     transport = httpx.MockTransport(fixture)
     monkeypatch.setattr(
-        comicvine.net, "client", lambda **kwargs: httpx.Client(transport=transport, **kwargs)
+        comicvine.net,
+        "client",
+        lambda service="", **kwargs: httpx.Client(transport=transport, **kwargs),
     )
     return catalogue, observed
 

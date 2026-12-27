@@ -10,7 +10,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from torrentlinker import indexer_hub, net
 from torrentlinker.c411_session import C411Session
 from torrentlinker.clients import connect
-from torrentlinker.config import C411_ID, HUB_SECRET, IndexerSettings, ProxySettings, Settings
+from torrentlinker.config import C411_ID, HUB_SECRET, IndexerSettings, Settings
 from torrentlinker.domain import ContentKind, LibraryFolder, PathMapping, TorrentClient
 from torrentlinker.indexer import Caps, Indexer
 from torrentlinker.library import known_files
@@ -32,6 +32,9 @@ from torrentlinker.store import Store
 from torrentlinker.torznab import TorznabIndexer
 from torrentlinker.trackers import DEFAULT_TRACKER, TRACKERS, tracker_of_url
 from torrentlinker.web.security import ServerSecrets
+
+if TYPE_CHECKING:
+    from torrentlinker.network import Network
 
 Connector = Callable[..., ClientApi]
 
@@ -241,6 +244,8 @@ class FolderSetup(FolderRemoval):
 
 
 class Setup:
+    network: Network | None = None  # the Web UI's VPNs and proxies
+
     def __init__(
         self,
         directory: Path,
@@ -1032,22 +1037,6 @@ class Setup:
             "same_paths": found.same_paths,
             "not_found": found.not_found,
         }
-
-    def proxy(self, body: ProxySetup) -> dict[str, Any]:
-        with self.lock:
-            password = (
-                body.password if body.password is not None else self.secrets.get("proxy-password")
-            )
-            url = net.proxy_url(body.address, body.username, password)
-            if body.password is not None:
-                self.secrets.update({"proxy-password": password})
-            self.settings.proxy = ProxySettings(body.address, body.username, body.torrent_client)
-            self.save()
-            net.configure(url, body.torrent_client)
-            self._client = None
-            self._indexer = None
-            self._torznab.clear()
-            return {"ok": True}
 
     def set_adult_content(self, enabled: bool) -> None:
         root = self._root or self

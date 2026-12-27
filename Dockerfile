@@ -1,3 +1,14 @@
+# The VPN engine: one version per release, checked against the fingerprint its authors publish.
+# To change it: version, both fingerprints, docs/third-party.md, then tests/test_network_tunnels.py.
+FROM python:3.12-slim AS engine-amd64
+ADD --checksum=sha256:4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz /engine.tar.gz
+
+FROM python:3.12-slim AS engine-arm64
+ADD --checksum=sha256:ec4d676f4f92b6f75065eb9b8e5ea9a3f4181d0624ba1517b5bebd4409bf4182 https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-arm64.tar.gz /engine.tar.gz
+
+FROM engine-${TARGETARCH:-amd64} AS engine
+RUN mkdir /engine && tar -xzf /engine.tar.gz -C /engine --strip-components=1 --no-same-owner && chmod 755 /engine/sing-box
+
 FROM python:3.12-slim
 ARG TL_UID=1000
 ARG TL_GID=1000
@@ -9,6 +20,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libmediainfo0v5
     && groupadd --gid ${TL_GID} torrentlinker \
     && useradd --uid ${TL_UID} --gid ${TL_GID} --create-home torrentlinker \
     && mkdir -m 700 /config && chown ${TL_UID}:${TL_GID} /config
+COPY --from=engine /engine/sing-box /usr/local/bin/sing-box
+COPY --from=engine /engine/LICENSE /usr/share/doc/sing-box/LICENSE
 WORKDIR /app
 COPY pyproject.toml /app/
 COPY src /app/src

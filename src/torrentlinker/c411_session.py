@@ -130,7 +130,7 @@ class Site:
     """c411 as the signed-in owner sees it. One object serves one batch, then closes."""
 
     def __init__(self, cookies: dict[str, str], transport: httpx.BaseTransport | None = None):
-        options: dict[str, Any] = {"transport": transport} if transport else {}
+        options: dict[str, Any] = {"transport": transport} if transport else {"service": "trackers"}
         # The cookies are sent by hand: no jar, so nothing can be sent anywhere else.
         self.cookies = dict(cookies)
         self.changed = False

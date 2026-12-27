@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from pydantic import BaseModel, Field, field_validator
 
+from torrentlinker import net
 from torrentlinker.accounts import OWNER, Permission
 
 EVENTS = (
@@ -134,6 +135,19 @@ class Preferences(BaseModel):
         if set(value) - set(EVENTS):
             raise ValueError("Unknown notification event.")
         return value
+
+
+class _Mail(smtplib.SMTP):
+    """Email leaves by the connection the owner chose for notifications."""
+
+    def _get_socket(self, host, port, timeout):
+        return net.connect("notify", host, port, timeout)
+
+
+class _MailTLS(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        plain = net.connect("notify", host, port, timeout)
+        return self.context.wrap_socket(plain, server_hostname=host)
 
 
 class Notifications:
@@ -434,9 +448,9 @@ class Notifications:
         message.set_content(f"{title}\n{state}\n\n{url}\n")
         context = ssl.create_default_context()
         connection = (
-            smtplib.SMTP_SSL(config.host, config.port, timeout=15, context=context)
+            _MailTLS(config.host, config.port, timeout=15, context=context)
             if config.security == "ssl"
-            else smtplib.SMTP(config.host, config.port, timeout=15)
+            else _Mail(config.host, config.port, timeout=15)
         )
         with connection as smtp:
             if config.security == "starttls":
@@ -446,10 +460,16 @@ class Notifications:
             smtp.send_message(message)
 
     def push(self, subscription: dict, payload: dict) -> None:
+        import requests
         from pywebpush import webpush
 
         config = self.settings()
+        session = requests.Session()
+        way = net.route("notify", urlsplit(str(subscription.get("endpoint", ""))).hostname or "")
+        if way:
+            session.trust_env, session.proxies = False, {"http": way, "https": way}
         webpush(
+            requests_session=session,
             subscription_info=subscription,
             data=json.dumps(payload),
             vapid_private_key=self.secrets.get("notifications:vapid"),

@@ -2,7 +2,7 @@
 
 [Documentation](../../README.md) · [Français](../fr/demarrage.md)
 
-[Installation](#installation) · [Set up](#set-up) · [Your torrent client in Docker, on a NAS or on another computer](#your-torrent-client-in-docker-on-a-nas-or-on-another-computer) · [Proxy](#proxy) · [Finding your way around](#finding-your-way-around)
+[Installation](#installation) · [Set up](#set-up) · [Your torrent client in Docker, on a NAS or on another computer](#your-torrent-client-in-docker-on-a-nas-or-on-another-computer) · [VPN and proxies](#vpn-and-proxies) · [Finding your way around](#finding-your-way-around)
 
 Start with one Torrent Client and one folder. Once a small example works, add more folders or clients.
 
@@ -119,9 +119,34 @@ Add the five library directories individually in **Settings → Library Folders*
 
 While Sonarr or Radarr still manages these files, leave Organisation roles unset on its library and download folders. In particular, assigning a completed-download folder as a Provenance can let Auto start organising the next completed torrent.
 
-## Proxy
+## VPN and proxies
 
-To reach the internet through a proxy, enter it in **Settings → Connections → Proxy**: `http://host:port`, `https://…`, `socks5://host:port`, or `socks5h://…` to resolve names through the proxy too, with a username and password if it needs them (the password stays in the system keyring). Every connection to c411, TMDb, the Zen Lab snapshot, images and the speed test then goes through it. Your torrent client is reached directly, as it usually runs on this computer or your network, unless you tick **Also for the torrent client**. **Test proxy** shows the address c411 sees. A new proxy applies as soon as you save.
+### Web app and server
+
+**Settings → Connections → Network and VPN** lists the VPNs and proxies TorrentLinker can use. It opens them itself, without administrator rights, and the rest of the computer is not affected.
+
+1. Select **Add a VPN or proxy** and choose its type:
+   - **WireGuard** or **OpenVPN**: give the `.conf` or `.ovpn` file from your provider. An OpenVPN file must contain its certificates.
+   - **Company VPN**: Cisco AnyConnect, GlobalProtect, Fortinet, F5, Pulse or Juniper, with an address, a username and a password. A VPN that asks to sign in on a web page is not supported.
+   - **Tailscale**: an auth key and the exit node to leave from.
+   - **VPN already on this computer**: choose its network. In Docker, only the container's networks are listed.
+   - **SOCKS5, SOCKS4, HTTP, HTTPS** proxy, or an **SSH tunnel**.
+   - A **Shadowsocks, VLESS, VMess, Trojan, Hysteria 2** or **TUIC** link.
+   - **Tor**, when it is installed on the server.
+2. **Test** shows the address c411 sees.
+3. Under **What goes through them**, choose one connection for the whole app, or one for each service: c411 and the other indexers, details and posters, notifications and IRC, the Assistant, app updates.
+
+Your home network always stays direct: torrent clients, media servers and anything else with a local address. Your torrent clients keep their own network settings for the torrents themselves; TorrentLinker does not change them.
+
+**Stop if the connection drops** is on by default: nothing goes out through your normal address until the connection is back. **Look names up through it too** keeps your internet provider from seeing which sites the app contacts.
+
+If you remove a connection still in use, what used it stops until you choose another one. Keys, passwords and files are stored encrypted. A proxy set in an earlier version is taken over with the same choices.
+
+Some trackers limit changes of address: check their rules on VPNs first.
+
+### Desktop app
+
+To reach the internet through a proxy, enter it in **Settings → Connections → Services**: `http://host:port`, `https://…`, `socks5://host:port`, or `socks5h://…` to resolve names through the proxy too, with a username and password if it needs them (the password stays in the system keyring). Every connection to c411, TMDb, the Zen Lab snapshot, images and the speed test then goes through it. Your torrent client is reached directly, as it usually runs on this computer or your network, unless you tick **Also for the torrent client**. **Test proxy** shows the address c411 sees. A new proxy applies as soon as you save.
 
 ## Finding your way around
 

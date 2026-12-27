@@ -26,7 +26,7 @@ class HubIndexer:
 def list_indexers(service: str, base_url: str, api_key: str) -> list[HubIndexer]:
     """The indexers a Prowlarr or Jackett instance offers (Usenet ones too); raises on failure."""
     base = base_url.rstrip("/")
-    with net.client(timeout=30, follow_redirects=True) as http:
+    with net.client(service="trackers", timeout=30, follow_redirects=True) as http:
         if service == "prowlarr":
             response = http.get(f"{base}/api/v1/indexer", headers={"X-Api-Key": api_key})
             rows = response.raise_for_status().json()

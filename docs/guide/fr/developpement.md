@@ -50,8 +50,9 @@ Les versions publiées contiennent le Catalogue, chiffré dans l’application (
    ```
 
 2. Si la version change ce que les utilisateurs voient ou font, mettez à jour les guides de `docs/guide/en` et `docs/guide/fr`, ainsi que leurs captures d’écran. Vérifiez aussi le README et `CONTEXT.md`.
-3. Indiquez la version dans `pyproject.toml` et dans `TL_IMAGE_TAG` de `docs/guide/{en,fr}/web-docker.md`, puis rédigez `docs/releases/v<version>.md`.
-4. Quand la CI est verte, validez « Release <version> », créez le tag `v<version>` et poussez-le.
+3. Comparez la version de sing-box du `Dockerfile` avec ses [versions publiées](https://github.com/SagerNet/sing-box/releases) et ses [avis de sécurité](https://github.com/SagerNet/sing-box/security/advisories). Pour la changer, mettez à jour les deux empreintes et `docs/third-party.md`, puis lancez `TL_SING_BOX=/chemin/vers/sing-box .venv/bin/pytest tests/test_network_tunnels.py`.
+4. Indiquez la version dans `pyproject.toml` et dans `TL_IMAGE_TAG` de `docs/guide/{en,fr}/web-docker.md`, puis rédigez `docs/releases/v<version>.md`.
+5. Quand la CI est verte, validez « Release <version> », créez le tag `v<version>` et poussez-le.
 
 Le workflow de publication télécharge l’export avec le secret `CATALOGUE_TOKEN`, un jeton à portée fine en lecture seule sur le contenu de `TorrentLinker/torrentlinker-catalogue`. Une version taguée refuse un export de plus de deux jours : exportez de nouveau, puis relancez les tâches en échec. Sans le secret, la version ne contient aucun Catalogue.
 

@@ -349,6 +349,7 @@ const connectionTabs = () => [
   ["clients", "Clients"],
   ...(companionTab() ? [["companion", say("Companion", "Compagnon")]] : []),
   ["services", "Services"],
+  ...(environment.mode === "web" ? [["network", say("Network and VPN", "Réseau et VPN")]] : []),
   // One tab per newer connection category.
   ["usenet", "Usenet"],
   // Subtitles, like Media servers, belong to the Web UI and Docker server: Médias runs there.
@@ -361,7 +362,7 @@ const connectionTabs = () => [
 let connectionTab = "c411";
 // An older link or saved location to Clients, Indexers or Companion lands on that tab.
 const connectionTabOf = (value) =>
-  ["c411", "clients", "indexers", "companion", "usenet", "subtitles", "mediaservers", "metadata", "music"].includes(value) ? value : null;
+  ["c411", "clients", "indexers", "companion", "usenet", "subtitles", "mediaservers", "metadata", "music", "network"].includes(value) ? value : null;
 const hasSecret = (data, key, saved) => Boolean(data[key]) || (saved && data[key] !== "");
 // The tabs stay on one row that scrolls sideways; the selected tab is brought into view, and the
 // arrow keys, Home and End move between tabs (Enter or Space opens the focused one).
@@ -451,7 +452,7 @@ function connections(form) {
     );
     return;
   }
-  const own = { usenet: settingsUsenetClients, subtitles: settingsSubtitles, mediaservers: settingsMediaServers, music: settingsMusic };
+  const own = { usenet: settingsUsenetClients, subtitles: settingsSubtitles, mediaservers: settingsMediaServers, music: settingsMusic, network: settingsNetwork };
   if (own[connectionTab]) {
     const root = element("div");
     form.append(root);
@@ -765,6 +766,7 @@ function servicesTab(form) {
       "muted",
     ),
   );
+  if (environment.mode === "web") return; // the Network and VPN tab replaces it
   const proxy = box(form, "Proxy");
   field(proxy, say("Proxy address", "Adresse du proxy"), data.proxy, "address");
   field(
@@ -1502,7 +1504,7 @@ function render() {
   if (!snapshot) return;
   const form = element(
     ["agents", "assistant", "users", "account", "notifications", "community_site", "features", "journal"].includes(section) ||
-      (section === "connections" && ["indexers", "companion", "arr", "usenet", "subtitles", "mediaservers", "music"].includes(connectionTab))
+      (section === "connections" && ["indexers", "companion", "arr", "usenet", "subtitles", "mediaservers", "music", "network"].includes(connectionTab))
       ? "section"
       : "form",
     undefined,

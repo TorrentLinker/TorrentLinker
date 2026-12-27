@@ -19,7 +19,7 @@ def mock_release(monkeypatch, payload=None, *, status=200, error=None):
     monkeypatch.setattr(
         updates.net,
         "client",
-        lambda **kw: httpx.Client(transport=httpx.MockTransport(respond), **kw),
+        lambda service="", **kw: httpx.Client(transport=httpx.MockTransport(respond), **kw),
     )
     return calls
 

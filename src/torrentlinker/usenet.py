@@ -113,7 +113,7 @@ class SabnzbdApi:
     def __init__(self, host: str, username: str = "", password: str = "", api_key: str = ""):
         self.host = host.strip().rstrip("/")
         self.username, self.password, self.api_key = username, password, api_key
-        self._http = net.client(timeout=TIMEOUT, follow_redirects=True)
+        self._http = net.client(service="trackers", timeout=TIMEOUT, follow_redirects=True)
 
     def close(self) -> None:
         self._http.close()
@@ -260,6 +260,7 @@ class NzbgetApi:
         self.host = host.strip().rstrip("/")
         self.username, self.password = username, password
         self._http = net.client(
+            service="trackers",
             timeout=TIMEOUT,
             follow_redirects=True,
             auth=(username, password) if username else None,

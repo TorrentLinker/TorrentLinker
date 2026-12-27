@@ -24,6 +24,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from torrentlinker import net
+
 if TYPE_CHECKING:
     from torrentlinker.store import Store
 
@@ -197,7 +199,8 @@ class Webhooks:
 
     @staticmethod
     def _send(url: str, **request: Any) -> httpx.Response:
-        return httpx.post(url, timeout=TIMEOUT, follow_redirects=False, **request)
+        with net.client(service="notify", timeout=TIMEOUT, follow_redirects=False) as http:
+            return http.post(url, **request)
 
     def _attempt(self, hook: dict[str, Any], category: str, title: str, message: str) -> None:
         """One try; raises with the reason (never the URL) when the receiver refuses."""

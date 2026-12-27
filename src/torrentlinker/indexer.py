@@ -299,7 +299,7 @@ class Indexer:
     ) -> None:
         self.url = url
         self.api_key = api_key  # the main key: profile, stored URLs, the first slot
-        self._http = http or net.client(timeout=30, follow_redirects=True)
+        self._http = http or net.client(service="trackers", timeout=30, follow_redirects=True)
         self._clock = clock
         self._timeouts = net.TrackerTimeouts(clock)
         self._sleep = sleep

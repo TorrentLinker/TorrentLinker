@@ -156,7 +156,7 @@ def bootstrap_snapshot(
     progress(CrawlProgress(0, 0, 0, 0, SNAPSHOT_NAME))
     # A separate client is essential: no Indexer headers, cookies or API key.
     with (
-        net.client(timeout=90, follow_redirects=False)
+        net.client(service="trackers", timeout=90, follow_redirects=False)
         if http is None
         else nullcontext(http) as client
     ):

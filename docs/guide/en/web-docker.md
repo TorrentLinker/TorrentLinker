@@ -106,7 +106,7 @@ On a new installation, the Web UI opens **Settings → Connections**.
 3. In **c411**, add your key, or do this later. Search needs `torznab:read`; the Zen profile needs `profile:read`.
 4. Open **Torrents**. Each connection remains editable in Settings.
 
-Testing does not replace saved settings. Blank password fields retain the saved value. Credentials supplied through secret files must be edited in those files. Advanced settings include a proxy for Internet services, optionally also used for the Torrent Client.
+Testing does not replace saved settings. Blank password fields retain the saved value. Credentials supplied through secret files must be edited in those files. A VPN or proxy for the app is set in [Network and VPN](getting-started.md#vpn-and-proxies); the container needs no extra right for it.
 
 ## Mounted NAS or seedbox storage
 

@@ -306,7 +306,7 @@ class QbitApi:
             password=None if api_key else password,
             api_key=api_key or None,
             VERIFY_WEBUI_CERTIFICATE=False,
-            REQUESTS_ARGS={"timeout": (5, 30), "proxies": net.requests_proxies()},
+            REQUESTS_ARGS={"timeout": (5, 30), "proxies": net.requests_proxies(host)},
         )
         self._api_key = bool(api_key)
         guard = LoginGuard("qbittorrent", host, username, password, api_key)

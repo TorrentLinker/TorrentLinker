@@ -30,7 +30,7 @@ def measure_download_speed(
     clock: Callable[[], float] = time.monotonic,
 ) -> float:
     """Bytes per second received over `streams` connections during about `duration` s."""
-    client = http or net.client(timeout=30, follow_redirects=True)
+    client = http or net.client(service="trackers", timeout=30, follow_redirects=True)
     lock = threading.Lock()
     received = 0
     start = clock()

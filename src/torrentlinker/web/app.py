@@ -79,7 +79,6 @@ from torrentlinker.web.setup import (
     IndexerHubEntry,
     IndexerHubImport,
     PartialNamesRefused,
-    ProxySetup,
     Setup,
 )
 from torrentlinker.web.zen_preferences import ZenPreferences
@@ -255,6 +254,11 @@ def create_app(
     service = service_override or Setup(
         directory, roots, ServerSecrets(directory, secret_files), connector
     )
+
+    if service_override is None:
+        from torrentlinker.network import Network
+
+        service.network = Network(service, directory / "network")
 
     forced_off = frozenset(
         item.strip().lower() for item in os.getenv("TL_WEB_FEATURES_OFF", "").split(",")
@@ -675,6 +679,8 @@ def create_app(
                 yield
         finally:
             shutdown.set()
+            if service.network is not None:
+                service.network.close()
             app.state.music.wake.set()
             if whole_list is not None:
                 whole_list.join(timeout=10)
@@ -1722,6 +1728,31 @@ def create_app(
             group, body.get("value", {})
         )
 
+    @app.get("/api/network")
+    def network_snapshot() -> dict:
+        if service.network is None:
+            raise HTTPException(404)
+        return service.network.snapshot()
+
+    @app.post("/api/network/{action}")
+    def network_action(action: Literal["save", "remove", "choose", "test"], body: dict) -> dict:
+        """Undeclared: only the Owner sees or changes how the app reaches the internet."""
+        network = service.network
+        if network is None:
+            raise HTTPException(404)
+        if action == "test":
+            return network.test(body)
+        with jobs.lock:
+            idle()
+            if action == "save":
+                result = network.save(body)
+            elif action == "remove":
+                result = network.remove(str(body.get("id", "")))
+            else:
+                result = network.choose(body)
+            reset_clients()
+            return result
+
     @app.post("/api/settings/file-access/{action}")
     def settings_file_access(action: str, body: dict) -> dict:
         if action not in {"snapshot", "discover", "save", "check", "browse", "remove"}:
@@ -2203,14 +2234,6 @@ def create_app(
         with jobs.lock:
             idle()
             return for_client(body.client_id).setup.suggest_mappings()
-
-    @app.post("/api/setup/proxy")
-    def save_proxy(body: ProxySetup) -> dict:
-        with jobs.lock:
-            idle()
-            result = service.proxy(body)
-            reset_clients()
-            return result
 
     @app.post("/api/setup/sequential-video")
     def save_sequential_video(body: Enabled) -> dict:

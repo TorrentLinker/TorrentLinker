@@ -93,15 +93,17 @@ def test_the_browser_is_never_driven_and_leaves_nothing(stand_in):
     assert not window.open and not window.profile.exists()
 
 
-def test_the_proxy_is_used_or_the_window_refuses(stand_in):
+def test_the_window_goes_the_way_of_c411_or_refuses(stand_in):
     try:
-        net.configure("socks5h://127.0.0.1:1080")
+        net.configure("http://me:secret@127.0.0.1:1080")
         window = LoginBrowser()
         window_arguments = stand_in()
+        port = window.relay.port  # a door of the app, which knows the password
         window.close()
-        assert "--proxy-server=socks5://127.0.0.1:1080" in window_arguments
-        net.configure("http://me:secret@127.0.0.1:1080")
-        with pytest.raises(BrowserError, match="password"):
+        assert f"--proxy-server=http://127.0.0.1:{port}" in window_arguments
+        assert "secret" not in " ".join(window_arguments)
+        net.configure_services({"trackers": net.BLOCKED})  # its VPN is down
+        with pytest.raises(BrowserError, match="not connected"):
             LoginBrowser()
     finally:
         net.configure(None)
@@ -120,13 +122,16 @@ def test_without_its_own_protection_the_browser_starts_only_behind_the_wall(stan
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
     key = module.Path("/somewhere/xauth")
     try:
-        for proxy, port in ((None, "443"), ("socks5h://127.0.0.1:1080", "1080")):
+        for proxy in (None, "socks5h://127.0.0.1:1080"):
             net.configure(proxy)
             with pytest.raises(BrowserError, match="did not start"):
                 LoginBrowser(read=(key,))
             command, around = started.pop()
             wall, browser = command[: command.index("--")], command[command.index("--") + 1 :]
             assert wall[2].endswith("confine.py") and browser[1] == "--no-sandbox"
+            named = [a.rpartition(":")[2] for a in browser if a.startswith("--proxy-server")]
+            assert bool(named) is bool(proxy)
+            port = named[0] if named else "443"
             assert [a for a in wall if a.startswith("--port")] == [f"--port={port}"]
             assert [a for a in wall if a.startswith("--read")] == ["--read=/somewhere/xauth"]
             write = [a.partition("=")[2] for a in wall if a.startswith("--write")]

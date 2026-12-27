@@ -31,7 +31,7 @@ def test_music_client_edition_and_cover_contract(tmp_path, monkeypatch):
 
     transport = httpx.MockTransport(fixture)
     monkeypatch.setattr(
-        musicbrainz.net, "client", lambda **kw: httpx.Client(transport=transport, **kw)
+        musicbrainz.net, "client", lambda service="", **kw: httpx.Client(transport=transport, **kw)
     )
     monkeypatch.setattr(musicbrainz, "_PACE", 0)
     client = musicbrainz.MusicBrainz()

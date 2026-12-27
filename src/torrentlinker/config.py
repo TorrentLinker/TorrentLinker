@@ -249,6 +249,8 @@ class Settings:
     cross_seed: CrossSeedSettings = field(default_factory=CrossSeedSettings)
     feature_choices: dict[str, bool] = field(default_factory=dict)
     proxy: ProxySettings = field(default_factory=ProxySettings)
+    # The Web UI's VPNs and proxies, without their secrets (`network.Network` reads it).
+    network: dict = field(default_factory=dict)
     announce_hosts: list[str] = field(default_factory=list)
     # Which Tracker wins a tie when the app picks a release itself (c411 first by default).
     tracker_order: list[str] = field(default_factory=lambda: list(TRACKERS))
@@ -474,6 +476,7 @@ class Settings:
                 else dict.fromkeys(PREDATING_SWITCHES, _folders_have_roles(path))
             ),
             proxy=ProxySettings(**data.get("proxy", {})),
+            network=data["network"] if isinstance(data.get("network"), dict) else {},
             announce_hosts=list(data.get("announce_hosts", [])),
             tracker_order=valid_order(data.get("tracker_order")),
             matching=MatchingSettings(**data.get("matching", {})),

@@ -187,14 +187,15 @@ class LoginBrowser:
         path = browser_path()
         if path is None:
             raise BrowserError("No Chrome or Chromium is installed here.")
-        proxy = net.current()[0]
-        if proxy and "@" in proxy:
-            raise BrowserError("The sign-in window cannot use a proxy with a password.")
-        route = proxy.replace("socks5h://", "socks5://") if proxy else ""
+        way = net.route("trackers", urlsplit(url).hostname or "")
+        if way == net.BLOCKED:
+            raise BrowserError("The VPN or proxy of c411 is not connected. Try again once it is.")
         if not walls():
             raise BrowserError("This system cannot keep the browser apart from the app.")
         around = dict(os.environ if environment is None else environment)
         walled = not isolates_itself()
+        self.relay = net.Relay("trackers") if way else None
+        route = f"http://127.0.0.1:{self.relay.port}" if self.relay else ""
         self.profile = Path(tempfile.mkdtemp(prefix="tl-c411-"))
         try:
             # It may offer to save the login, as any browser does; not to translate the page.
@@ -239,6 +240,8 @@ class LoginBrowser:
             )
         except OSError as error:
             shutil.rmtree(self.profile, ignore_errors=True)
+            if self.relay:
+                self.relay.close()
             raise BrowserError("The browser did not start.") from error
 
     @property
@@ -262,6 +265,8 @@ class LoginBrowser:
                 break
             except subprocess.TimeoutExpired:
                 continue
+        if self.relay:
+            self.relay.close()
         for _ in range(20):  # a helper of the browser can outlive it for a moment
             shutil.rmtree(self.profile, ignore_errors=True)
             if not self.profile.exists():

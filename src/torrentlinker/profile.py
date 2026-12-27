@@ -174,7 +174,7 @@ class ProfileClient:
     ) -> None:
         self.url = profile_url(indexer_url)
         self.api_key = api_key
-        self._http = http or net.client(timeout=30, follow_redirects=True)
+        self._http = http or net.client(service="trackers", timeout=30, follow_redirects=True)
         self._clock = clock
         self._lock = threading.Lock()
         self._last: tuple[float, UserProfile] | None = None

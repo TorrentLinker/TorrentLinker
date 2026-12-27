@@ -106,7 +106,7 @@ Sur une nouvelle installation, l’interface web ouvre **Paramètres → Connexi
 3. Dans **c411**, ajoutez votre clé ou choisissez de le faire plus tard. La recherche nécessite `torznab:read` ; le profil Zen nécessite `profile:read`.
 4. Ouvrez **Torrents**. Les paramètres restent accessibles à tout moment.
 
-Le bouton de test ne remplace pas votre configuration enregistrée. Les mots de passe laissés vides conservent la valeur enregistrée. Les clés configurées par fichier secret se modifient dans ce fichier, pas dans l'interface. Le proxy est dans les paramètres avancés ; il peut s'appliquer aux services Internet seuls ou également au client torrent.
+Le bouton de test ne remplace pas votre configuration enregistrée. Les mots de passe laissés vides conservent la valeur enregistrée. Les clés configurées par fichier secret se modifient dans ce fichier, pas dans l'interface. Un VPN ou un proxy pour l'application se règle dans [Réseau et VPN](demarrage.md#vpn-et-proxys) ; le conteneur n'a besoin d'aucun droit de plus.
 
 ## NAS et dossiers partagés
 
