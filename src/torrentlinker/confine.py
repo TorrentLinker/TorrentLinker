@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import functools
 import os
 import struct
 import sys
@@ -26,11 +27,15 @@ SYSTEM = ("/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc", "/opt", "/proc", "/
 NAMES = ("/run/systemd/resolve", "/run/resolvconf")  # where /etc/resolv.conf may point
 DEVICES = ("/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/shm")
 
-libc = ctypes.CDLL(None, use_errno=True)
+
+@functools.cache
+def libc() -> ctypes.CDLL:
+    """Opened at the first use: the app imports this module on every system."""
+    return ctypes.CDLL(None, use_errno=True)
 
 
 def call(number: int, *values: object) -> int:
-    result = int(libc.syscall(number, *values))
+    result = int(libc().syscall(number, *values))
     if result < 0:
         raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
     return result
@@ -38,6 +43,8 @@ def call(number: int, *values: object) -> int:
 
 def version() -> int:
     """The kernel's Landlock version, 0 without it."""
+    if sys.platform != "linux":
+        return 0
     try:
         return call(CREATE, None, ctypes.c_size_t(0), ctypes.c_uint(1))
     except OSError:
@@ -64,7 +71,7 @@ def confine(write: list[str], read: list[str], ports: list[int]) -> None:
         allow(path, FILES)
     for port in ports:
         call(ADD, wall, 2, struct.pack("=QQ", CONNECT, port), ctypes.c_uint(0))
-    if libc.prctl(38, 1, 0, 0, 0):  # no new rights, which Landlock asks for
+    if libc().prctl(38, 1, 0, 0, 0):  # no new rights, which Landlock asks for
         raise OSError("no_new_privs")
     call(RESTRICT, wall, ctypes.c_uint(0))
     os.close(wall)

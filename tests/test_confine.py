@@ -67,3 +67,24 @@ def test_a_kernel_without_the_whole_wall_starts_nothing(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as stopped:
         confine.main()
     assert stopped.value.code == 78
+
+
+@pytest.mark.parametrize("system", ["win32", "darwin"])
+def test_the_app_loads_where_there_is_no_such_wall(system: str) -> None:
+    """The c411 pages import this module on every system. Windows has no C library to open under
+    no name, and on a Mac the same numbers are other calls."""
+    program = f"""
+import ctypes, sys
+real = ctypes.CDLL
+def only_named(name, *rest, **more):
+    if name is None:
+        raise TypeError("argument of type 'NoneType' is not iterable")
+    return real(name, *rest, **more)
+ctypes.CDLL = only_named
+from torrentlinker import confine
+import torrentlinker.web.c411_session
+sys.platform = {system!r}
+assert confine.version() == 0
+"""
+    done = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
