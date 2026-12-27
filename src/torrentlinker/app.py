@@ -90,6 +90,24 @@ def _check_packaged_engine() -> None:
             engine.stop()
 
 
+def _check_packaged_client() -> None:
+    """The built-in Torrent Client is in the bundle and starts in its own process."""
+    import tempfile
+
+    from torrentlinker.builtin_client import BuiltinApi, EngineProcess, random_port
+    from torrentlinker.builtin_host import available
+
+    assert available(), "The built-in client is not in the bundle"
+    alone = {"dht": False, "pex": False, "lsd": False, "open_port": False}
+    values = {"address": "127.0.0.1", "port": random_port(), "version": "0", **alone}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        engine = EngineProcess(Path(folder) / "client", lambda: values)
+        try:
+            assert BuiltinApi(engine, folder).torrents() == [] and engine.version
+        finally:
+            engine.close()
+
+
 def _check_packaged_workers() -> None:
     """The bundle can start itself again as the processes that read release names."""
     from torrentlinker.name_pool import POOL_FROM, name_pool
@@ -119,6 +137,7 @@ def _check_packaged_assets() -> None:
     assert (Path(__file__).parent / "assets" / "icon.png").exists()
     if getattr(sys, "frozen", False):
         _check_packaged_engine()
+        _check_packaged_client()
         _check_packaged_workers()
     # Installed package metadata follows PEP 440, including normalized beta labels.
     # Stable update-channel filtering is a separate concern.

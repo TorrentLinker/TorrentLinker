@@ -11,8 +11,10 @@ import contextlib
 import copy
 import importlib.util
 import logging
+import platform
 import socket
 import sqlite3
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -38,6 +40,9 @@ MOST = 1_000_000
 
 
 def available() -> bool:
+    # The macOS app carries a libtorrent made for macOS 15: an older one cannot open it.
+    if sys.platform == "darwin" and int(platform.mac_ver()[0].split(".")[0] or 0) < 15:
+        return False
     return importlib.util.find_spec("libtorrent") is not None
 
 

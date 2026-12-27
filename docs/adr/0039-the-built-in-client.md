@@ -1,6 +1,6 @@
 # The built-in Torrent Client
 
-TorrentLinker can seed and download by itself (#59), with libtorrent. `torrent_engine.py` is the engine, `builtin_client.py` its adapter, `engine_options.py` its options, `builtin_host.py` its place in the app. It is offered in Settings › Connections › Clients when libtorrent is installed (the `client` extra), once per app.
+TorrentLinker can seed and download by itself (#59), with libtorrent. `torrent_engine.py` is the engine, `builtin_client.py` its adapter, `engine_options.py` its options, `builtin_host.py` its place in the app. It is offered in Settings › Connections › Clients when libtorrent is installed (the `client` extra: the Docker image and every desktop installer have it), once per app. The macOS app needs macOS 15 for it, as libtorrent's package does; on an older one the rest of the app works and the client is not offered.
 
 ## A process of its own
 

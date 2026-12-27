@@ -14,9 +14,12 @@ TorrentLinker is not affiliated with sing-box or endorsed by its authors.
 
 ## libtorrent 2.1
 
-The library of the Torrent Client built into TorrentLinker (ADR-0039), in the Docker image. Unmodified, from its [official package](https://pypi.org/project/libtorrent/).
+The library of the Torrent Client built into TorrentLinker (ADR-0039), in the Docker image and the desktop installers. Unmodified, from its [official package](https://pypi.org/project/libtorrent/).
 
 - Copyright (C) Arvid Norberg and contributors.
-- Licence: BSD, 3 clauses. Its text is in its [source](https://github.com/arvidn/libtorrent/blob/RC_2_1/LICENSE).
+- Licence: BSD, 3 clauses.
+- The package also contains Boost (Boost licence), OpenSSL (Apache 2.0), libdatachannel and libjuice (Mozilla Public License 2.0), usrsctp and libSRTP (BSD), and plog (MIT).
+- All these texts are in [licences/libtorrent.txt](licences/libtorrent.txt): in the image at `/app/docs/licences/libtorrent.txt`, and in the `licenses` folder of the desktop app's files.
+- Source code: [libtorrent 2.1.3](https://github.com/arvidn/libtorrent/releases/tag/v2.1.3), which names the exact versions of [libdatachannel](https://github.com/paullouisageneau/libdatachannel) and [libjuice](https://github.com/paullouisageneau/libjuice) it is built with.
 
 TorrentLinker is not affiliated with libtorrent or endorsed by its authors.

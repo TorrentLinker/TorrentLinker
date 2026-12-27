@@ -58,6 +58,10 @@ binaries = collect_dynamic_libs("pymediainfo")
 engine, engine_licence = fetch()
 binaries += [(str(engine), ".")]
 datas += [(str(engine_licence), "licenses"), (str(docs.parent / "LICENSE"), "licenses")]
+# The built-in Torrent Client (ADR-0039): an installer without it must not come out
+metadata.version("libtorrent")
+hiddenimports += ["libtorrent"]
+datas += [(str(docs / "licences" / "libtorrent.txt"), "licenses")]
 # Community embeds the shared bundled view; PyInstaller’s Qt hooks include its renderer.
 excludes = ["tkinter"]
 
