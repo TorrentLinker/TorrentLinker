@@ -338,6 +338,13 @@ def test_only_the_owner_changes_it_and_other_settings_leave_the_ways_alone(tmp_p
         assert refused.status_code == 400
         assert browser.post("/api/network/other", json={}).status_code in (400, 404, 422)
 
+    # After a restart too: forgotten, everything would go out directly without a word.
+    with TestClient(create_app(tmp_path, password="test-password-long")) as browser:
+        assert net.route("trackers", "c411.org") == way
+        browser.headers["X-TorrentLinker"] = "1"
+        browser.post("/api/login", json={"password": "test-password-long"})
+        assert browser.get("/api/network").json()["all"] == identifier
+
 
 def test_tor_is_never_for_the_whole_app(tmp_path, quiet, monkeypatch):
     monkeypatch.setattr(network, "tor_path", lambda: "/usr/bin/tor")

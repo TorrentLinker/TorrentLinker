@@ -416,6 +416,7 @@ class Settings:
             "cross_seed": asdict(self.cross_seed),
             "feature_choices": self.feature_choices,
             "proxy": asdict(self.proxy),
+            "network": self.network,
             "announce_hosts": self.announce_hosts,
             "tracker_order": valid_order(self.tracker_order),
             "matching": asdict(self.matching),
