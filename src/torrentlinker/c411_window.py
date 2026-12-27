@@ -418,3 +418,47 @@ class LoginWindow:
             browser.close()
         if screen is not None:
             screen.close()
+
+
+class OwnWindow(LoginWindow):
+    """The desktop app's: the browser opens on the person's own screen, beside the app."""
+
+    def __init__(
+        self, accept: Accept, logins: Callable[[], Logins], start: Callable[[str, bytes], Any]
+    ) -> None:
+        """`start(language, saved login)` opens the browser: a LoginBrowser, or what acts as one."""
+        super().__init__(accept, logins=logins)
+        self.start = start
+
+    def state(self) -> dict[str, Any]:
+        with self.lock:  # the settings page asks while its dialog is open: the person is there
+            self.used = self.seen = time.monotonic()
+            now = "open" if self.browser else self.result or "closed"
+            return {"window": now, "error": self.error, "offer": self.offer}
+
+    def open(self, width: int, height: int, scale: float = 1.0, language: str = "en") -> None:
+        self.close()
+        assert self.logins is not None
+        browser = self.start(language, self.logins().saved_login())
+        with self.lock:
+            self.result = self.error = ""
+            self.answered.clear()
+            self.browser = browser
+            self.number += 1
+            self.used = self.seen = time.monotonic()
+            threading.Thread(
+                target=self._watch,
+                args=(self.number, browser.login()),
+                daemon=True,
+                name="c411-sign-in",
+            ).start()
+
+    def _save(self, number: int, browser: Any, before: Login | None) -> None:
+        if getattr(browser, "saves_logins", True):
+            super()._save(number, browser, before)
+
+    def frame(self) -> bytes | None:
+        return None
+
+    def input(self, event: Mapping[str, Any]) -> None:
+        return None

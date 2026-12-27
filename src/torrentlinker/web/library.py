@@ -666,6 +666,7 @@ class Library:
         client = self.client()
         if refusal := (None if checked.match.is_full else partial_refusal(client)):
             raise ValueError(refusal)
+        approve_disk_renames = approve_disk_renames or self.setup.approve_renames
         if (
             needs_disk_rename_review(client)
             and checked.match.renames

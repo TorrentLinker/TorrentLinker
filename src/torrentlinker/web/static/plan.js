@@ -314,7 +314,9 @@ window.addEventListener("message", async (event) => {
     } else if (message.path === "speed-test")
       await submitPlanJob({ kind: "speed-test", client_id: client });
     else if (message.path === "folders") {
-      if (body.browse)
+      if (body.browse && window.tlDesktop)
+        value = { selected: await tlDesktop.choose(body.path || "") };
+      else if (body.browse)
         value = await api(
           `folders?path=${encodeURIComponent(body.path || "")}`,
         );

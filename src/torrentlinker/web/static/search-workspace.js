@@ -90,6 +90,8 @@ window.addEventListener("message", async (e) => {
       await feedEnqueue(body.hashes);
     } else if (m.path === "subscribe") await editFeed(null, body.query);
     else if (m.path === "torrents") await navigate("torrents");
+    else if (m.path === "browse" && window.tlDesktop)
+      value = { selected: await tlDesktop.choose(body.path || "") };
     else
       value = await api(
         "search/workspace/" +

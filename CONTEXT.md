@@ -127,7 +127,7 @@ A release c411 already has for the item being uploaded, found by its title words
 _Avoid_: Duplicate (that is Team Pending's verdict)
 
 **c411 Session**:
-The Owner's signed-in access to c411, for what the API key cannot do. In the Web UI TorrentLinker holds it itself, after the Owner signs in on c411's own page in Settings; in the desktop app, or where that window cannot run, the browser extension (the Companion) lends it. Never both at once: the extension rests while TorrentLinker is signed in.
+The Owner's signed-in access to c411, for what the API key cannot do. TorrentLinker holds it itself, after the Owner signs in on c411's own page from Settings; where that window cannot run, the browser extension (the Companion) lends it. Never both at once: the extension rests while TorrentLinker is signed in.
 _Avoid_: Browser session
 
 **Connection** (network):

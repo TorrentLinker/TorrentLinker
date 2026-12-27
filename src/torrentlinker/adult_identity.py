@@ -69,6 +69,23 @@ def scene(source: str, ref: str, key: str) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def check(source: str, key: str) -> bool:
+    """Whether StashDB or TPDB accepts this key; raises when it does not answer."""
+    with net.client(timeout=15, follow_redirects=False) as http:
+        if source == "stash":
+            reply = http.post(STASH_URL, headers={"ApiKey": key}, json={"query": "{me{id}}"})
+        else:
+            headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+            reply = http.get(TPDB_URL.rstrip("/"), params={"per_page": 1}, headers=headers)
+        if reply.status_code in (401, 403):
+            return False
+        reply.raise_for_status()
+        body = reply.json()
+    if source == "stash":  # an unknown key is nobody, without an HTTP error
+        return bool((body.get("data") or {}).get("me"))
+    return isinstance(body.get("data"), list)
+
+
 class Identities:
     """The two sources, as the follows use them: `scene(source, ref)`."""
 

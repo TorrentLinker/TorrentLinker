@@ -68,7 +68,8 @@ class ArchiveReseeds:
                 f"{free} bytes are available."
             )
         client = self.library.client()
-        if needs_disk_rename_review(client) and match.renames:
+        asks = self.setup.approve_renames is not None  # the desktop window shows them
+        if needs_disk_rename_review(client) and match.renames and not asks:
             raise ValueError(disk_renames_elsewhere(client))
         if client.torrent(meta.infohash) is not None:
             raise ValueError("This torrent already exists in the Torrent Client.")
@@ -180,6 +181,7 @@ class ArchiveReseeds:
                 self.setup.settings.matching.rules(),
                 report,
                 before_reseed=begin_reseed,
+                approve_disk_renames=self.setup.approve_renames,
             )
         except ExtractionCancelled:
             return {"cancelled": True}

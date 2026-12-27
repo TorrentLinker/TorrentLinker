@@ -1167,3 +1167,7 @@ iframe.has-open-dialog { position: relative; z-index: 3; }
 /* A failed task is told in one thin line there. */
 #workspace main:has(> #view-torrents:not([hidden])) > #page-jobs { padding:6px 14px; margin:0 0 8px; border-radius:10px; box-shadow:none; }
 #workspace main:has(> #view-torrents:not([hidden])) > #page-jobs .actions { margin:0; }
+/* The desktop window plays sound itself: its own buttons in the reading room. */
+.desktop-sound { display: flex; align-items: center; gap: 12px; }
+.desktop-sound input { flex: 1; min-width: 80px; }
+.desktop-sound button { min-width: 44px; min-height: 44px; }

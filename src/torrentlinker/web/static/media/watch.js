@@ -33,9 +33,9 @@ function watchSend(action, values = {}) {
 }
 function watchReveal() {
   const screen = $("media-screen");
-  screen.dataset.controls = "on";
+  screen.dataset.controls = "on"; watchReport();
   clearTimeout(watchTimer);
-  watchTimer = setTimeout(() => { if (watchPlayback()?.playing && $("watch-settings-menu").hidden) screen.dataset.controls = "off"; }, WATCH_HIDE_MS);
+  watchTimer = setTimeout(() => { if (watchPlayback()?.playing && $("watch-settings-menu").hidden) { screen.dataset.controls = "off"; watchReport(); } }, WATCH_HIDE_MS);
 }
 function watchTap() { watchReveal(); }
 function watchTracksDialog() {
@@ -76,7 +76,7 @@ function watchTracksDialog() {
     if (environment.mode === "web") { const link = element("a", say("Open / download for an external player", "Ouvrir / télécharger pour un lecteur externe")); link.id = "media-watch-external"; link.href = play.external_url; link.target = "_blank"; link.rel = "noopener"; link.download = ""; root.append(link); }
     else { const open = button(say("Open in external player", "Ouvrir dans un lecteur externe"), () => watchSend("external")); open.id = "media-watch-external"; root.append(open); }
   }
-  if (!root.open) root.showModal();
+  if (!root.open) { root.showModal(); watchReport(); root.addEventListener("close", watchReport, {once: true}); }
   else if (focused) {
     const control = [...root.querySelectorAll("[data-track-control]")].find(node => node.dataset.trackControl === focused);
     (control || root.firstElementChild).focus({preventScroll: true});
@@ -105,7 +105,8 @@ function watchRender() {
   $("media-navigation").setAttribute("aria-label", say("Navigation", "Navigation")); $("media-navigation").title = say("Navigation", "Navigation");
   $("media-brand").hidden = !environment.center_mode;
   view.dataset.watch = String(!!play);
-  view.dataset.full = String(!!play && !!play.full);
+  view.dataset.full = String(!!play && (!!play.full || !!play.alone));
+  view.dataset.alone = String(!!play && !!play.alone);
   $("media-watch-slot").hidden = !play;
   $("media-watch").hidden = !play?.preview;
   if (!play) {
@@ -178,6 +179,11 @@ function watchReport() {
   if (!watchPlayback()) return;
   const rect = node => { const box = node.getBoundingClientRect(); return {x: box.left, y: box.top, width: box.width, height: box.height}; };
   const value = {band: rect($("media-watch-slot")), screen: rect($("media-screen")), menu: $("watch-settings-menu").hidden ? null : rect($("watch-settings-menu"))};
+  // Alone, the picture is in front of the page and leaves out only what the page shows over it.
+  if (watchPlayback().alone) value.over = [
+    $("media-screen").dataset.controls === "off" ? null : document.querySelector(".media-overlay-bottom"),
+    $("watch-settings-menu"), $("media-watch-tracks"), $("media-screen-note"), $("media-watch"),
+  ].filter(Boolean).map(rect).filter(box => box.width && box.height);
   const key = JSON.stringify(value);
   if (key === watchLayoutSent) return;
   watchLayoutSent = key;

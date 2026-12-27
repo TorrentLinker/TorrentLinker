@@ -60,7 +60,7 @@ function shellSnapshot(region) {
     client_busy: shellState.clientBusy,
     // The phone drawer is as wide as the desktop sidebar, so it shows the same list.
     compact: false,
-    can_logout: state.setup?.web_auth !== "proxy",
+    can_logout: state.setup?.web_auth !== "proxy" && !window.tlDesktop,
     shared_screen: !!state.actor?.screen,
     setup_needed: !signedInMember() && !state.setup?.indexer_configured,
     release: shellState.release,

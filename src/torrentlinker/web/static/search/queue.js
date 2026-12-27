@@ -264,6 +264,10 @@ async function pickFolder(input) {
   const dialog = $("picker");
   async function browse(path = "") {
     const result = await request("browse", { path });
+    if (result.selected !== undefined) {
+      if (result.selected) input.value = result.selected;
+      return false;
+    }
     dialog.replaceChildren(
       element("h2", say("Choose a folder", "Choisir un dossier")),
     );
@@ -294,7 +298,7 @@ async function pickFolder(input) {
       );
     dialog.append(foot);
   }
-  await browse();
+  if ((await browse()) === false) return;
   dialog.showModal();
 }
 async function configureFolders(hashes) {

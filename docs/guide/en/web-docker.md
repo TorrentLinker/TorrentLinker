@@ -255,7 +255,7 @@ The server targets Linux and Linux NAS systems. Install the desktop from source 
 
 ## Initial interface limits
 
-Archive extraction and the disk-renaming confirmations of µTorrent and rTorrent remain in the desktop application. Web Uploads support category rules, hosted images, descriptions, NFO, options and Draft creation. The desktop retains the 3D renderer. Publish Drafts on c411 after review. A prepared Upload can be seeded during the same server session; after a restart, inspect the Draft and use the desktop workflow if needed.
+The disk-renaming confirmations of µTorrent and rTorrent need the desktop app. Uploads support category rules, hosted images, descriptions, NFO, options and Draft creation. Publish Drafts on c411 after review. A prepared Upload can be seeded during the same server session; after a restart, inspect the Draft first.
 
 Run API tests with `pytest tests/test_web_setup.py tests/test_web_jobs.py`. For the real browser flow, install `.[browser-test]`, run `playwright install chromium`, then `TL_WEB_BROWSER=1 pytest tests/test_web_browser.py`. Tests use fake clients and temporary media.
 

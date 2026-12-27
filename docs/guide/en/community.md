@@ -1,8 +1,7 @@
 # Community
 
 Open **Zen → Community** on desktop or WebUI. Sign in to c411 in
-Settings → Connections → c411 first; the desktop app uses the [browser extension](companion.md)
-instead, with a signed-in c411 tab kept open. The app/server
+Settings → Connections → c411 first. The app or server
 must remain running. Uploads are outside this feature.
 
 Your active seeds and writable general/class channels load automatically when you

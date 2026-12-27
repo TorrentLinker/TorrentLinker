@@ -54,6 +54,7 @@ from torrentlinker.updates import check_for_update, installed_version
 from torrentlinker.usenet_clients import UsenetClientEntry, UsenetClients
 from torrentlinker.web.compression import TextGZip
 from torrentlinker.web.confirmations import Confirmations
+from torrentlinker.web.desktop import Host, desktop_routes
 from torrentlinker.web.documentation import guide_page, render
 from torrentlinker.web.jobs import Jobs
 from torrentlinker.web.member_requests import request_routes
@@ -181,7 +182,9 @@ def create_app(
     companion_dir: Path | None = None,
     public_url: str | None = None,
     companion_host_dir: str | None = None,
+    host: Host | None = None,
 ) -> FastAPI:
+    """`host`: the desktop window these pages are shown in, when there is one."""
     app_version = escape(installed_version())
     directory.mkdir(parents=True, exist_ok=True)
     # Exactly one owner check: the Web UI password, or the reverse proxy's networks.
@@ -1324,7 +1327,12 @@ def create_app(
     )
     from torrentlinker.web.c411_session import c411_session_routes
 
-    c411_window = c411_session_routes(app, service)
+    c411_window = c411_session_routes(app, service, host)
+    if host is not None:
+        owner_sessions = sessions
+        assert owner_sessions is not None  # the window's own password, made at each start
+        app.state.owner_session = lambda: owner_sessions.open(OWNER)
+        desktop_routes(app, service, agent_service.media, host)
 
     from torrentlinker.web.activity import activity_routes
 
@@ -2181,6 +2189,7 @@ def create_app(
             profile = setup.settings.profile()
             layout = body.layout if body.layout is not None else profile.reseed_layout
             value = body.path.strip()
+            setup.owner_chose(value)
             path = str(setup.path_under_root(value)) if value else ""
             profile.reseed_link_root = path
             profile.reseed_layout = layout
@@ -2192,6 +2201,7 @@ def create_app(
 
     @app.post("/api/setup/preview-folder")
     def preview_folder(body: FolderSetup) -> dict:
+        service.owner_chose(body.local)
         return for_client(body.client_id).setup.preview_folder(body)
 
     @app.post("/api/setup/test-folder")
@@ -2200,6 +2210,7 @@ def create_app(
 
     @app.post("/api/setup/folder")
     def save_folder(body: FolderSetup) -> dict:
+        service.owner_chose(body.local)
         with jobs.lock:
             idle()
             target = for_client(body.client_id)
@@ -2945,6 +2956,15 @@ def create_app(
     @needs(Audience.PUBLIC)
     def shell() -> HTMLResponse:
         html = (assets / "index.html").read_text(encoding="utf-8")
+        if host is not None:
+            chosen = service.settings
+            language = chosen.language if chosen.language in ("en", "fr") else ""
+            theme = chosen.theme if chosen.theme in ("light", "dark") else ""
+            html = html.replace(
+                "</head>",
+                f'<script src="static/desktop.js" data-language="{language}" '
+                f'data-theme="{theme}"></script></head>',
+            )
         return HTMLResponse(
             versioned(html)
             .replace(

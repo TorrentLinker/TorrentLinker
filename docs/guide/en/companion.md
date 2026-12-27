@@ -3,12 +3,11 @@
 [Documentation](../../README.md) · [Français](../fr/companion.md)
 
 Some things on c411 need a signed-in member, not only the API key: comments, votes, messages,
-requests, notifications, XXX results and part of your statistics. In the Web UI, TorrentLinker signs
-in itself. The desktop app uses the [browser extension](#the-browser-extension).
+requests, notifications, XXX results and part of your statistics. TorrentLinker signs in itself.
 
 ## Sign in to c411
 
-*From beta.54, Web UI on Linux; the Docker image has all it needs.* TorrentLinker holds the c411
+*From beta.54: the Web UI on Linux, where the Docker image has all it needs, and the desktop app.* TorrentLinker holds the c411
 session itself.
 
 1. Open **Settings → Connections → c411** and click **Sign in to c411** on the **c411 account** card.
@@ -36,12 +35,16 @@ TCP connections only to HTTPS sites, or to your proxy. Chromium shows a `--no-sa
 Where the kernel is too old for that wall (before Linux 6.12), the window does not open: keep using
 the extension.
 
+**In the desktop app**, c411 opens in a window beside TorrentLinker: your Chrome or Chromium on Linux, with a
+separate empty profile, or a window of TorrentLinker on Windows and Mac or when neither is installed. That
+last window cannot save your password. If c411 refuses it, keep using the extension.
+
 **Download .torrent files with my c411 session**, on the same card, is described
 [below](#enable-session-downloads).
 
 ## Leave the extension
 
-*From beta.54, Web UI.* Until you sign in, the extension keeps working and the **Companion** tab stays.
+*From beta.54.* Until you sign in, the extension keeps working and the **Companion** tab stays.
 Once you are signed in, the extension rests, the tab disappears, and the **c411 account** card offers
 **Remove the extension**:
 
@@ -53,8 +56,8 @@ If you sign out while the extension is still paired, it takes over again.
 
 ## The browser extension
 
-The TorrentLinker companion connects a signed-in c411 browser tab to TorrentLinker. You need it in
-the desktop app, or where the sign-in window cannot run. It supports Chrome, Brave and Edge, not
+The TorrentLinker companion connects a signed-in c411 browser tab to TorrentLinker. You only need
+it where the sign-in window cannot run. It supports Chrome, Brave and Edge, not
 Firefox. Manage it in **Settings → Connections → Companion**.
 
 ## What it can do

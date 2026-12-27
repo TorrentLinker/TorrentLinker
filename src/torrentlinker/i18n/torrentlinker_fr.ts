@@ -12255,4 +12255,27 @@ c411 refuse un upload dont l’uploader ne partage pas : ne le publiez pas avant
         <translation>Aucun livre audio trouvé.</translation>
     </message>
 </context>
+<context>
+    <name>WebWindow</name>
+    <message>
+        <location filename="../gui/web_window.py" line="188"/>
+        <source>Starting TorrentLinker…</source>
+        <translation>Démarrage de TorrentLinker…</translation>
+    </message>
+    <message>
+        <location filename="../gui/web_window.py" line="274"/>
+        <source>Choose folder</source>
+        <translation>Choisir un dossier</translation>
+    </message>
+    <message>
+        <location filename="../gui/web_window.py" line="275"/>
+        <source>Choose a file</source>
+        <translation>Choisir un fichier</translation>
+    </message>
+    <message>
+        <location filename="../gui/web_window.py" line="374"/>
+        <source>Save</source>
+        <translation>Enregistrer</translation>
+    </message>
+</context>
 </TS>

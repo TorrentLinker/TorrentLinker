@@ -12,10 +12,10 @@ from PySide6.QtWidgets import QApplication
 
 from torrentlinker import i18n
 from torrentlinker.config import Settings
-from torrentlinker.gui.main_window import MainWindow
 from torrentlinker.gui.theme import apply_theme
+from torrentlinker.gui.web_window import WebWindow, only_one
 from torrentlinker.store import Store
-from torrentlinker.updates import CHECK_INTERVAL, installed_version
+from torrentlinker.updates import installed_version
 
 
 def data_dir() -> Path:
@@ -35,6 +35,7 @@ def smoke_checks() -> None:
         ("assets", _check_packaged_assets),
         ("crash draft", _check_crash_draft),
         ("WebView", webview_smoke_checks),
+        ("window", window_smoke_checks),
         ("media", media_smoke_checks),
         ("Library", library_smoke_checks),
         ("MCP", agent_smoke_checks),
@@ -87,6 +88,36 @@ def _check_packaged_assets() -> None:
             assert documentation.document_path(guide["path"]).read_text(encoding="utf-8")
     assert documentation.document_path("guide/images/zen.png").is_file()
     assert documentation.document_path("guide/images/en/zen.png").is_file()
+
+
+def window_smoke_checks() -> None:
+    """The window opens its own server, signs in to it and shows its pages."""
+    import tempfile
+    import time
+
+    with tempfile.TemporaryDirectory(
+        prefix="torrentlinker-window-smoke-", ignore_cleanup_errors=True
+    ) as folder:
+        directory = Path(folder)
+        window = WebWindow(
+            Settings(), directory / "settings.json", Store(directory / "state.db"), port=0
+        )
+        answers: list[object] = []
+        try:
+            window.startup()
+            deadline = time.monotonic() + 60
+            while True not in answers and time.monotonic() < deadline:
+                QApplication.processEvents()
+                time.sleep(0.05)
+                if window.stack.currentWidget() is window.view:
+                    window.page.runJavaScript(
+                        "!!window.tlDesktop && !!document.getElementById('workspace')",
+                        0,
+                        answers.append,
+                    )
+            assert True in answers, f"The window did not show its pages: {window.waiting.text()}"
+        finally:
+            window.close()
 
 
 def media_smoke_checks() -> None:
@@ -248,10 +279,13 @@ def main() -> int:
     settings = Settings.load(settings_path)
     apply_theme(app, settings.theme)
     translators = i18n.install(app, i18n.pick_language(settings.language))  # noqa: F841
+    window: WebWindow | None = None
+    smoke = "--smoke-test" in sys.argv  # used by CI on packaged builds
+    if not smoke and not only_one(data_dir(), lambda: window, app):
+        return 0
     store = Store(data_dir() / "state.db")
-    window = MainWindow(settings, settings_path, store)
+    window = WebWindow(settings, settings_path, store)
     window.show()
-    cross_seed = None
     from torrentlinker.gui.stall_watchdog import install as watch_for_stalls
 
     watch_for_stalls(window)
@@ -259,7 +293,7 @@ def main() -> int:
 
     keep_collections_short(window)
     try:
-        if "--smoke-test" in sys.argv:  # used by CI on packaged builds
+        if smoke:
             try:
                 smoke_checks()
             except Exception:
@@ -269,29 +303,11 @@ def main() -> int:
                 return 1  # no modal error dialog that could hang a headless build
             QTimer.singleShot(500, app.quit)
         else:
-            update_timer = QTimer(window)
-            update_timer.setInterval(CHECK_INTERVAL * 1000)
-            update_timer.timeout.connect(window.check_for_updates)
-            update_timer.start()
-            QTimer.singleShot(1000, window.check_for_updates)
             QTimer.singleShot(0, window.startup)
-            QTimer.singleShot(2000, window.start_saved_agent_access)
-            from torrentlinker.crossseed_desktop import DesktopCrossSeed
-
-            cross_seed = DesktopCrossSeed(
-                settings_path,
-                store,
-                # the window is replaced when the settings change
-                lambda: list(getattr(app, "torrentlinker_window", window).library_model.entries),
-            )
-            app.aboutToQuit.connect(cross_seed.stop)
-            cross_seed.start()
         return app.exec()
     finally:
         from torrentlinker.gui.tasks import shutdown
 
-        if cross_seed is not None:
-            cross_seed.stop()
         window.close()
         shutdown()
 

@@ -20,12 +20,11 @@ TorrentLinker keeps one row of profile history per day, from the day you start
 using this version. Charts, trend lines and changes over the chosen period
 (7 d, 30 d, 90 d or All) appear once two days are recorded. Changing the indexer
 or its key starts a new history. The profile refreshes every two minutes while
-the desktop app is running or the WebUI Profile tab is visible. **Refresh**
+the Profile tab is visible. **Refresh**
 requests an immediate update; errors appear alongside the last successful values.
 
 Signing in to c411 adds active seed count, validated uploads, total seed time and
-transfer statistics. Do it in **Settings → Connections → c411**; the desktop app uses the
-browser extension instead (**Connections → Companion**). The same page offers the optional
+transfer statistics. Do it in **Settings → Connections → c411**. The same page offers the optional
 **Download .torrent files with my c411 session** setting, which is off by default.
 
 See [c411 session](companion.md) for signing in, session downloads, the browser
@@ -111,7 +110,7 @@ A paging-limit warning means the Indexer stopped exposing older pages. Cached to
 
 Plans use cached metadata and show provisional estimates. There are no per-torrent c411 metadata checks before planning or sending. The torrent client is read every 30 seconds to update Seeding estimates as tracker responses arrive. Its known swarm counts also update the local Catalogue for future Plans; unknown counts retain the cached estimate.
 
-If another Catalogue refresh is running, the Plan waits for it and then refreshes its selected categories. If a refresh fails while the Catalogue already contains torrents, the desktop Plan uses the cached data and shows a separate notice. Without any cached data, the error stops Plan creation. You can stop fetching and make a Plan from the data already available.
+If another Catalogue refresh is running, the Plan waits for it and then refreshes its selected categories. If a refresh fails while the Catalogue already contains torrents, the Plan uses the cached data and shows a separate notice. Without any cached data, the error stops Plan creation. You can stop fetching and make a Plan from the data already available.
 
 The snapshot has coarse categories and unknown upstream age. Broad entries are excluded from narrower subcategory selections until the local Catalogue has a specific category from c411. Selecting the parent category allows the broader set. Seeder updates from the client preserve that category uncertainty. c411's paging limits and the snapshot do not establish complete tracker coverage, and the app reports known limits. Zen values remain estimates.
 
@@ -121,9 +120,9 @@ See [CONTEXT.md](../../../CONTEXT.md) for the vocabulary and [docs/adr](../../ad
 
 ### Web planner controls
 
-The web interface has separate **Seeding**, **Plan** and **Catalogue** tabs. Plan uses the desktop selection and sending engines. Select multiple categories or subcategories, optimize for Zen/day or Note, set optional torrent and seeder limits, and distribute downloads across clients with separate budgets. Read the displayed units: GB and GiB are different, and the per-torrent size unit can be changed. Zero adds no budget or maximum-size limit. Categories and planning limits survive restart.
+Zen has separate **Seeding**, **Plan** and **Catalogue** tabs. Select multiple categories or subcategories, optimize for Zen/day or Note, set optional torrent and seeder limits, and distribute downloads across clients with separate budgets. Read the displayed units: GB and GiB are different, and the per-torrent size unit can be changed. Zero adds no budget or maximum-size limit. Categories and planning limits survive restart.
 
-For a single destination with no per-client budget, checked Library Full Matches join the Plan as zero-download Reseeds. As on desktop, distributed Plans contain downloads only. Size, seeder and torrent limits apply to both downloads and Reseeds. Files already in the Library or Download Folders are excluded and listed for review.
+For a single destination with no per-client budget, checked Library Full Matches join the Plan as zero-download Reseeds. Distributed Plans contain downloads only. Size, seeder and torrent limits apply to both downloads and Reseeds. Files already in the Library or Download Folders are excluded and listed for review.
 
 Review total size, added Zen/day, payback, the size-weighted average Note, and disk reservations. Folders on the same physical disk share one capacity calculation. Sort and select across pages, then choose **Send selected to clients…** or **Queue selected downloads**. Direct sending asks for confirmation. Reseeds go through hash verification; µTorrent disk renames require an additional review of every old and new path. **Stop after current torrent** retains unsent downloads, which also survive a server restart. Session-only Reseeds must be rebuilt after restarting the server. Failed rows remain available to retry; refused rows and successful sends leave the Plan.
 

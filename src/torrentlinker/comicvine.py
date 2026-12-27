@@ -19,6 +19,7 @@ from torrentlinker import net
 
 KEY = "comicvine-api-key"
 URL = "https://comicvine.gamespot.com/api/volume/4050-{ref}/"
+VOLUMES = "https://comicvine.gamespot.com/api/volumes/"
 LIMIT = 200  # requests per resource and hour, as ComicVine documents
 WINDOW = 3600.0
 VOLUME = re.compile(r"(?:4050-)?(\d{1,9})(?:/?)$")
@@ -110,6 +111,25 @@ def volume(ref: str, key: str, budget: Budget = BUDGET) -> dict[str, Any]:
         "year": str(found.get("start_year") or "")[:4],
         "issues": sorted(set(issues), key=order_key),
     }  # fmt: skip
+
+
+def check(key: str, budget: Budget = BUDGET) -> bool:
+    """Whether ComicVine accepts this key; raises when it does not answer. One small request."""
+    if not budget.take():
+        raise ValueError("ComicVine's hourly limit is reached: try again later.")
+    with net.client(timeout=20, follow_redirects=False) as http:
+        reply = http.get(
+            VOLUMES,
+            params={"api_key": key, "format": "json", "field_list": "id", "limit": 1},
+            headers={"User-Agent": "TorrentLinker"},
+        )
+        if reply.status_code in (401, 403):
+            return False
+        reply.raise_for_status()
+        code = reply.json().get("status_code")  # its own: 1 is OK, 100 an invalid key
+    if code not in (1, 100):
+        raise ValueError(f"ComicVine answered {code!r}.")
+    return code == 1
 
 
 def order_key(number: str) -> tuple[float, str]:

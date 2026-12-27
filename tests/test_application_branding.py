@@ -36,7 +36,7 @@ class InspectWindow:
         print('Desktop identity:', repr(instance.desktopFileName()), flush=True)
         raise SystemExit(0 if instance.desktopFileName() == 'torrentlinker'
                          and not instance.windowIcon().isNull() else 1)
-app.MainWindow = InspectWindow
+app.WebWindow = InspectWindow
 app.main()
 """
     result = subprocess.run(

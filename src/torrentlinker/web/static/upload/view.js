@@ -377,7 +377,7 @@ function manual(type) {
   );
 }
 async function browse(type, path = "") {
-  if (mode === "desktop") {
+  if (mode === "desktop" || environment.desktop) {
     const value = await api("pick", { type, path });
     if (value.selected) $("manual-path").value = value.selected;
     return;

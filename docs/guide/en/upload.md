@@ -65,7 +65,7 @@ Local drafts survive restarts and belong to the selected Torrent Client. They st
 
 When ready, save your changes and choose **Send to c411…**. Both interfaces ask you to check the review box. TorrentLinker checks the saved revision, current files, required category options, hosted image, description and NFO. Sending needs your Announce URL and c411 draft credentials. If files changed since review, save and review again.
 
-The desktop follows its usual verification and seeding workflow after a successful send. Web and MCP offer seeding as a separate action. Final publication remains manual on c411.
+Seeding is a separate action after a successful send. Final publication remains manual on c411.
 
 Removing a local draft removes only the queue record. It leaves your files and any c411 Draft untouched. If a send fails or is interrupted, check c411 before **Allow retry after checking c411**. The app does not automatically repeat an uncertain send.
 
@@ -86,7 +86,7 @@ Below the subcategory, click **Options** to show the choices c411 asks for: lang
 
 ### The image for the description
 
-c411's image upload only accepts a logged-in browser, so TorrentLinker renders the model itself. **Artwork** provides the model tools; on desktop choose **Open model tools…**. The 3D view shows the chosen item's model (STL, binary or ASCII; OBJ; 3MF) at an isometric angle, framed on its bounding box: drag to rotate, scroll to zoom, double-click or **Reset the view** to start over. A folder with several models offers each in a list. Big meshes are read off the interface thread and thinned for display only.
+c411's image upload only accepts a logged-in browser, so TorrentLinker renders the model itself. **Preparation tools** provides the **3D view**. It shows the chosen item's model (STL, binary or ASCII; OBJ; 3MF) at an isometric angle, framed on its bounding box: drag to rotate, scroll to zoom, double-click or **Reset the view** to start over. A folder with several models offers each in a list. Big meshes are read off the interface thread and thinned for display only.
 
 - **Capture** saves the current view as a PNG at least 1000 px wide.
 - For a **Pack**, **Capture the Pack sheet** saves a grid of up to 9 models, each seen from the isometric angle with its file name below.
@@ -107,7 +107,7 @@ c411 members ask for releases ("who can upload X?"), some with a Zen bounty. The
 - **Prepare the upload** creates the usual Local Draft for that Local Item, tagged "For c411 request #id". It is edited, reviewed and sent to c411 as any other draft; nothing about the request is sent yet.
 - **Propose.** Once you have published the draft on c411, press **Refresh** in **Tracking**: TorrentLinker finds the torrent on c411 by its info hash and enables **Propose**. A confirmation dialog shows the torrent and the request; only **Propose** there sends the one proposal c411 accepts (the author then has three days to accept it, and the bounty is paid on acceptance). Tracking shows "Awaiting validation · N d left", "Accepted · +N Zen" or "Refused", with the author's reason. A proposal is sent once: if c411 refuses it, the reason is shown, and if c411 does not answer the result stays "unknown" until you check the request on c411 and refresh. Nothing is proposed, claimed or retried automatically, and agents cannot propose.
 
-The tab works the same in the desktop application, which uses the [browser extension](companion.md#the-browser-extension).
+The tab works the same in the desktop app.
 
 ## Rules for each category
 

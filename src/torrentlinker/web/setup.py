@@ -34,6 +34,7 @@ from torrentlinker.trackers import DEFAULT_TRACKER, TRACKERS, tracker_of_url
 from torrentlinker.web.security import ServerSecrets
 
 if TYPE_CHECKING:
+    from torrentlinker.disk_rename import RenameApproval
     from torrentlinker.network import Network
 
 Connector = Callable[..., ClientApi]
@@ -245,6 +246,9 @@ class FolderSetup(FolderRemoval):
 
 class Setup:
     network: Network | None = None  # the Web UI's VPNs and proxies
+    # The desktop window's own question before files are renamed on disk (µTorrent, rTorrent).
+    approve_renames: RenameApproval | None = None
+    tags_categories = False  # the desktop app writes c411's categories as the client's tags
 
     def __init__(
         self,
@@ -1051,6 +1055,9 @@ class Setup:
             root.settings.sequential_video = enabled
             root.save()
         self.settings.sequential_video = enabled
+
+    def owner_chose(self, value: str) -> None:
+        """The desktop accepts any folder its owner names; a server keeps to its storage roots."""
 
     def path_under_root(self, value: str, *, directory: bool = True) -> Path:
         path = Path(value)

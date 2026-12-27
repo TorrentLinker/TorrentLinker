@@ -71,7 +71,7 @@ Ouvrez la page d’upload de c411, chargez le brouillon, ajoutez l’image deman
 
 ### Image de présentation
 
-L’upload d’image de c411 nécessite une session de navigateur connectée. La section **Illustration** propose les outils de préparation des modèles ; sur le bureau, choisissez **Ouvrir les outils 3D…**. La vue 3D affiche le modèle sélectionné, STL binaire ou ASCII, OBJ ou 3MF, sous un angle isométrique et cadré sur ses dimensions. Faites glisser pour tourner, utilisez la molette pour zoomer, puis double-cliquez ou réinitialisez la vue pour revenir au départ. Un dossier contenant plusieurs modèles propose une liste. Les gros maillages sont chargés en arrière-plan et simplifiés uniquement pour l’affichage.
+L’upload d’image de c411 nécessite une session de navigateur connectée. **Outils de préparation** contient la **Vue 3D**. Elle affiche le modèle sélectionné, STL binaire ou ASCII, OBJ ou 3MF, sous un angle isométrique et cadré sur ses dimensions. Faites glisser pour tourner, utilisez la molette pour zoomer, puis double-cliquez ou réinitialisez la vue pour revenir au départ. Un dossier contenant plusieurs modèles propose une liste. Les gros maillages sont chargés en arrière-plan et simplifiés uniquement pour l’affichage.
 
 - **Capturer** enregistre la vue courante en PNG, avec une largeur d’au moins 1 000 pixels.
 - Pour un **Pack**, la capture de planche produit une grille d’au plus neuf modèles, chacun en vue isométrique avec son nom de fichier.
@@ -92,7 +92,7 @@ Les membres de c411 demandent des releases (« qui peut uploader X ? »), certai
 - **Préparer l’upload** crée le brouillon local habituel pour cet Élément local, marqué « Pour la demande c411 #id ». Il se modifie, se relit et s’envoie à c411 comme n’importe quel brouillon ; rien n’est encore envoyé à la demande.
 - **Proposer.** Une fois le brouillon publié sur c411, appuyez sur **Actualiser** dans **Suivi** : TorrentLinker retrouve le torrent sur c411 par son info-hash et active **Proposer**. Une fenêtre de confirmation montre le torrent et la demande ; seul **Proposer** dans cette fenêtre envoie l’unique proposition que c411 accepte (l’auteur a ensuite trois jours pour l’accepter, et la prime est versée à l’acceptation). Le Suivi affiche « En attente de validation · N j restants », « Validée · +N Zen » ou « Refusée », avec le motif de l’auteur. Une proposition n’est envoyée qu’une fois : si c411 la refuse, le motif s’affiche ; si c411 ne répond pas, le résultat reste « incertain » jusqu’à ce que vous vérifiiez la demande sur c411 et actualisiez. Rien n’est proposé, réclamé ou retenté automatiquement, et les agents ne peuvent pas proposer.
 
-L’onglet fonctionne de la même façon dans l’application de bureau, qui utilise l’[extension navigateur](companion.md#lextension-navigateur).
+L’onglet fonctionne de la même façon dans l’application de bureau.
 
 ## Règles selon la catégorie
 

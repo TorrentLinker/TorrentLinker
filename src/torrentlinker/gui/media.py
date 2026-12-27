@@ -33,6 +33,7 @@ from PySide6.QtGui import (
     QFont,
     QFontMetrics,
     QPixmap,
+    QRegion,
     QTextDocumentFragment,
 )
 from PySide6.QtMultimedia import (
@@ -440,6 +441,9 @@ class MediaTab(QWidget):
     client_requested = Signal(str)  # the Media menu's target client
     connections_requested = Signal()
     discussion_requested = Signal(str)
+    video_left = Signal()  # the person closed the film, or it ended
+    revealed = 0.0
+    alone = False  # only the film shows: the pages around it are the desktop window's
 
     def __init__(
         self,
@@ -795,6 +799,11 @@ class MediaTab(QWidget):
         if self._player_video_mode:
             self.video_controls.hide()
             self.player_back.hide()
+            now = time.monotonic()
+            if self.alone and self.browser is not None and now - self.revealed > 0.5:
+                self.revealed = now  # the pointer is over the picture, not over the page
+                if self.browser.web is not None:
+                    self.browser.web.page().runJavaScript("watchPlayback() && watchReveal()")
             return
         self.video_controls.show()
 
@@ -853,6 +862,18 @@ class MediaTab(QWidget):
 
         self.watch_band.setGeometry(rect(layout["band"]))
         self.video.setGeometry(rect(layout["screen"]))
+        if self.alone:
+            # Without a GPU the page never clears a transparent area, so the picture goes in
+            # front of it, with openings where the page shows its controls.
+            shown = QRegion(self.video.rect())
+            for box in layout.get("over") or []:
+                shown -= QRegion(rect(box).translated(-self.video.pos()))
+            self.video.setMask(shown)
+            self.video.place_menu_glass(None)
+            self.watch_band.hide()
+            self.video.show()
+            self.video.raise_()
+            return
         self.video.place_menu_glass(
             rect(layout["menu"]).translated(-self.video.pos()) if layout.get("menu") else None
         )
@@ -1059,6 +1080,7 @@ class MediaTab(QWidget):
         self.now_playing.setText(self.tr("Nothing playing"))
         self._update_panes()
         self.report()
+        self.video_left.emit()
 
     def _leave_video_for_navigation(self, *_args) -> None:
         if self._player_video_mode:
@@ -1828,6 +1850,7 @@ class MediaTab(QWidget):
             or (self.state["repeat"] == "all" and len(queue) > 1),
             "preview": self.preview_facts if self.preview_id else None,
             "full": self.watch_full,
+            "alone": self.alone,
             "error": self.playback_error,
             "external_available": bool(self.last_source) and not self.preview_id,
             "external_url": "",
@@ -2072,6 +2095,8 @@ class MediaTab(QWidget):
                 else:
                     self.player.setPosition(0)
                 self.player.play()
+            elif self.alone and self.state["index"] >= len(self.state["queue"]) - 1:
+                self.dismiss_video()
             else:
                 self._advance(1)
 

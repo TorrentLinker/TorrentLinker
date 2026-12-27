@@ -5,8 +5,11 @@ from __future__ import annotations
 import copy
 import secrets
 import socket
+import string
+import sys
 import threading
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import contextmanager, suppress
 from functools import wraps
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,7 @@ from torrentlinker.credentials import get_secret, set_secret
 from torrentlinker.profile_workspace import ProfileWorkspace
 from torrentlinker.store import Store
 from torrentlinker.torrent_management import safe_error
+from torrentlinker.web.desktop import Host
 from torrentlinker.web.operations import Operations
 from torrentlinker.web.security import ServerSecrets
 from torrentlinker.web.setup import Setup
@@ -64,6 +68,22 @@ class KeyringSecrets(ServerSecrets):
         return safe_error(ValueError(text))
 
 
+def places() -> list[str]:
+    """Where browsing this computer starts: the person's folder, then its drives."""
+    if sys.platform == "win32":
+        drives = [f"{letter}:\\" for letter in string.ascii_uppercase]
+        return [str(Path.home()), *(drive for drive in drives if Path(drive).exists())]
+    mounts = ("/media", "/run/media", "/mnt", "/Volumes", "/")
+    return [str(Path.home()), *(mount for mount in mounts if Path(mount).is_dir())]
+
+
+def shown(folder: Path) -> bool:
+    try:
+        return folder.is_dir() and not folder.name.startswith(".")
+    except OSError:
+        return False
+
+
 class DesktopSetup(Setup):
     def __init__(self, settings: Settings, path: Path, store: Store):
         from torrentlinker.clients import connect
@@ -83,7 +103,32 @@ class DesktopSetup(Setup):
         self.download_guard = None
         self.download_folder_changes: list[tuple[str, int | None, str, str]] = []
         self._folder_candidate: Path | None = None
+        self._chosen: set[Path] = set()  # folders the person picked
+        self.roots_changed: Callable[[tuple[Path, ...]], None] = lambda roots: None
         self.roots = ()
+
+    def become_the_app(self, host: Host) -> None:
+        """What the Web UI's own Setup has, on the desktop's data and keyring."""
+        from torrentlinker.c411_session import C411Session
+        from torrentlinker.network import Network
+        from torrentlinker.profile_history import ProfileHistory
+
+        directory = self.path.parent
+        self.store = self.store.for_client(self.settings.active_client_id)
+        # An installation older than this window is connected; a new one starts with the
+        # guided setup.
+        seen = directory / "desktop-window.ready"
+        if not seen.exists():
+            directory.mkdir(parents=True, exist_ok=True)
+            if self.path.exists():
+                self.marker.write_text("connected", encoding="utf-8")
+            seen.write_text("1", encoding="utf-8")
+        self.configured = self.marker.exists()
+        self._profile_workspace = ProfileWorkspace(directory, history=ProfileHistory(self.store))
+        self._profile_workspace.session = C411Session(self._profile_workspace, self.secrets)
+        self.network = Network(self, directory / "network")
+        self.approve_renames = host.approve_renames
+        self.tags_categories = True
 
     def configured_roots(self) -> tuple[Path, ...]:
         roots = [f.path for f in self.settings.library_folders]
@@ -124,7 +169,45 @@ class DesktopSetup(Setup):
 
     def path_under_root(self, value: str, *, directory: bool = True) -> Path:
         self._refresh_roots()
+        chosen = self._chosen  # only the owner's own pages add to it, never an agent
+        if chosen and Path(value).is_absolute():
+            with suppress(OSError):
+                resolved = Path(value).resolve(strict=True)
+                if any(resolved.is_relative_to(folder) for folder in chosen):
+                    if directory and not resolved.is_dir():
+                        raise ValueError("Choose a directory.")
+                    return resolved
         return super().path_under_root(value, directory=directory)
+
+    def owner_chose(self, value: str) -> None:
+        """The person named this folder of their own computer in one of the app's pages."""
+        path = Path(value)
+        if path.is_absolute():
+            with suppress(OSError):
+                self._chosen.add(path.resolve(strict=True))
+
+    def browse(self, value: str) -> dict[str, Any]:
+        """The whole computer: it is the owner's own."""
+        if not value:
+            return {"path": "", "parent": "", "folders": places()}
+        path = Path(value)
+        if not path.is_absolute():
+            raise ValueError("Choose an absolute folder of this computer.")
+        try:
+            path = path.resolve(strict=True)
+            children = sorted(
+                (str(child) for child in path.iterdir() if shown(child)), key=str.casefold
+            )
+        except OSError as error:
+            raise ValueError(f"This folder cannot be opened: {error.strerror}") from error
+        parent = "" if path.parent == path else str(path.parent)
+        return {"path": str(path), "parent": parent, "folders": children[:1000]}
+
+    def save(self) -> None:
+        super().save()
+        if self._root is None:
+            self.roots = self.configured_roots()
+            self.roots_changed(self.roots)
 
     def local_client(self) -> bool:
         from urllib.parse import urlsplit
@@ -241,8 +324,14 @@ class DesktopServer:
         *,
         port: int = 8790,
         workspace: ProfileWorkspace | None = None,
+        host: Host | None = None,
     ):
+        """`host`: the window that shows this server's pages. It then does all the app's work,
+        as the Web UI does; without it, it only serves the agents beside the desktop's own."""
         self.setup = DesktopSetup(settings, path, store)
+        self.host = host
+        if host is not None:
+            self.setup.become_the_app(host)
         if workspace is not None:
             self.setup._profile_workspace = workspace
 
@@ -265,6 +354,21 @@ class DesktopServer:
         from torrentlinker.web.app import create_app
 
         self.setup.roots = self.setup.configured_roots()
+        if self.host is not None:
+            app = create_app(
+                self.directory,
+                password=password or secrets.token_urlsafe(32),
+                service_override=self.setup,
+                host=self.host,
+            )
+            storage = app.state.file_storage
+
+            def follow(roots: tuple[Path, ...]) -> None:
+                with storage.mutations:
+                    storage.roots = roots
+
+            self.setup.roots_changed = follow
+            return app
         return create_app(
             self.directory,
             password=password or secrets.token_urlsafe(32),

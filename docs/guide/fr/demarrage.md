@@ -88,8 +88,6 @@ Tant que Sonarr ou Radarr gère ces fichiers, laissez ses dossiers de bibliothè
 
 ## VPN et proxys
 
-### Application web et serveur
-
 **Paramètres → Connexions → Réseau et VPN** liste les VPN et les proxys que TorrentLinker peut utiliser. Il les ouvre lui-même, sans droits d’administrateur, et le reste de l’ordinateur n’est pas concerné.
 
 1. Choisissez **Ajouter un VPN ou un proxy**, puis son type :
@@ -111,9 +109,17 @@ Si vous retirez une connexion encore utilisée, ce qui l’utilisait s’arrête
 
 Certains trackers limitent les changements d’adresse : vérifiez d’abord leurs règles sur les VPN.
 
-### Application de bureau
+Dans l’application de bureau, WireGuard, OpenVPN et les autres types qui demandent le moteur VPN (sing-box) fonctionnent une fois celui-ci installé sur votre ordinateur. Les simples proxys SOCKS5, HTTP et HTTPS fonctionnent toujours.
 
-Pour accéder à Internet par un proxy, renseignez **Paramètres → Connexions → Services** : `http://host:port`, `https://…`, `socks5://host:port` ou `socks5h://…` pour résoudre aussi les noms de domaine via le proxy. Ajoutez ses identifiants si nécessaire ; le mot de passe reste dans le trousseau système. Les connexions à c411, TMDb, au catalogue Zen Lab, aux images et au test de débit passent alors par ce proxy. Le client torrent est contacté directement, car il se trouve généralement sur cet ordinateur ou sur le réseau local, sauf si vous cochez l’option qui lui applique également le proxy. **Tester le proxy** affiche l’adresse vue par c411. Le proxy s’applique dès l’enregistrement.
+## Application de bureau
+
+*À partir de la bêta 54*, l’application de bureau affiche les mêmes pages que l’interface web, dans sa propre fenêtre : tout ce que ce guide dit de l’interface web s’y applique. La fenêtre ajoute :
+
+- les boîtes de dialogue de votre système pour choisir des dossiers et des fichiers, partout sur l’ordinateur ;
+- un lecteur intégré pour les films et séries, qui lit des formats qu’un navigateur ne lit pas ;
+- la question posée avant que µTorrent ou rTorrent renomme des fichiers sur le disque.
+
+Vos réglages, vos clés enregistrées et vos données sont conservés. Fermer la fenêtre arrête l’application et son travail en arrière-plan. L’ouvrir une seconde fois affiche la fenêtre déjà ouverte.
 
 ## Se repérer dans l’interface
 
@@ -121,7 +127,7 @@ Sur un petit écran, vous pouvez réduire la fenêtre : la zone de travail devie
 
 Utilisez la navigation principale pour ouvrir **Zen**, **Bibliothèque**, **Upload**, **Recherche**, **RSS**, **Torrents**, **Assistant**, **Médias**, **Salon de lecture**, **Activité**, **Documentation** ou **Paramètres**. Sur un écran étroit, **Navigation** ouvre ou referme ce menu. Dans **Paramètres → Général → Thème**, choisissez Système, Clair ou Sombre. Le mode Système suit les préférences du bureau, y compris le mode sombre explicite de GNOME. Le changement de thème s’applique dès l’enregistrement. **Taille de l’interface** (de 75 % à 200 %) agrandit ou réduit toute l’interface du bureau, en plus de la mise à l’échelle du système, pour les écrans où celle-ci ne convient pas ; elle s’applique après le redémarrage de l’application.
 
-Cliquez sur l’en-tête d’une colonne pour trier, puis une seconde fois pour inverser l’ordre. Faites glisser la séparation entre deux en-têtes pour redimensionner une colonne, ou double-cliquez pour l’ajuster au contenu. Les tailles, nombres de seeders et estimations de Zen se trient numériquement. La Bibliothèque et la liste des torrents en partage disposent aussi d’un filtre textuel. Les actions de la Bibliothèque restent au-dessus de la liste ; le menu **Analyser** contient l’analyse complète qui ignore le cache. **Ctrl+1/2/3/4** change d’espace, **Ctrl+F** place le curseur dans la recherche ou le filtre de la Bibliothèque, et **Ctrl+,** ouvre les Paramètres.
+Cliquez sur l’en-tête d’une colonne pour trier, puis une seconde fois pour inverser l’ordre. Faites glisser la séparation entre deux en-têtes pour redimensionner une colonne, ou double-cliquez pour l’ajuster au contenu. Les tailles, nombres de seeders et estimations de Zen se trient numériquement. La Bibliothèque et la liste des torrents en partage disposent aussi d’un filtre textuel. Les actions de la Bibliothèque restent au-dessus de la liste ; le menu **Analyser** contient l’analyse complète qui ignore le cache. **Raccourcis clavier**, en bas du menu, liste les raccourcis.
 
 
 [Documentation](../../README.md) · [English](../en/getting-started.md)

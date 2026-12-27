@@ -89,7 +89,7 @@ class Uploads:
         self.setup = setup
         self.library = library
         self.prepared: dict[str, tuple[PreparedUpload, str]] = {}
-        self.approve_disk_renames: RenameApproval | None = None
+        self.approve_disk_renames: RenameApproval | None = setup.approve_renames
         self.session: Any = None  # the desktop's ProfileWorkspace; the web server's is the Setup's
 
     def prepare(
@@ -367,10 +367,16 @@ class Uploads:
         self.library.check_tree(prepared.saved.item_path, stop)
         item = scan_item(prepared.saved.item_path)
         client = self.library.client()
-        if needs_disk_rename_review(client):
+        if needs_disk_rename_review(client) and self.approve_disk_renames is None:
             raise ValueError(
                 f"{client_name(client)} cannot rename files inside a torrent. Seed this "
                 "Upload from the desktop application, which shows the files to rename on disk."
             )
-        result = seed_upload(client, self.setup.store, item, prepared)
+        result = seed_upload(
+            client,
+            self.setup.store,
+            item,
+            prepared,
+            approve_disk_renames=self.approve_disk_renames,
+        )
         return {"hash": result, "status": "verifying"}

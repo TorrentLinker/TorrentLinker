@@ -174,6 +174,7 @@ async function mediaReleasePreview() {
   if (previous) await mediaClosePreviewHandle(previous, previous.client_id);
 }
 async function mediaPreview(id, refresh = false) {
+  if (window.tlDesktop) { await mediaStop(); await tlDesktop.play(mediaClient(), [id], 0, true); return; }
   const request = {generation: mediaInvalidatePlayback(), client: mediaClient(), selectedClient: state.clientId, session: null};
   if (media.session && media.playerClient !== request.client) { mediaPlayer().pause(); media.session = null; }
   await mediaSession();
@@ -350,6 +351,9 @@ async function mediaStart(ids, index = 0) {
   const request = {generation: mediaInvalidatePlayback(), client: mediaClient(), selectedClient: state.clientId, session: null};
   ids = await ids;
   if (!mediaRequestCurrent(request) || !ids.length) return;
+  // The desktop window plays films itself; music stays in the page.
+  if (window.tlDesktop && await tlDesktop.play(request.client, ids, index)) { await mediaStop(); return; }
+  if (!mediaRequestCurrent(request)) return;
   if (media.session && media.playerClient !== request.client) { mediaPlayer().pause(); media.session = null; }
   await mediaSession();
   if (!mediaRequestCurrent(request)) return;
@@ -414,7 +418,9 @@ async function mediaCommands(commands) {
     if (command.sequence <= media.ack) continue;
     const player = mediaPlayer();
     if (command.action === "play") {
-      if (command.media_ids?.length) {
+      if (command.media_ids?.length && window.tlDesktop && !media.queue.includes(command.media_ids[command.index || 0]) && await tlDesktop.play(media.playerClient || mediaClient(), command.media_ids, command.index || 0)) {
+        await mediaStop();
+      } else if (command.media_ids?.length) {
         const request = {generation: mediaInvalidatePlayback(), client: media.playerClient || mediaClient(), selectedClient: state.clientId,
           session: media.session ? {...media.session} : null, queue: [...command.media_ids], index: command.index || 0, sourceToken: command.load_token};
         await mediaLoad(request.queue[request.index], command.position ?? null, !!command.start_paused, null, request);
@@ -580,6 +586,7 @@ document.addEventListener("keydown", event => {
 mediaSetLayout(media.layout);
 document.addEventListener("tl-logout", () => { mediaInvalidatePlayback(); mediaPlayer().pause(); });
 document.addEventListener("tl-client-changed", mediaInvalidatePlayback);
+window.tlDesktop?.sound($("media-audio"));
 for (const event of ["play", "pause", "ended", "emptied"]) $("media-audio").addEventListener(event, mediaMusicBar);
 mediaCenterAppearance(document.body.classList.contains("media-center-mode")); mediaChatButtons();
 $("media-chat-resize").addEventListener("pointerdown", mediaStartChatResize); $("media-chat-resize").addEventListener("keydown", mediaChatResizeKey);

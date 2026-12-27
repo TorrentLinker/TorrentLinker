@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
 
 
@@ -42,6 +42,16 @@ def desktop_environment() -> dict[str, str]:
         else:
             environment["LD_LIBRARY_PATH"] = original
     return environment
+
+
+def pages_without_gpu() -> None:
+    """Call before the first web page. Wayland's GBM/Vulkan texture import can leave a live page
+    entirely black, and a screenless platform has no GPU surface at all. Pages need no GPU;
+    Qt's media and 3D rendering are unchanged."""
+    if QGuiApplication.platformName().startswith(("wayland", "offscreen")):
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        if "--disable-gpu" not in flags.split():
+            os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --disable-gpu".strip()
 
 
 class ThemeFollower(QObject):

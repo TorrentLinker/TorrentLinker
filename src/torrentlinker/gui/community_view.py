@@ -8,18 +8,18 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QGuiApplication, QHideEvent, QShowEvent
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QHideEvent, QShowEvent
 from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from torrentlinker import i18n
 from torrentlinker.community import message_library
+from torrentlinker.gui.theme import pages_without_gpu
 from torrentlinker.profile_workspace import ProfileWorkspace
 
 log = logging.getLogger(__name__)
@@ -132,12 +132,7 @@ class BundledView(QWidget):
 
     def _load_view(self) -> None:
         # Load Chromium only when the Community tab is opened.
-        # Wayland's GBM/Vulkan texture import can leave a live page entirely black.
-        # This HTML workspace needs no GPU. Keep Qt's media/3D rendering unchanged.
-        if QGuiApplication.platformName().startswith("wayland"):
-            flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-            if "--disable-gpu" not in flags.split():
-                os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = f"{flags} --disable-gpu".strip()
+        pages_without_gpu()
         from PySide6.QtWebChannel import QWebChannel
         from PySide6.QtWebEngineCore import (
             QWebEngineLoadingInfo,

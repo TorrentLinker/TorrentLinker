@@ -6,7 +6,7 @@ Open **Media** and choose **Video** or **Music**. **Add media folder** registers
 
 ## Play a video
 
-1. Add or check the folder under **Library options** on desktop or **Options** on the web, then refresh Media.
+1. Add or check the folder under **Options**, then refresh Media.
 2. Choose a title and check its release or episode. Click **Play** to start it.
 3. Click or tap the picture to show the controls; they hide after a few seconds while the film plays. **Audio and subtitles** in the bottom controls chooses the tracks.
 4. Leave the player and return later through **Continue watching** to resume.
@@ -32,7 +32,7 @@ For a missing language, choose **Search for subtitles** in the same detail view.
 | An audio/subtitle choice is missing | The browser may not expose that embedded track; use an external player |
 | Download is unfinished | Use the explicit partial-preview action only when it is offered |
 
-Desktop uses native playback. **Original** uses the original file and depends on the player’s codecs. With FFmpeg and ffprobe installed on the app/server host, choose **Quality → 360p, 480p, 720p or 1080p** for an H.264/AAC stream. The Docker image includes these tools. The Web player checks once which formats this browser or phone decodes and remembers it, along with any file it failed to play. A file it cannot play as it is starts converted, at its own resolution: only the sound is converted when the picture plays, otherwise the picture becomes H.264. It never lowers the resolution by itself; a Member's quality limit still applies. A quality or audio change briefly reloads the stream at the current film position and preserves pause state and speed. External subtitle cues follow that position. Embedded subtitles that the selected player cannot expose still need an external player.
+The desktop app plays films and series in its own player. **Original** uses the original file and depends on the player’s codecs. With FFmpeg and ffprobe installed on the app/server host, choose **Quality → 360p, 480p, 720p or 1080p** for an H.264/AAC stream. The Docker image includes these tools. The Web player checks once which formats this browser or phone decodes and remembers it, along with any file it failed to play. A file it cannot play as it is starts converted, at its own resolution: only the sound is converted when the picture plays, otherwise the picture becomes H.264. It never lowers the resolution by itself; a Member's quality limit still applies. A quality or audio change briefly reloads the stream at the current film position and preserves pause state and speed. External subtitle cues follow that position. Embedded subtitles that the selected player cannot expose still need an external player.
 
 The frosted settings menu also contains audio, subtitles, playback speed, repeat and the queue. The grey timeline shows media actually buffered by the player. Lower qualities reduce mobile data use; their hourly estimates are approximate. Conversion keeps the original intact and writes no converted movie to disk. The web server budgets two video conversions per enabled GPU, two on the CPU and one additional stream that copies the picture and converts only the audio. When compatible slots are full, the player waits and retries automatically. Stopping releases the slot. The native player uses one private loopback stream. Full films are supported; the five-minute limit was only for the prototype.
 
@@ -93,7 +93,7 @@ Configure a model connection in Assistant settings before sending a message. You
 
 ## Browse films, series and albums on the tracker
 
-*From beta.53*, **On the tracker** in the web app is one page for films, series and, for the Owner, music albums. Open it from the bar at the top of **Media**. The desktop application keeps the page described in the next section.
+*From beta.53*, **On the tracker** is one page for films, series and, for the Owner, music albums. Open it from the bar at the top of **Media**.
 
 - Search a title, an actor, a director or an artist. Choosing a person shows everything they are in.
 - **Browse by genre** opens a genre. Without a search, rows show what is new, most shared and well rated.
@@ -133,7 +133,7 @@ On desktop it plays the file while it downloads, like qBittorrent's preview: it 
 
 ## Listen to your music
 
-*From beta.53*, **Media → Music** in the web app has a home page, a player that stays with you and full playlist management. The desktop application keeps its **Albums**, **Artists** and **Tracks** lists, with **Add to queue** and **Save playlist**.
+*From beta.53*, **Media → Music** has a home page, a player that stays with you and full playlist management.
 
 - **Home** shows shortcuts, a **Mix** that shuffles your music, your artists, recently added albums and, once you have listened to something, what you played recently, what you play most and what you have not played for a long time.
 - **My music** holds your playlists, albums, artists and tracks, with a filter and a sort.
@@ -188,7 +188,7 @@ Use the position slider or the 10-second buttons to seek. Play, pause, adjust vo
 
 Every Owner can open **Reading room** from the sidebar, even before connecting a Torrent Client. In Settings, add a Library Folder for your ebooks and comics and choose the book content type. Open **Books** for EPUB and PDF, or **Comics** for CBZ and CBR. Choose a title to read it. When you reopen it on the same desktop or in the same browser, the reader remembers your page.
 
-For M4B files or a book split into MP3 chapters, add a Library Folder of type **Audiobooks**. Open **Reading room → Audiobooks** and choose **Scan library** on the web or **Refresh library** on desktop. Use **Authors** to browse by author. When you return to a book you’ve started, open **Resume** on the web or **Continue** on desktop. Select the book to continue from its saved chapter and time.
+For M4B files or a book split into MP3 chapters, add a Library Folder of type **Audiobooks**. Open **Reading room → Audiobooks** and choose **Scan library**. Use **Authors** to browse by author. When you return to a book you’ve started, open **Resume**. Select the book to continue from its saved chapter and time.
 
 ![Audiobooks shelf showing the saved time and chapter for Voyage](../images/en/reading-room-audio.png)
 

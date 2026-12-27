@@ -2,7 +2,7 @@
 
 [Documentation](../../README.md) · [Français](../fr/demarrage.md)
 
-[Installation](#installation) · [Set up](#set-up) · [Your torrent client in Docker, on a NAS or on another computer](#your-torrent-client-in-docker-on-a-nas-or-on-another-computer) · [VPN and proxies](#vpn-and-proxies) · [Finding your way around](#finding-your-way-around)
+[Installation](#installation) · [Set up](#set-up) · [Your torrent client in Docker, on a NAS or on another computer](#your-torrent-client-in-docker-on-a-nas-or-on-another-computer) · [VPN and proxies](#vpn-and-proxies) · [Desktop app](#desktop-app) · [Finding your way around](#finding-your-way-around)
 
 Start with one Torrent Client and one folder. Once a small example works, add more folders or clients.
 
@@ -55,7 +55,7 @@ Use the section’s **Save** button after editing. ReleaseScore has its own **Sa
 | Tune video preferences and equipment | ReleaseScore | Profiles, equipment and the score Media's tracker rows require |
 | Set seed hours, disk reserve and Zen assumptions | Zen | These are estimates used by Plans, not tracker account changes |
 | Set up a model for chat | Assistant | Test the selected provider before starting a conversation |
-| Sign in to c411 | Connections → c411 | The **c411 account** card says until when you are signed in (desktop app: Connections → Companion) |
+| Sign in to c411 | Connections → c411 | The **c411 account** card says until when you are signed in |
 
 ![Download Folder settings for the selected client](../images/en/settings-downloads.png)
 
@@ -121,8 +121,6 @@ While Sonarr or Radarr still manages these files, leave Organisation roles unset
 
 ## VPN and proxies
 
-### Web app and server
-
 **Settings → Connections → Network and VPN** lists the VPNs and proxies TorrentLinker can use. It opens them itself, without administrator rights, and the rest of the computer is not affected.
 
 1. Select **Add a VPN or proxy** and choose its type:
@@ -144,9 +142,17 @@ If you remove a connection still in use, what used it stops until you choose ano
 
 Some trackers limit changes of address: check their rules on VPNs first.
 
-### Desktop app
+In the desktop app, WireGuard, OpenVPN and the other types that need the VPN engine (sing-box) work once it is installed on your computer. Plain SOCKS5, HTTP and HTTPS proxies always work.
 
-To reach the internet through a proxy, enter it in **Settings → Connections → Services**: `http://host:port`, `https://…`, `socks5://host:port`, or `socks5h://…` to resolve names through the proxy too, with a username and password if it needs them (the password stays in the system keyring). Every connection to c411, TMDb, the Zen Lab snapshot, images and the speed test then goes through it. Your torrent client is reached directly, as it usually runs on this computer or your network, unless you tick **Also for the torrent client**. **Test proxy** shows the address c411 sees. A new proxy applies as soon as you save.
+## Desktop app
+
+*From beta.54*, the desktop app shows the same pages as the Web UI in its own window: everything in this guide that describes the Web UI applies to it. The window adds:
+
+- your system's own dialogs to choose folders and files, anywhere on the computer;
+- a built-in player for films and series, which reads formats a browser cannot;
+- the question asked before µTorrent or rTorrent renames files on disk.
+
+Your settings, saved keys and data are kept. Closing the window stops the app and its background work. Opening it a second time shows the window already open.
 
 ## Finding your way around
 
@@ -156,7 +162,7 @@ Use the main navigation to open **Zen**, **Library**, **Upload**, **Search**, **
 
 In a torrent list, click a sortable column heading to change the order. Use the search and category filters to reduce a large list before selecting rows. Check the target client before queueing or sending work.
 
-Use **Tab** to move between controls and **Enter** to activate the focused button. In the browser, its zoom controls enlarge the interface. Desktop sizing is under **Settings → General**. Start with a normal zoom level when learning a screen, then adjust it for comfortable reading.
+Use **Tab** to move between controls and **Enter** to activate the focused button. In a browser, its zoom controls enlarge the interface. In the desktop app, the size is under **Settings → General**. Start with a normal zoom level when learning a screen, then adjust it for comfortable reading.
 
 ## What the app tells you
 

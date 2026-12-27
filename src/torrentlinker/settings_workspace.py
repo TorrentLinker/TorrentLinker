@@ -167,6 +167,8 @@ class SettingsWorkspace:
                     ) from None
             if group == "tmdb":
                 return self._test_tmdb(body)
+            if group in ("comicvine", "stashdb", "tpdb"):
+                return self._test_metadata_key(group, body)
             raise ValueError("Unknown connection test.")
         except ValidationError as error:
             raise ValueError(explain_validation(error)) from None
@@ -195,6 +197,28 @@ class SettingsWorkspace:
             raise ValueError("TMDb test failed. Check your connection and try again.") from None
         return {"ok": True}
 
+    def _test_metadata_key(self, group: str, body: dict[str, Any]) -> dict[str, Any]:
+        from torrentlinker import adult_identity, comicvine
+
+        name = {"comicvine": "ComicVine", "stashdb": "StashDB", "tpdb": "TPDB"}[group]
+        if group != "comicvine" and not self.setup.settings.adult_content:
+            raise ValueError("Unknown connection test.")
+        key = self._typed_or_saved(body, f"{group}-api-key")
+        if not key:
+            raise ValueError(f"Enter your {name} API key.")
+        try:
+            if group == "comicvine":
+                accepted = comicvine.check(key)
+            else:
+                accepted = adult_identity.check("stash" if group == "stashdb" else "tpdb", key)
+        except Exception as error:  # noqa: BLE001 - never repeat what the request carried
+            if "hourly limit" in str(error):
+                raise
+            raise ValueError(f"{name} did not answer. Try again later.") from None
+        if not accepted:
+            raise ValueError(f"{name} refused the API key.")
+        return {"ok": True}
+
     def storage(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
         """Use the existing storage proofs and owner guards for either renderer."""
         with self.setup.lock:
@@ -220,6 +244,8 @@ class SettingsWorkspace:
 
     def _storage(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
         setup = self.setup
+        if action != "browse" and isinstance(body.get("local"), str):
+            setup.owner_chose(body["local"])
         with setup.lock:
             if action == "browse":
                 return setup.browse(str(body.get("path", "")))

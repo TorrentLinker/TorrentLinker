@@ -1,8 +1,7 @@
 # Communauté
 
 Ouvrez **Zen → Communauté**, sur ordinateur ou dans la WebUI. Connectez-vous
-d'abord à c411 dans Paramètres → Connexions → c411 ; l'application de bureau utilise plutôt
-l'[extension navigateur](companion.md), avec un onglet c411 connecté gardé ouvert. L'application ou le serveur doit rester actif. Les uploads
+d'abord à c411 dans Paramètres → Connexions → c411. L'application ou le serveur doit rester actif. Les uploads
 ne font pas partie de cette fonction.
 
 Les torrents en seed et les canaux général/de classe se chargent automatiquement

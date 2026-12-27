@@ -1570,13 +1570,14 @@ def test_packaging_smoke_accepts_stable_and_prerelease_versions(monkeypatch, ver
 
     monkeypatch.setattr(app, "installed_version", lambda: version)
     monkeypatch.setattr(app, "agent_smoke_checks", lambda: None)
+    monkeypatch.setattr(app, "window_smoke_checks", lambda: None)  # test_web_window opens it
     # The real shared page is rendered in test_bundled_assets; this checks versions.
     from torrentlinker import webview_smoke
 
     monkeypatch.setattr(webview_smoke, "webview_smoke_checks", lambda: None)
     with caplog.at_level("INFO", logger="torrentlinker"):
         app.smoke_checks()
-    for stage in ("assets", "WebView", "media", "Library", "MCP"):
+    for stage in ("assets", "WebView", "window", "media", "Library", "MCP"):
         assert f"Smoke check started: {stage}" in caplog.text
         assert f"Smoke check passed: {stage} in " in caplog.text
 

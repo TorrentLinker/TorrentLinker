@@ -69,6 +69,7 @@ const readingAudio = (() => {
     $("media-video").pause();
     const audio = element("audio");
     audio.controls = true;
+    const bar = window.tlDesktop?.controls(audio);
     const player = {host, audio, session, started: false, reportSequence: 0, sequence: 0};
     active = player;
     const title = element("h3", book.title);
@@ -107,7 +108,7 @@ const readingAudio = (() => {
       if (command.action === "queue" && !command.media_ids.length) stop();
     };
     choose.onchange = () => openChapter(choose.selectedIndex);
-    host.replaceChildren(title, choose, audio);
+    host.replaceChildren(title, choose, audio, ...(bar ? [bar] : []));
     audio.onloadedmetadata = () => {
       if (active !== player) return;
       if (seekTo > 0 && seekTo < audio.duration) audio.currentTime = seekTo;

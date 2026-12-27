@@ -910,7 +910,7 @@ function preferences(form, group) {
       "adult_content",
       "checkbox",
     );
-    if (environment.mode === "desktop") {
+    if (environment.mode === "desktop" || environment.desktop) {
       const input = field(
         fields,
         say("Interface size", "Taille de l’interface"),
@@ -1169,7 +1169,7 @@ function storageEditor(form, group) {
   );
   const browser = element("div", undefined, "settings-actions");
   async function browse(path = "") {
-    if (environment.mode === "desktop") {
+    if (environment.mode === "desktop" || environment.desktop) {
       const chosen = await request("choose-folder", { path });
       if (chosen) {
         data.local = chosen;

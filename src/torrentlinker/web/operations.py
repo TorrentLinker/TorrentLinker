@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from torrentlinker import gone_trackers
 from torrentlinker.catalogue_selection import CatalogueCriteria, select_catalogue_rows
+from torrentlinker.category_tags import sync_category_tags
 from torrentlinker.details_workspace import DetailsWorkspace
 from torrentlinker.domain import Torrent
 from torrentlinker.download_queue import enqueue, entries, run_queue
@@ -1488,6 +1489,14 @@ class Operations:
                 catalogue=cached_rows,
                 categories=settings.indexer_categories,
             )
+            if request.kind == "refresh" and self.setup.tags_categories:
+                report = sync_category_tags(
+                    self.setup.client(),
+                    ((r.torrent, r.category) for r in view.rows),
+                    settings.indexer_categories,
+                )
+                if report.updated or report.failed:
+                    log.info("Category tags: %d set, %d failed", report.updated, report.failed)
             estimates = {r.torrent.hash: r for r in view.rows}
             labels = category_labels(settings.indexer_categories)
             rows = []

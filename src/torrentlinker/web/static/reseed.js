@@ -169,6 +169,8 @@ async function reseedRequest(action, body) {
       );
     return job({ kind: "scan", paths: body.folders || [] }, loadReseed);
   }
+  if (action === "browse" && window.tlDesktop)
+    return { selected: await tlDesktop.choose(body.path || "") };
   if (action === "browse")
     return api(`folders?path=${encodeURIComponent(body.path || "")}`);
   if (action === "save-root") return api("setup/reseed-folder", body);

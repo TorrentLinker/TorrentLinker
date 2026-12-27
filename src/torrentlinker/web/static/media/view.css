@@ -840,6 +840,12 @@ html[data-theme="light"] .media-watch-synopsis {
   width:100%;
   height:100%;
   aspect-ratio:auto}
+/* The desktop window's film: the picture is in front, so nothing here may be see-through. */
+#view-media[data-alone="true"] .media-watch-slot {background:#000}
+#view-media[data-alone="true"] .media-overlay {background:none;transition:none}
+#view-media[data-alone="true"] .media-overlay-bottom {background:#0b0f11}
+#view-media[data-alone="true"] .watch-settings-menu {background:#182024;backdrop-filter:none}
+#view-media[data-alone="true"] .media-watch {position:fixed;top:0;left:0;right:0;z-index:31;background:#0b0f11}
 .media-watch-tracks .media-detail-choices button[aria-pressed="true"] {
   border-color:var(--accent);
   color:var(--accent)}

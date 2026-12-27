@@ -69,6 +69,10 @@ def engine_path() -> str | None:
     chosen = os.environ.get("TL_SING_BOX", "")
     if chosen:
         return chosen if os.access(chosen, os.X_OK) else None
+    if getattr(sys, "frozen", False):
+        beside = Path(sys.executable).with_name("sing-box.exe" if os.name == "nt" else "sing-box")
+        if os.access(beside, os.X_OK):
+            return str(beside)
     return shutil.which("sing-box")
 
 

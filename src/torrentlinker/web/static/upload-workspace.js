@@ -15,6 +15,7 @@ function uploadEnvironment(section) {
       type: "upload-environment",
       value: {
         mode: "web",
+        desktop: Boolean(window.tlDesktop),
         navigation: uploadNavigation,
         language,
         client: state.clientId,
@@ -47,7 +48,7 @@ window.addEventListener("message", async (e) => {
     if (body._client !== state.clientId)
       throw Error("The target client changed. Reopen Upload.");
     delete body._client;
-    const value = await api(
+    const value = m.path === "pick" && window.tlDesktop ? { selected: await tlDesktop.choose(body.path || "", body.type === "file") } : await api(
       "upload/workspace/" +
         encodeURIComponent(m.path) +
         "?client_id=" +

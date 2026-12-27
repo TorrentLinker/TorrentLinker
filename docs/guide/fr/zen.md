@@ -25,13 +25,11 @@ TorrentLinker conserve une ligne d'historique du profil par jour, à partir du j
 où vous utilisez cette version. Les graphiques, tendances et variations sur la
 période choisie (7 j, 30 j, 90 j ou Tout) apparaissent dès que deux jours sont
 enregistrés. Changer d'indexeur ou de clé démarre un nouvel historique. Le profil
-s'actualise toutes les deux minutes lorsque l'application de bureau est ouverte ou
-que le Profil web est visible. **Actualiser** permet une mise à jour immédiate ; les
+s'actualise toutes les deux minutes lorsque le Profil est visible. **Actualiser** permet une mise à jour immédiate ; les
 erreurs restent affichées à côté des dernières valeurs reçues.
 
 Se connecter à c411 ajoute les seeds actifs, les uploads validés, la durée totale de
-seed et les statistiques de transfert. Faites-le dans **Paramètres → Connexions → c411** ;
-l'application de bureau utilise plutôt l'extension navigateur (**Connexions → Compagnon**).
+seed et les statistiques de transfert. Faites-le dans **Paramètres → Connexions → c411**.
 La même page propose aussi
 **Télécharger les .torrent avec ma session c411**, désactivé par défaut.
 
@@ -53,7 +51,7 @@ Sans accès au profil, vous pouvez renseigner le Profil Zen manuellement et util
 
 **Zen → En partage** regroupe les torrents selon leur catégorie et sous-catégorie du Catalogue. Dépliez une branche pour voir les torrents, leur taille, leur estimation de Zen/jour et leur **≈ Note**. Les catégories affichent la moyenne arithmétique des Notes de tous leurs torrents, sous-catégories comprises ; les Notes indisponibles sont exclues. La recherche porte sur les noms de torrents et de catégories. Le tri, la largeur des colonnes, la sélection et les branches repliées sont conservés à l’actualisation. Les torrents sans catégorie connue apparaissent sous **Catégorie inconnue** ; les catégories générales issues du catalogue tiers restent au niveau parent tant qu’une sous-catégorie n’est pas confirmée.
 
-Sur le bureau, chaque actualisation synchronise aussi les tags de catégorie dans qBittorrent et les labels dans Transmission, par exemple `torrentlinker:category:Books / Comics`. L’application ajoute les tags manquants et remplace uniquement les anciens tags de ce préfixe, sans modifier les tags personnels, ceux de vérification, les dossiers de téléchargement ni la catégorie native du client. Les catégories inconnues ne reçoivent pas de tag. Le label unique de Deluge est conservé, car il sert à suivre la vérification ; ses torrents figurent néanmoins dans l’arborescence. La vue indique les mises à jour et leurs éventuels échecs.
+Dans l’application de bureau, chaque actualisation synchronise aussi les tags de catégorie dans qBittorrent et les labels dans Transmission, par exemple `torrentlinker:category:Books / Comics`. L’application ajoute les tags manquants et remplace uniquement les anciens tags de ce préfixe, sans modifier les tags personnels, ceux de vérification, les dossiers de téléchargement ni la catégorie native du client. Les catégories inconnues ne reçoivent pas de tag. Le label unique de Deluge est conservé, car il sert à suivre la vérification ; ses torrents figurent néanmoins dans l’arborescence. La vue indique les mises à jour et leurs éventuels échecs.
 
 L’interface web propose aussi **Zen → En partage**, séparé de **Plan**, avec les catégories, la recherche, le tri, l’âge du seed, les Zen/jour, la Note et la comparaison des Classes. Dépliez une catégorie pour charger ses torrents, par pages de 100. Le filtre change les groupes affichés sans modifier les totaux Zen globaux. **Tous les clients** compte chaque hash une seule fois, en privilégiant une copie en partage ; les clients indisponibles sont signalés et leurs dernières observations peuvent être incomplètes. L’actualisation web lit les clients sans modifier les tags ni interroger c411 pour chaque torrent. La comparaison des Classes utilise le nombre d’uploads configuré.
 
@@ -116,9 +114,9 @@ Voir [CONTEXT.md](../../../CONTEXT.md) pour le vocabulaire du projet et [docs/ad
 
 ### Contrôles du Plan dans l’interface web
 
-L’interface web propose les onglets **En partage**, **Plan** et **Catalogue**. Plan utilise les mêmes moteurs de sélection et d’envoi que le bureau. Sélectionnez plusieurs catégories ou sous-catégories, optimisez pour les Zen/jour ou la Note, fixez les limites de torrents et de sources, puis répartissez les téléchargements entre clients avec des budgets individuels. Les tailles web sont indiquées en Gio ; le bureau utilise des Go décimaux. Zéro n’ajoute aucune limite de budget ou de taille maximale. Les catégories et limites du Plan sont conservées après redémarrage.
+Zen propose les onglets **En partage**, **Plan** et **Catalogue**. Sélectionnez plusieurs catégories ou sous-catégories, optimisez pour les Zen/jour ou la Note, fixez les limites de torrents et de sources, puis répartissez les téléchargements entre clients avec des budgets individuels. Les tailles sont indiquées en Gio. Zéro n’ajoute aucune limite de budget ou de taille maximale. Les catégories et limites du Plan sont conservées après redémarrage.
 
-Avec une seule destination sans budget par client, les correspondances complètes vérifiées de la bibliothèque sont incluses comme Reseeds sans téléchargement. Comme sur le bureau, les Plans distribués contiennent uniquement des téléchargements. Les limites de taille, de sources et de nombre s’appliquent aux deux. Les fichiers déjà présents dans la bibliothèque ou les dossiers de téléchargement sont exclus et listés.
+Avec une seule destination sans budget par client, les correspondances complètes vérifiées de la bibliothèque sont incluses comme Reseeds sans téléchargement. Les Plans distribués contiennent uniquement des téléchargements. Les limites de taille, de sources et de nombre s’appliquent aux deux. Les fichiers déjà présents dans la bibliothèque ou les dossiers de téléchargement sont exclus et listés.
 
 Le résultat affiche la taille, les Zen/jour ajoutés, l’amortissement, la Note moyenne pondérée par la taille et les réserves disque. Les dossiers d’un même disque physique partagent sa capacité. Triez et sélectionnez sur plusieurs pages, puis utilisez **Envoyer la sélection aux clients…** ou la mise en file des téléchargements. L’envoi direct demande confirmation. Les Reseeds passent par la vérification des hashes ; les renommages sur disque pour µTorrent demandent aussi de valider chaque ancien et nouveau chemin. **Arrêter après le torrent en cours** conserve les téléchargements restants, y compris après redémarrage du serveur. Les Reseeds restent limités à la session et nécessitent de recréer le Plan après redémarrage. Les échecs restent disponibles pour réessayer ; les refus et les envois réussis quittent le Plan.
 

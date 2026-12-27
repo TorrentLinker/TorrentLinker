@@ -13,6 +13,7 @@ function settingsEnvironment() {
       type: "settings-environment",
       value: {
         mode: "web",
+        desktop: Boolean(window.tlDesktop),
         language,
         theme: document.documentElement.dataset.theme || "dark",
         active,
@@ -68,6 +69,8 @@ window.addEventListener("message", async (event) => {
         client_id: _client,
         value: body.value || {},
       });
+    } else if (message.path === "choose-folder" && window.tlDesktop) {
+      value = await tlDesktop.choose(String(body.path || ""));
     } else if (message.path === "diagnostics") {
       const link = document.createElement("a");
       link.href = "api/diagnostics";

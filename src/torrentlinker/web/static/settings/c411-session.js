@@ -27,7 +27,7 @@ function c411SessionCard(form) {
       connectionTabBar(fresh);
       form.querySelector(".conn-tabs").replaceWith(fresh.firstChild);
     }
-    const again = () => c411SessionDialog(draw);
+    const again = () => (s.own_window ? c411OwnWindow : c411SessionDialog)(draw);
     const line = element("p", undefined, "test-result");
     line.setAttribute("role", "status");
     const acts = element("div", undefined, "settings-actions");
@@ -129,6 +129,52 @@ function removeExtension(draw) {
   );
   form.onsubmit = (event) => event.preventDefault();
   form.append(steps, acts);
+}
+// The desktop app: c411's page opens in a real browser window of this computer.
+function c411OwnWindow(done) {
+  const { dialog, form } = aDialog(say("Sign in to c411", "Se connecter à c411"));
+  const words = element("p", say("Opening c411…", "Ouverture de c411…")),
+    acts = element("div", undefined, "settings-actions"),
+    finish = button(say("Done", "Terminer"), () => c411Session("done"), "primary");
+  words.setAttribute("role", "status");
+  finish.hidden = true;
+  acts.append(finish, button(say("Cancel", "Annuler"), () => dialog.close()));
+  form.onsubmit = (event) => event.preventDefault();
+  form.append(words, acts);
+  let live = true, signed = false;
+  dialog.addEventListener("close", () => {
+    if (live) c411Session("close").then((s) => signed && done(s)).catch(() => {});
+    live = false;
+  });
+  (async () => {
+    try {
+      await c411Session("open", { width: 520, height: 760, scale: 1, language: language === "fr" ? "fr" : "en" });
+      while (live) {
+        const s = await c411Session("state");
+        if (!live) return;
+        if (s.window === "open") {
+          signed = s.offer;
+          finish.hidden = !s.offer;
+          words.textContent = s.offer
+            ? say("Signed in. Save your password in the c411 window, or finish.", "Connecté. Enregistrez votre mot de passe dans la fenêtre de c411, ou terminez.")
+            : say("Sign in in the c411 window that has just opened. It closes by itself.", "Connectez-vous dans la fenêtre de c411 qui vient de s’ouvrir. Elle se ferme toute seule.");
+          await new Promise((r) => setTimeout(r, 700));
+          continue;
+        }
+        live = false;
+        if (s.window === "done") {
+          dialog.close();
+          done(s);
+        } else if (/^Different c411 account/.test(s.error))
+          words.textContent = say("This is another c411 account. Sign in with the account of the API key.", "C’est un autre compte c411. Connectez-vous avec le compte de la clé API.");
+        else if (s.error) words.textContent = say("The session could not be saved. Close and try again.", "La session n’a pas pu être enregistrée. Fermez et réessayez.");
+        else words.textContent = say("The window was closed. Close and try again.", "La fenêtre a été fermée. Fermez et réessayez.");
+      }
+    } catch (error) {
+      live = false;
+      words.textContent = /profile first/.test(error.message) ? say("Enter your c411 API key below first.", "Saisissez d’abord votre clé API c411, plus bas.") : error.message;
+    }
+  })();
 }
 function c411SessionDialog(done) {
   const { dialog, form } = aDialog(say("Sign in to c411", "Se connecter à c411"));

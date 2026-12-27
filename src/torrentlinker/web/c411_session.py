@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from torrentlinker.c411_session import C411Session
 from torrentlinker.c411_window import LoginWindow, missing
+from torrentlinker.web.desktop import Host
 from torrentlinker.web.setup import Setup
 
 
@@ -33,17 +34,20 @@ class Switch(BaseModel):
     enabled: bool
 
 
-def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
+def c411_session_routes(app: FastAPI, setup: Setup, host: Host | None = None) -> LoginWindow:
     def held() -> C411Session:
         session = setup.profile_workspace().session
         if session is None:
             raise HTTPException(404, "No c411 session here.")
         return session
 
-    window = LoginWindow(lambda *found: held().sign_in(*found), logins=held)
+    def accept(*found: Any) -> None:
+        held().sign_in(*found)
+
+    window = LoginWindow(accept, logins=held) if host is None else host.login_window(accept, held)
 
     def state() -> dict[str, Any]:
-        workspace, lacking = setup.profile_workspace(), missing()
+        workspace, lacking = setup.profile_workspace(), "" if host else missing()
         with workspace.lock:
             on, extension = workspace.own_session, workspace.extension_paired
             downloads = workspace.session_downloads
@@ -51,6 +55,7 @@ def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
             **held().state(),
             **window.state(),
             "missing": lacking,
+            "own_window": host is not None,  # it opens beside the app, not inside its page
             "downloads": downloads,
             "extension": extension,
             # The extension's own tab stays only while it does the work, or has to.

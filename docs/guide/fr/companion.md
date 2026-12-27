@@ -3,13 +3,13 @@
 [Documentation](../../README.md) · [English](../en/companion.md)
 
 Sur c411, certaines choses demandent un membre connecté, pas seulement la clé API : commentaires,
-votes, messages, demandes, notifications, résultats XXX et une partie de vos statistiques. Dans
-l'interface web, TorrentLinker se connecte lui-même. L'application de bureau utilise
-l'[extension navigateur](#lextension-navigateur).
+votes, messages, demandes, notifications, résultats XXX et une partie de vos statistiques.
+TorrentLinker se connecte lui-même.
 
 ## Se connecter à c411
 
-*À partir de la bêta 54, interface web sous Linux ; l'image Docker contient tout le nécessaire.*
+*À partir de la bêta 54 : interface web sous Linux, où l'image Docker contient tout le nécessaire, et
+application de bureau.*
 TorrentLinker garde lui-même la session c411.
 
 1. Ouvrez **Paramètres → Connexions → c411** et cliquez sur **Se connecter à c411** dans la carte
@@ -42,12 +42,17 @@ vers des sites HTTPS, ou vers votre proxy. Chromium affiche un
 avis `--no-sandbox` que vous pouvez fermer. Si le noyau est trop ancien pour ce mur (avant
 Linux 6.12), la fenêtre ne s'ouvre pas : gardez l'extension.
 
+**Dans l'application de bureau**, c411 s'ouvre dans une fenêtre à côté de TorrentLinker : votre Chrome ou
+Chromium sous Linux, avec un profil vide à part, ou une fenêtre de TorrentLinker sous Windows et Mac ou si
+aucun des deux n'est installé. Cette dernière ne peut pas enregistrer votre mot de passe. Si c411 la
+refuse, gardez l'extension.
+
 **Télécharger les .torrent avec ma session c411**, sur la même carte, est décrit
 [plus bas](#activer-les-téléchargements-par-session).
 
 ## Quitter l'extension
 
-*À partir de la bêta 54, interface web.* Tant que vous n'êtes pas connecté, l'extension continue de
+*À partir de la bêta 54.* Tant que vous n'êtes pas connecté, l'extension continue de
 fonctionner et l'onglet **Compagnon** reste. Une fois connecté, l'extension se met en attente, l'onglet
 disparaît et la carte **Compte c411** propose **Retirer l'extension** :
 
@@ -59,8 +64,8 @@ Si vous vous déconnectez alors que l'extension est encore associée, elle repre
 
 ## L'extension navigateur
 
-L'extension TorrentLinker relie un onglet c411 connecté à TorrentLinker. Elle sert dans l'application
-de bureau, ou là où la fenêtre de connexion ne peut pas s'ouvrir. Elle prend en charge Chrome, Brave et
+L'extension TorrentLinker relie un onglet c411 connecté à TorrentLinker. Elle ne sert que là où
+la fenêtre de connexion ne peut pas s'ouvrir. Elle prend en charge Chrome, Brave et
 Edge, pas Firefox. Gérez-la dans **Paramètres → Connexions → Compagnon**.
 
 ## Ses capacités

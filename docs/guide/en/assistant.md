@@ -41,7 +41,7 @@ Open **Discussion** and type your message. The **＋** button above the list ope
 
 Under the message box, choose the model and the discussion mode. Press **Enter** to send, or **Shift+Enter** for a new line. While a run is active, the send button becomes **Stop** (■).
 
-The **⋯** menu at the top of the discussion holds **Discussion settings**, **Rename…**, **Move to folder…** and **Delete discussion**. In the desktop app, right-clicking a discussion in the list offers the same actions. **Discussion settings** lets you choose its clients, Web access, permissions and limits. Settings can change while the chat is idle, keeping its history and budget usage. Under **Settings → Assistant → Chat defaults**, save the choices for future chats. These defaults do not change existing discussions or automations.
+The **⋯** menu at the top of the discussion holds **Discussion settings**, **Rename…**, **Move to folder…** and **Delete discussion**. **Discussion settings** lets you choose its clients, Web access, permissions and limits. Settings can change while the chat is idle, keeping its history and budget usage. Under **Settings → Assistant → Chat defaults**, save the choices for future chats. These defaults do not change existing discussions or automations.
 
 **Proposals only** is the initial default. The Assistant can read data and prepare a Plan, while download and management actions wait for your approval. Click the mode under the message box to switch to **Execute within limits** and back. The first time, a confirmation explains what the mode allows; it is not asked again. In a new discussion, the mode you pick applies to the discussion your first message creates, without changing the chat defaults.
 

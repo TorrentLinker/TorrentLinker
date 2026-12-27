@@ -257,7 +257,7 @@ Le serveur vise Linux et les NAS Linux. Pour installer l'interface de bureau dep
 
 ## Limites de cette première interface
 
-L'extraction d'archives et les renommages sur disque nécessaires à certains reseeds µTorrent et rTorrent restent dans l'application de bureau. L'éditeur web prépare les descriptions, NFO, options de catégorie, images hébergées et brouillons ; la prévisualisation 3D reste dans l'application de bureau. La publication finale d'un brouillon se fait sur c411. Un Upload préparé peut être envoyé au client depuis la même session serveur ; après un redémarrage, vérifiez d'abord le brouillon et utilisez l'application de bureau si nécessaire.
+Les renommages sur disque nécessaires à certains reseeds µTorrent et rTorrent demandent l'application de bureau. L'éditeur prépare les descriptions, NFO, options de catégorie, images hébergées et brouillons. La publication finale d'un brouillon se fait sur c411. Un Upload préparé peut être envoyé au client depuis la même session serveur ; après un redémarrage, vérifiez d'abord le brouillon.
 
 ## Corriger les dossiers et utiliser le cache
 

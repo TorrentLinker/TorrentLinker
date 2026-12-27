@@ -73,6 +73,15 @@ const TLToast = (() => {
     "Authentication failed. Check the username, password or client API key.":
       "Échec de l’authentification. Vérifiez l’identifiant, le mot de passe ou la clé API du client.",
     "Enter your TMDb API key.": "Saisissez votre clé API TMDb.",
+    "Enter your ComicVine API key.": "Saisissez votre clé API ComicVine.",
+    "ComicVine refused the API key.": "ComicVine a refusé la clé API.",
+    "ComicVine did not answer. Try again later.": "ComicVine ne répond pas. Réessayez plus tard.",
+    "Enter your StashDB API key.": "Saisissez votre clé API StashDB.",
+    "StashDB refused the API key.": "StashDB a refusé la clé API.",
+    "StashDB did not answer. Try again later.": "StashDB ne répond pas. Réessayez plus tard.",
+    "Enter your TPDB API key.": "Saisissez votre clé API TPDB.",
+    "TPDB refused the API key.": "TPDB a refusé la clé API.",
+    "TPDB did not answer. Try again later.": "TPDB ne répond pas. Réessayez plus tard.",
     "TMDb refused the API key.": "TMDb a refusé la clé API.",
     "TMDb test failed. Check your connection and try again.":
       "Le test TMDb a échoué. Vérifiez votre connexion et réessayez.",
