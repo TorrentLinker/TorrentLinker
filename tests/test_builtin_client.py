@@ -801,6 +801,46 @@ def test_a_torrent_taken_over_keeps_what_was_counted(
         assert set(found.files) == {"Some.Release/My name.bin", "Some.Release/1.bin"}
 
 
+def test_a_torrent_taken_over_is_written_down_at_once(tmp_path: Path, make: Make) -> None:
+    """Cut off before libtorrent has said anything, it still knows its files' names and counts."""
+    folder = release(tmp_path)
+    data = make_torrent(folder)
+    (folder / "0.bin").rename(folder / "My name.bin")
+    client = make()
+    hash = read_torrent(data).infohash
+    old = Torrent(hash, "Some.Release", tmp_path, uploaded=360000, downloaded=120000, added_at=17)
+    files = [
+        TorrentFile(0, "Some.Release/My name.bin", 70000),
+        TorrentFile(1, "Some.Release/1.bin", 50000),
+    ]
+    client.take(data, str(tmp_path), files, [], old, quick=True)
+    kill(client)
+    until(lambda: state(client, hash) == "stoppedUP")
+    found = client.torrent(hash)
+    assert found is not None and found.uploaded == 360000 and found.added_at == 17
+    assert set(found.files) == {"Some.Release/My name.bin", "Some.Release/1.bin"}
+
+
+def test_what_is_saved_while_it_looks_for_its_files_is_not_lost(tmp_path: Path) -> None:
+    """libtorrent's answer may come before the files were looked for: it is asked again."""
+    from types import SimpleNamespace
+
+    from torrentlinker.torrent_engine import Engine
+
+    asked: list[int] = []
+    handle = SimpleNamespace(
+        save_resume_data=asked.append, status=lambda: SimpleNamespace(is_finished=False)
+    )
+    held: Any = SimpleNamespace(
+        handle=handle, loading=True, missing=False, unsaved=False, running=False, final="", dirty=1
+    )
+    engine: Any = object.__new__(Engine)
+    engine.saving, engine._of, engine._refresh = 1, lambda _: held, lambda _: None
+    engine._on_save_resume_data(SimpleNamespace())
+    engine._on_torrent_checked(SimpleNamespace())
+    assert asked == [0] and not held.unsaved and not held.loading
+
+
 @pytest.mark.parametrize("restarted", [False, True])
 def test_a_damaged_piece_is_never_sent_nor_written_over(
     tmp_path: Path, make: Make, restarted: bool

@@ -23,6 +23,8 @@ services:
     volumes:
       - torrentlinker_config:/config
     restart: unless-stopped
+    # Its own torrent client saves every torrent before it leaves.
+    stop_grace_period: 1m
     init: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

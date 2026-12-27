@@ -161,6 +161,9 @@ def main() -> int:
             proxy_headers=False,
             root_path=args.root_path,
             access_log=False,
+            # Open pages hold their connections: waiting for them, the app would be cut off
+            # before it saved anything (Docker allows 10 seconds).
+            timeout_graceful_shutdown=3,
         )
     return 0
 

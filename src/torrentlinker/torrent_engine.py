@@ -99,6 +99,7 @@ class Held:
     said: dict[str, str] = field(default_factory=dict)
     answered: set[str] = field(default_factory=set)
     dirty: bool = False
+    unsaved: bool = False  # libtorrent's answer came too early to be kept: ask again
     # Moved in from another client. 1: its pieces are checked when first sent, and nothing may be
     # written to its files; 2: some of it turned out damaged, so it stopped.
     trusted: int = 0
@@ -538,6 +539,9 @@ class Engine:
             return
         if held.loading:
             held.loading = False  # its files are here
+            if held.unsaved:
+                held.unsaved = False
+                self._save(held, always=True)
             if held.missing:
                 held.missing = False
                 self._keep(held)
@@ -636,7 +640,9 @@ class Engine:
     def _on_save_resume_data(self, alert: Any) -> None:
         self.saving -= 1
         held = self._of(alert)
-        if held is not None and not held.loading and not held.missing:
+        if held is not None and held.loading:
+            held.unsaved = True
+        elif held is not None and not held.missing:
             data = self.lt.write_resume_data_buf(alert.params)
             self.db.execute("UPDATE torrent SET resume=? WHERE hash=?", (data, held.hash))
 
@@ -904,10 +910,11 @@ class Engine:
         params.last_upload = known["active"]
         with self.db:
             self.db.execute(
-                "INSERT INTO torrent (hash, meta, save_path, tags, category, seeded, trusted)"
-                " VALUES (?,?,?,?,?,?,?)",
-                (hash, meta, save_path, json.dumps(sorted(set(tags))), category)
-                + (known["seeding"], int(quick)),
+                "INSERT INTO torrent (hash, meta, resume, save_path, tags, category, seeded,"
+                " trusted) VALUES (?,?,?,?,?,?,?,?)",
+                # Its names and counts too: only the other client knew them, and forgets them.
+                (hash, meta, lt.write_resume_data_buf(params), save_path)
+                + (json.dumps(sorted(set(tags))), category, known["seeding"], int(quick)),
             )
         try:
             held = self._hold(params, tags=set(tags), category=category, trusted=int(quick))
