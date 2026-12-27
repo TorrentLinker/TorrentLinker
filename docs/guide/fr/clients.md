@@ -1,5 +1,7 @@
 # Plusieurs clients torrent
 
+TorrentLinker a aussi son propre client, sans autre programme à installer : voir [Le client torrent intégré](client-integre.md).
+
 Ouvrez **Paramètres → Connexions → Clients** pour ajouter une connexion, modifier ses paramètres ou choisir le client par défaut. Donnez un nom court à chaque connexion, par exemple NAS ou Seedbox. Vous pouvez utiliser plusieurs instances de qBittorrent ou mélanger qBittorrent, Deluge, Transmission, rTorrent, µTorrent Classic et BitTorrent Classic.
 
 ![Clients torrent nommés](../images/clients.png)
@@ -68,6 +70,7 @@ Ce tableau décrit les fonctions accessibles dans TorrentLinker. L’accès aux 
 | Client | Gestion / téléchargements / Plans | Reseed complet | Reseed partiel | Vidéo séquentielle | Aperçu pendant le téléchargement |
 | --- | --- | --- | --- | --- | --- |
 | qBittorrent | Oui | Oui | Oui | Oui | Oui, vidéo unique et pièces vérifiées |
+| TorrentLinker (intégré) | Oui | Oui | Oui | Oui | Oui, vidéo unique et pièces vérifiées |
 | Transmission | Oui | Selon disposition et réglage `.part` | Selon disposition | 4.1+ | Non |
 | Deluge | Oui | Oui | Oui | Demandée dans les options | Non |
 | rTorrent | Oui ; retrait sans suppression des fichiers | Dossier de liens requis | Non | Non | Non |

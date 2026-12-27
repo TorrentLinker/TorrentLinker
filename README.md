@@ -17,6 +17,7 @@ Retrouvez les torrents qui correspondent à vos fichiers et remettez-les en seed
 - Envoyez une release Newznab à SABnzbd ou NZBGet depuis la recherche, ou laissez un suivi choisir une release compatible avec ses critères. [Guide Usenet](docs/guide/fr/recherche.md#envoyer-une-release-usenet).
 - **Agents MCP** : connecter un assistant, préparer des Plans et approuver ses actions. [Guide](docs/guide/fr/agents.md).
 - Importez votre bibliothèque Sonarr ou Radarr, vérifiez la simulation et choisissez quand TorrentLinker prend le relais pour les suivis. [Guide des imports](docs/guide/fr/imports.md).
+- **Client torrent intégré** (à partir de la bêta 54) : télécharger et partager sans autre programme, et y passer vos torrents sans déplacer les fichiers. Sur Mac, il demande macOS 15. [Guide](docs/guide/fr/client-integre.md).
 - **Clients nommés** : plusieurs connexions, une vue commune et des Plans répartis entre les clients choisis.
 - **Bibliothèque** : parcours guidé, liste avec inspection et progression indépendante des fichiers, de la recherche à la remise en seed.
 - **Recherche** : filtrer les torrents, consulter leurs détails dans des onglets et préparer une file de téléchargement. Chaque release reçoit une note [ReleaseScore](https://github.com/Pilaleur/releasescore), la formule de Pila33 (licence MIT). [Guide](docs/guide/fr/release-score.md).

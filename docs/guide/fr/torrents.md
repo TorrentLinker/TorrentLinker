@@ -109,6 +109,8 @@ Pour le développement, `tests/test_rtorrent_integration.py` s’exécute contre
 
 ## Transférer vers ou depuis une seedbox
 
+Pour passer des torrents au client de TorrentLinker, sans copier les fichiers, voir [Y passer vos torrents](client-integre.md#y-passer-vos-torrents).
+
 Sélectionnez les torrents, puis ouvrez **Transférer vers un autre client**. Choisissez le client de destination. Ses dossiers par catégorie sont proposés automatiquement ; vous pouvez changer un dossier pour ce transfert sans modifier les réglages enregistrés.
 
 Pour des fichiers qui ne sont pas montés localement, choisissez **Configurer l’accès aux fichiers** pour la source ou la destination. Saisissez le serveur SFTP, le port, l’utilisateur et le mot de passe ou la clé privée SSH non chiffrée. Faites correspondre le dossier vu par le client torrent au dossier vu en SFTP. Testez l’accès, comparez l’empreinte affichée à celle fournie par votre hébergeur, puis confirmez-la et testez à nouveau. Les identifiants utilisent le stockage sécurisé existant et restent séparés de la connexion au client torrent.

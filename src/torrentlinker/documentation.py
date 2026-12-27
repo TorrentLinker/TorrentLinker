@@ -15,6 +15,7 @@ GUIDES = (
     ("web-docker", "web-docker", "Interface web et Docker", "Web UI and Docker"),
     ("imports", "imports", "Importer une bibliothèque", "Import a library"),
     ("clients", "clients", "Plusieurs clients torrent", "Multiple Torrent Clients"),
+    ("client-integre", "built-in-client", "Client torrent intégré", "Built-in Torrent Client"),
     ("assistant", "assistant", "Assistant et automatisations", "Assistant and automations"),
     ("agents", "agents", "Agents et accès MCP", "Agents and MCP access"),
     ("torrents", "torrents", "Gérer les torrents", "Manage torrents"),

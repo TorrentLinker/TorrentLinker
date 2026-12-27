@@ -39,6 +39,8 @@ Les guides et leurs captures sont aussi disponibles dans **Documentation**, just
 
 - [Plusieurs clients torrent](guide/fr/clients.md) : profils nommés, dossiers et Plans répartis.
 
+- [Client torrent intégré](guide/fr/client-integre.md) : télécharger et partager sans autre programme.
+
 - [Gérer les torrents](guide/fr/torrents.md) : trackers, catégories et commandes.
 - [Extension navigateur](guide/fr/companion.md) : installation Chrome/Brave/Edge, statistiques et téléchargements par session c411.
 - [Zen et Plans](guide/fr/zen.md) : notes, gains estimés, budget et choix des torrents.
@@ -58,6 +60,8 @@ Les captures montrent l’interface en français, en thème sombre, avec des don
 - [Agents and MCP access](guide/en/agents.md)
 
 - [Multiple Torrent Clients](guide/en/clients.md)
+
+- [Built-in Torrent Client](guide/en/built-in-client.md): download and share without another program.
 
 - [Setup and connections](guide/en/getting-started.md)
 - [Library and reseeding](guide/en/library.md)

@@ -111,6 +111,8 @@ For development, `tests/test_rtorrent_integration.py` runs against a throwaway r
 
 ## Transfer to or from a seedbox
 
+To move torrents to TorrentLinker's own client without copying their files, see [Move your torrents to it](built-in-client.md#move-your-torrents-to-it).
+
 Select torrents, then open **Transfer to another client**. Choose the destination client. Its category folders fill the destinations automatically; you can change a folder for this transfer without changing saved category settings.
 
 For files which are not mounted locally, choose **Configure file access** for the source or destination. Enter the SFTP host, port, username and password or unencrypted SSH private key. Map the folder seen by the torrent client to the folder seen by SFTP. Check access, compare the displayed server fingerprint with your provider's value, then confirm it and check again. Credentials use the existing secret store and stay separate from the torrent client's login.

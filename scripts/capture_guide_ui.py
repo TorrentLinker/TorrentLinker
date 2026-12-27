@@ -74,6 +74,8 @@ NAMES = {
     "community-waitlist": "community-waitlist",
     "catalogue-fetch": "catalogue-fetch",
     "library-web": "library-web",
+    "built-in-client": "client-integre",
+    "move-torrents": "passer-torrents",
 }
 
 
@@ -577,6 +579,7 @@ def scenarios(folder):
     guide_scenarios.active_players(root / "players", shoot)
     guide_scenarios.c411_notice(root / "notice", shoot)
     guide_scenarios.music_pages(root / "music", shoot)
+    guide_scenarios.built_in_client(root / "builtin", shoot)
 
 
 def torrents(page, language, folder=None):

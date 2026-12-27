@@ -2,6 +2,8 @@
 
 [Documentation](../../README.md) · [Setup](getting-started.md)
 
+TorrentLinker also has a client of its own, with no other program to install: see [The built-in Torrent Client](built-in-client.md).
+
 ## Client compatibility
 
 This table describes what **TorrentLinker currently exposes**, not everything each Torrent Client can do on its own. A successful connection test does not prove that file paths, downloads or media playback are configured.
@@ -9,13 +11,14 @@ This table describes what **TorrentLinker currently exposes**, not everything ea
 | Torrent Client | List / start / pause / remove | Downloads and Plans | Full Reseeds | Partial Reseeds | Sequential video downloads | Preview while downloading |
 | --- | --- | --- | --- | --- | --- | --- |
 | qBittorrent | Yes | Yes | Yes | Yes | Yes | Yes, with the conditions below |
+| TorrentLinker (built in) | Yes | Yes | Yes | Yes | Yes | Yes, with the conditions below |
 | Transmission | Yes | Yes | Yes, check layout and `.part` setting | Yes, where the file layout is supported | 4.1+; older versions ignore the request | No |
 | Deluge | Yes | Yes | Yes | Yes | Requested through Deluge's download options | No |
 | rTorrent | Yes; removal keeps files | Yes | Yes, Link Folder required | No | No | No |
 | µTorrent Classic | Experimental | Default download folder or its subfolders only | Link Folder and compatible folder/settings required | No | No through this Web UI | No |
 | BitTorrent Classic | Experimental, same adapter as µTorrent Classic | Default download folder or its subfolders only | Link Folder and compatible folder/settings required | No | No through this Web UI | No |
 
-**Preview while downloading** currently requires qBittorrent, one video file in the torrent, sequential mode and a verified downloaded start. TorrentLinker validates the live piece map before reading. A client supporting sequential downloads does not automatically support TorrentLinker's preview. Desktop playback can wait for newly verified pieces; web playback needs **Refresh preview** to extend its current byte window. See [Media preview](media.md#preview-a-video-while-it-downloads).
+**Preview while downloading** currently requires qBittorrent or the built-in client, one video file in the torrent, sequential mode and a verified downloaded start. TorrentLinker validates the live piece map before reading. A client supporting sequential downloads does not automatically support TorrentLinker's preview. Desktop playback can wait for newly verified pieces; web playback needs **Refresh preview** to extend its current byte window. See [Media preview](media.md#preview-a-video-while-it-downloads).
 
 **Full Reseed** means all required torrent files are present. **Partial Reseed** means some files are missing and must remain skipped. The Reseed board requires a Full Match for every client; partial support applies to workflows that offer Partial Matches. See [Library and reseeding](library.md).
 

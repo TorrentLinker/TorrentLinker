@@ -101,7 +101,7 @@ Tant que Sonarr ou Radarr gère ces fichiers, laissez ses dossiers de bibliothè
 2. **Tester** affiche l’adresse vue par c411.
 3. Dans **Ce qui passe par ces connexions**, choisissez une connexion pour toute l’application, ou une par service : c411 et les autres indexeurs, fiches et affiches, notifications et IRC, Assistant, mises à jour.
 
-Votre réseau local reste toujours en direct : clients torrent, serveurs multimédia et tout ce qui a une adresse locale. Vos clients torrent gardent leurs propres réglages réseau pour les torrents eux-mêmes ; TorrentLinker n’y touche pas.
+Votre réseau local reste toujours en direct : clients torrent, serveurs multimédia et tout ce qui a une adresse locale. Vos clients torrent gardent leurs propres réglages réseau pour les torrents eux-mêmes ; TorrentLinker n’y touche pas. Seul le [client intégré](client-integre.md#avec-un-vpn-ou-un-proxy) suit les connexions choisies ici.
 
 **Tout arrêter si la connexion tombe** est activé par défaut : rien ne sort par votre adresse habituelle avant le retour de la connexion. **Résoudre aussi les noms par cette connexion** évite que votre fournisseur d’accès voie quels sites l’application contacte.
 
@@ -119,7 +119,7 @@ Les installateurs de bureau contiennent le moteur VPN (sing-box) dont WireGuard,
 - un lecteur intégré pour les films et séries, qui lit des formats qu’un navigateur ne lit pas ;
 - la question posée avant que µTorrent ou rTorrent renomme des fichiers sur le disque.
 
-Vos réglages, vos clés enregistrées et vos données sont conservés. Fermer la fenêtre arrête l’application et son travail en arrière-plan. L’ouvrir une seconde fois affiche la fenêtre déjà ouverte.
+Vos réglages, vos clés enregistrées et vos données sont conservés. Fermer la fenêtre arrête l’application et son travail en arrière-plan, sauf si vous choisissez de [continuer à partager](client-integre.md#fermer-la-fenêtre-sans-arrêter-le-partage) avec le client intégré. L’ouvrir une seconde fois affiche la fenêtre déjà ouverte.
 
 ## Se repérer dans l’interface
 

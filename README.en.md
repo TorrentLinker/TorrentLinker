@@ -17,6 +17,7 @@ Find torrents matching your existing files and reseed them in **qBittorrent, Del
 - Send a Newznab release to SABnzbd or NZBGet from Search, or let a follow select a release that meets its rules. [Usenet guide](docs/guide/en/search.md#send-a-usenet-release).
 - **MCP agents**: connect an assistant, prepare Plans and approve its actions. [Guide](docs/guide/en/agents.md).
 - Import an existing Sonarr or Radarr library, review the dry run and choose when TorrentLinker takes over its follows. [Import guide](docs/guide/en/imports.md).
+- **Built-in torrent client** (from beta.54): download and share without another program, and move your torrents to it without moving the files. On a Mac it needs macOS 15. [Guide](docs/guide/en/built-in-client.md).
 - **Named clients**: multiple connections, a combined overview and Plans distributed across selected clients.
 - **Library**: guided setup, list and inspection view, and independent file progression from search to reseeding.
 - **Search**: filter torrents, explore details in tabs and prepare a download queue.

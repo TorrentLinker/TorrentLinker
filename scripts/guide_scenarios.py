@@ -771,3 +771,111 @@ def music_pages(root: Path, shoot: Callable[..., None]) -> None:
             media.locator(".mu-editable li").first.wait_for()
             settle(page)
             shoot(page, language, "media-music-playlist", pause=0)
+
+
+def built_in_client(
+    root: Path, shoot: Callable[..., None], languages: tuple[str, ...] = ("en", "fr")
+) -> None:
+    """The settings of the client built into TorrentLinker, then torrents moving to it. Its engine
+    is a stand-in: nothing is downloaded or shared."""
+    from dataclasses import replace
+    from unittest.mock import patch
+
+    from tests.test_builtin_host import Told
+    from tests.test_torrent_move import Client, Fixture
+    from torrentlinker import builtin_host
+    from torrentlinker.config import Settings
+    from torrentlinker.domain import TorrentClient
+    from torrentlinker.downloads import DownloadFolders, IndexerCategory
+    from torrentlinker.web.app import create_app
+
+    for language in languages:
+        films, series = "Films", "Séries" if language == "fr" else "Series"
+        home = root / language
+        disk = home / "disk"
+        for name in ("series", "downloads"):
+            (disk / name).mkdir(parents=True)
+        f = Fixture(disk, 0)
+        f.moves.close()
+        shown = (
+            ("Example.Film.2024.2160p.WEB-DL", 18.6),
+            ("Example.Film.2019.1080p.BluRay", 9.8),
+            ("Example.Documentary.2022.1080p", 5.9),
+            ("Example.Concert.2019.BluRay", 23.1),
+            ("Example.Short.Films.1080p", 3.2),
+            ("Example.Film.2025.2160p.REMUX", 61.4),
+        )
+        for name, _ in shown:
+            f.add(name)
+
+        class Old(Client):
+            data = f.data
+
+            def export_torrent(self, hash: str) -> bytes:
+                return self.data[hash]
+
+            def folder_settings(self) -> list:
+                return []
+
+        old, own = Old(), Old()
+        for number, (key, torrent) in enumerate(f.old.by_hash.items()):
+            old.by_hash[key] = replace(
+                torrent,
+                size=int(shown[number][1] * 1024**3),
+                category=films,
+                ratio=1.2 + number / 4,
+                state="downloading" if number == 5 else torrent.state,
+                progress=0.4 if number == 5 else 1.0,
+            )
+        config = home / "config"
+        config.mkdir()
+        settings = Settings(
+            language=language,
+            theme="dark",
+            indexer_categories={2000: IndexerCategory(films), 5000: IndexerCategory(series)},
+        )
+        settings.download_folders = DownloadFolders(
+            {2000: str(disk / "films"), 5000: str(disk / "series")}, str(disk / "downloads")
+        )
+        settings.capture_client()
+        settings.client_profiles[0].name = "qBittorrent"
+        settings.add_client("TorrentLinker")
+        settings.client_profiles[1].client = TorrentClient.BUILTIN
+        settings.client_profiles[1].builtin = {"port": 54321}
+        settings.client_profiles[1].download_folders = settings.download_folders
+        settings.save(config / "settings.json")
+        (config / "client.ready").touch()
+        with (
+            patch.object(builtin_host, "EngineProcess", Told),
+            patch.object(builtin_host, "available", lambda: True),
+        ):
+            app = create_app(
+                config,
+                password=PASSWORD,
+                roots=(disk,),
+                connector=lambda kind, *_, old=old, own=own: (
+                    own if kind is TorrentClient.BUILTIN else old
+                ),
+            )
+            app.state.agent_service.setup.secrets.update({"indexer-api-key": "example-key"})
+            with browsing(app, disk, language, size=(1280, 900)) as page:
+                page.shown_prefix = "/data"  # type: ignore[attr-defined]
+                shell_navigate(page, "torrents")
+                # First: opening a client's settings also selects that client.
+                rows = page.frame_locator("#torrents-frame")
+                rows.locator("#list-rows input[type=checkbox]").first.check()
+                rows.locator("#select-every").click()
+                rows.locator("#transfer-selection").click()
+                rows.locator("#move-start").wait_for()
+                shoot(page, language, "move-torrents")
+                rows.locator("#move-cancel").click()
+                page.set_viewport_size({"width": 1280, "height": 1700})  # the card in one piece
+                page.evaluate("location.hash = '#/setup/clients'")
+                panel = page.frame_locator("#settings-frame")
+                card = panel.locator(".client-card", has_text="TorrentLinker").last
+                card.get_by_role("button", name=re.compile("Edit settings|Modifier les")).click()
+                box = panel.locator("#client-box")
+                box.locator(".engine-groups").wait_for()
+                box.evaluate("node => node.scrollIntoView({ block: 'start' })")
+                time.sleep(1)
+                shoot(page, language, "built-in-client", locator=box)

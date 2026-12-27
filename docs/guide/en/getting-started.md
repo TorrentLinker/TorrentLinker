@@ -134,7 +134,7 @@ While Sonarr or Radarr still manages these files, leave Organisation roles unset
 2. **Test** shows the address c411 sees.
 3. Under **What goes through them**, choose one connection for the whole app, or one for each service: c411 and the other indexers, details and posters, notifications and IRC, the Assistant, app updates.
 
-Your home network always stays direct: torrent clients, media servers and anything else with a local address. Your torrent clients keep their own network settings for the torrents themselves; TorrentLinker does not change them.
+Your home network always stays direct: torrent clients, media servers and anything else with a local address. Your torrent clients keep their own network settings for the torrents themselves; TorrentLinker does not change them. Only the [built-in client](built-in-client.md#with-a-vpn-or-a-proxy) follows the connections chosen here.
 
 **Stop if the connection drops** is on by default: nothing goes out through your normal address until the connection is back. **Look names up through it too** keeps your internet provider from seeing which sites the app contacts.
 
@@ -152,7 +152,7 @@ The desktop installers include the VPN engine (sing-box) that WireGuard, OpenVPN
 - a built-in player for films and series, which reads formats a browser cannot;
 - the question asked before µTorrent or rTorrent renames files on disk.
 
-Your settings, saved keys and data are kept. Closing the window stops the app and its background work. Opening it a second time shows the window already open.
+Your settings, saved keys and data are kept. Closing the window stops the app and its background work, unless you choose to [keep sharing](built-in-client.md#close-the-window-and-keep-sharing) with the built-in client. Opening it a second time shows the window already open.
 
 ## Finding your way around
 
