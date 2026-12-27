@@ -1355,7 +1355,10 @@ def answer(send: Any, number: int, result: Any, error: Refused | None = None) ->
 
 def run(folder: str, pipe: Any) -> None:
     """The process: `pipe` is a multiprocessing Connection, its first message the settings."""
-    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C reaches the app, which closes the pipe
+    # Ctrl+C, or the stop of a container, reaches the app too: it says when to leave, and if it
+    # is gone the pipe closes.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     try:
         first = json.loads(pipe.recv_bytes())
     except (EOFError, OSError):

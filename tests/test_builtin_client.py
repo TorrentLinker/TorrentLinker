@@ -315,6 +315,19 @@ def test_a_killed_engine_starts_again_with_its_torrents(tmp_path: Path, make: Ma
     until(lambda: [t.hash for t in client.torrents() if t.is_seeding] == [h])
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows sends no such signal")
+def test_a_stop_sent_to_every_process_leaves_it_time_to_save(tmp_path: Path, make: Make) -> None:
+    """The container tells all its processes to stop: the engine waits for the app's word."""
+    client = make()
+    h, _ = seeding(client, tmp_path)
+    process = client._engine._process
+    os.kill(process.pid, signal.SIGTERM)
+    time.sleep(0.5)
+    assert process.is_alive() and state(client, h) == "stalledUP"
+    client._engine.close()
+    assert process.exitcode == 0
+
+
 def test_a_disk_that_is_not_there_downloads_nothing(tmp_path: Path, make: Make) -> None:
     first = make()
     h, source = seeding(first, tmp_path)
