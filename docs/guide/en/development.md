@@ -50,7 +50,7 @@ Releases ship the Catalogue encrypted inside the app (ADR-0019), so every releas
    ```
 
 2. If the release changes what users see or do, update the guides in `docs/guide/en` and `docs/guide/fr`, and the screenshots they show. Check the README and `CONTEXT.md` too.
-3. Compare the sing-box version of the `Dockerfile` with its [releases](https://github.com/SagerNet/sing-box/releases) and [security advisories](https://github.com/SagerNet/sing-box/security/advisories). To change it, update both fingerprints and `docs/third-party.md`, then run `TL_SING_BOX=/path/to/sing-box .venv/bin/pytest tests/test_network_tunnels.py`.
+3. Compare the sing-box version of the `Dockerfile` with its [releases](https://github.com/SagerNet/sing-box/releases) and [security advisories](https://github.com/SagerNet/sing-box/security/advisories). To change it, update its two fingerprints, the version and fingerprints of `packaging/engine.py`, and `docs/third-party.md`, then run `TL_SING_BOX=/path/to/sing-box .venv/bin/pytest tests/test_network_tunnels.py`.
 4. Set the version in `pyproject.toml` and `TL_IMAGE_TAG` in `docs/guide/{en,fr}/web-docker.md`, and write `docs/releases/v<version>.md`.
 5. Once CI is green, commit "Release <version>", tag `v<version>` and push the tag.
 

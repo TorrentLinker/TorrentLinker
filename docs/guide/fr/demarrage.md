@@ -109,7 +109,7 @@ Si vous retirez une connexion encore utilisée, ce qui l’utilisait s’arrête
 
 Certains trackers limitent les changements d’adresse : vérifiez d’abord leurs règles sur les VPN.
 
-Dans l’application de bureau, WireGuard, OpenVPN et les autres types qui demandent le moteur VPN (sing-box) fonctionnent une fois celui-ci installé sur votre ordinateur. Les simples proxys SOCKS5, HTTP et HTTPS fonctionnent toujours.
+Les installateurs de bureau contiennent le moteur VPN (sing-box) dont WireGuard, OpenVPN et les autres types ont besoin. Si vous lancez TorrentLinker depuis son code source, installez sing-box vous-même ; les simples proxys SOCKS5, HTTP et HTTPS fonctionnent sans lui.
 
 ## Application de bureau
 

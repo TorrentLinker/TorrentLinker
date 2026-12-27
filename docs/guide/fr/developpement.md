@@ -50,7 +50,7 @@ Les versions publiées contiennent le Catalogue, chiffré dans l’application (
    ```
 
 2. Si la version change ce que les utilisateurs voient ou font, mettez à jour les guides de `docs/guide/en` et `docs/guide/fr`, ainsi que leurs captures d’écran. Vérifiez aussi le README et `CONTEXT.md`.
-3. Comparez la version de sing-box du `Dockerfile` avec ses [versions publiées](https://github.com/SagerNet/sing-box/releases) et ses [avis de sécurité](https://github.com/SagerNet/sing-box/security/advisories). Pour la changer, mettez à jour les deux empreintes et `docs/third-party.md`, puis lancez `TL_SING_BOX=/chemin/vers/sing-box .venv/bin/pytest tests/test_network_tunnels.py`.
+3. Comparez la version de sing-box du `Dockerfile` avec ses [versions publiées](https://github.com/SagerNet/sing-box/releases) et ses [avis de sécurité](https://github.com/SagerNet/sing-box/security/advisories). Pour la changer, mettez à jour ses deux empreintes, la version et les empreintes de `packaging/engine.py`, et `docs/third-party.md`, puis lancez `TL_SING_BOX=/chemin/vers/sing-box .venv/bin/pytest tests/test_network_tunnels.py`.
 4. Indiquez la version dans `pyproject.toml` et dans `TL_IMAGE_TAG` de `docs/guide/{en,fr}/web-docker.md`, puis rédigez `docs/releases/v<version>.md`.
 5. Quand la CI est verte, validez « Release <version> », créez le tag `v<version>` et poussez-le.
 

@@ -98,7 +98,7 @@ def test_packaged_desktop_starts_and_identifies_its_crash_frame(tmp_path):
     (tmp_path / "packaged-smoke.log").write_text(result.stdout)
     assert result.returncode == 0, result.stdout[-8000:]
     passed = re.findall(r"Smoke check passed: (.+?) in [\d.]+s", result.stdout)
-    assert passed == ["assets", "crash draft", "WebView", "media", "Library", "MCP"]
+    assert passed == ["assets", "crash draft", "WebView", "window", "media", "Library", "MCP"]
     assert "smoke test OK" in result.stdout.splitlines()
     frame = re.search(r"^Sanitized crash frame: app\.py:(\d+)$", result.stdout, re.MULTILINE)
     assert (

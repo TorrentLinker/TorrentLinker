@@ -65,14 +65,14 @@ SILENT = "No answer through this connection. Check its settings, then try again.
 
 
 def engine_path() -> str | None:
-    """TL_SING_BOX, the program next to the app, or the one installed."""
+    """TL_SING_BOX, the one the desktop app carries, or the one installed."""
     chosen = os.environ.get("TL_SING_BOX", "")
     if chosen:
         return chosen if os.access(chosen, os.X_OK) else None
-    if getattr(sys, "frozen", False):
-        beside = Path(sys.executable).with_name("sing-box.exe" if os.name == "nt" else "sing-box")
-        if os.access(beside, os.X_OK):
-            return str(beside)
+    if carried := getattr(sys, "_MEIPASS", ""):  # where the app's own files are, or are unpacked
+        own = Path(carried) / ("sing-box.exe" if sys.platform == "win32" else "sing-box")
+        if os.access(own, os.X_OK):
+            return str(own)
     return shutil.which("sing-box")
 
 
@@ -97,6 +97,42 @@ def interfaces() -> list[dict[str, str]]:
             if name != "lo":
                 found.append({"name": name, "address": address})
     return found
+
+
+def _is_engine(pid: int, folder: Path) -> bool:
+    """Whether this process is an engine started for this folder, not one that got its number."""
+    if sys.platform == "linux":
+        try:
+            words = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
+        except OSError:
+            return False
+        return str(folder) in words.split("\0")
+    ask = ["ps", "-ww", "-o", "args=", "-p", str(pid)]
+    if sys.platform == "win32":
+        ask = ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]
+    try:
+        said = subprocess.run(
+            ask,
+            capture_output=True,
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "sing-box.exe" in said if sys.platform == "win32" else f"-D {folder} " in said
+
+
+def stop_left_behind(folder: Path) -> None:
+    """An app that was killed or crashed could not stop its engine: the next start does."""
+    for mark in folder.glob("engine-*.pid"):
+        pid = int(mark.stem.removeprefix("engine-") or 0)
+        if pid > 1 and _is_engine(pid, folder):
+            with contextlib.suppress(OSError):
+                if sys.platform == "win32":
+                    os.kill(pid, signal.SIGTERM)  # Windows: ends it at once
+                else:
+                    os.killpg(pid, signal.SIGKILL)  # with its Tor
+        mark.unlink(missing_ok=True)
 
 
 class Engine:
@@ -145,7 +181,10 @@ class Engine:
             stderr=subprocess.PIPE,
             env={**{k: os.environ[k] for k in kept if k in os.environ}, "HOME": str(folder)},
             start_new_session=sys.platform != "win32",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),  # no console on Windows
         )
+        self.mark = folder / f"engine-{self.process.pid}.pid"
+        self.mark.touch()
         assert self.process.stdin is not None
         with contextlib.suppress(BrokenPipeError):
             self.process.stdin.write(json.dumps(settings).encode())
@@ -186,6 +225,7 @@ class Engine:
             self.helpers = False
             with contextlib.suppress(OSError):
                 os.killpg(self.process.pid, signal.SIGKILL)
+        self.mark.unlink(missing_ok=True)
 
 
 def carries(way: str) -> bool:
@@ -230,6 +270,7 @@ class Network:
         self.tested: dict[str, dict[str, str]] = {}
         self.thread: threading.Thread | None = None
         self.tries = 0
+        stop_left_behind(folder)
         self._adopt()
         self.apply()
 

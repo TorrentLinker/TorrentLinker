@@ -9,6 +9,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -542,3 +543,28 @@ def test_the_engine_accepts_the_settings_of_every_kind(tmp_path, kind, values, s
     path.write_text(json.dumps(whole))
     checked = subprocess.run([SING_BOX, "check", "-c", str(path)], capture_output=True, text=True)
     assert checked.returncode == 0, checked.stderr
+
+
+def test_an_engine_left_by_a_killed_app_is_stopped_at_the_next_start(tmp_path, monkeypatch):
+    monkeypatch.setenv("TL_SING_BOX", SING_BOX)
+    folder = tmp_path / "network"
+    code = (
+        "import sys, time; from pathlib import Path; from torrentlinker import network\n"
+        "values = {'host': '127.0.0.1', 'port': 9}\n"
+        "made = network.Engine([('a', 'socks5', values, {})], Path(sys.argv[1]), names=False)\n"
+        "print(made.process.pid, flush=True); time.sleep(60)"
+    )
+    app = subprocess.Popen([sys.executable, "-c", code, folder], stdout=subprocess.PIPE, text=True)
+    left = int(app.stdout.readline())
+    app.kill()
+    app.wait()
+    other = subprocess.Popen(["sleep", "60"])  # a program that got an old engine's number
+    (folder / f"engine-{other.pid}.pid").touch()
+    try:
+        assert network._is_engine(left, folder)
+        network.Network(setup_of(tmp_path), folder).close()
+        assert until(lambda: not network._is_engine(left, folder))
+        assert other.poll() is None and not list(folder.glob("engine-*.pid"))
+    finally:
+        other.kill()
+        other.wait()

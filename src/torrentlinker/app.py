@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import socket
 import sys
 from collections.abc import MutableMapping
 from pathlib import Path
@@ -62,6 +63,32 @@ def _check_crash_draft() -> None:
     print(f"Sanitized crash frame: {location}")
 
 
+def _check_packaged_engine() -> None:
+    """The VPN engine is in the bundle, starts on this system and opens a door."""
+    import tempfile
+    import time
+
+    from torrentlinker import network
+
+    path = network.engine_path()
+    assert path and Path(path).parent == Path(getattr(sys, "_MEIPASS", "")), path
+    values: dict[str, object] = {"host": "127.0.0.1", "port": 9}
+    with tempfile.TemporaryDirectory() as folder:
+        engine = network.Engine([("smoke", "socks5", values, {})], Path(folder), names=False)
+        try:
+            for _ in range(100):
+                assert engine.running, list(engine.lines)
+                try:
+                    with socket.create_connection(("127.0.0.1", engine.ports["smoke"]), 1):
+                        break
+                except OSError:
+                    time.sleep(0.2)
+            else:
+                raise AssertionError("The VPN engine opened no door")
+        finally:
+            engine.stop()
+
+
 def _check_packaged_assets() -> None:
     """Exercise what a broken bundle would miss: guessit data, translations, assets, and
     the SOCKS support imported only once a SOCKS proxy is set."""
@@ -80,6 +107,8 @@ def _check_packaged_assets() -> None:
     assert info.get("title") == "Amelie" and info.get("year") == 2001, info
     assert (Path(i18n.__file__).parent / "torrentlinker_fr.qm").exists()
     assert (Path(__file__).parent / "assets" / "icon.png").exists()
+    if getattr(sys, "frozen", False):
+        _check_packaged_engine()
     # Installed package metadata follows PEP 440, including normalized beta labels.
     # Stable update-channel filtering is a separate concern.
     Version(installed_version())

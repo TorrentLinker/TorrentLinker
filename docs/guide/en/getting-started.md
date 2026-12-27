@@ -142,7 +142,7 @@ If you remove a connection still in use, what used it stops until you choose ano
 
 Some trackers limit changes of address: check their rules on VPNs first.
 
-In the desktop app, WireGuard, OpenVPN and the other types that need the VPN engine (sing-box) work once it is installed on your computer. Plain SOCKS5, HTTP and HTTPS proxies always work.
+The desktop installers include the VPN engine (sing-box) that WireGuard, OpenVPN and the other types need. If you run TorrentLinker from its source code, install sing-box yourself; plain SOCKS5, HTTP and HTTPS proxies work without it.
 
 ## Desktop app
 

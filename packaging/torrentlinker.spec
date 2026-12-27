@@ -11,6 +11,9 @@ from PyInstaller.utils.hooks import (
     copy_metadata,
 )
 
+sys.path.insert(0, SPECPATH)
+from engine import fetch  # noqa: E402 - beside this file
+
 windows = sys.platform == "win32"
 macos = sys.platform == "darwin"
 
@@ -51,6 +54,10 @@ hiddenimports = (
 )
 # libmediainfo, which pymediainfo's wheels carry (ADR-0012)
 binaries = collect_dynamic_libs("pymediainfo")
+# The VPN engine, a separate program (docs/third-party.md), with its licence
+engine, engine_licence = fetch()
+binaries += [(str(engine), ".")]
+datas += [(str(engine_licence), "licenses"), (str(docs.parent / "LICENSE"), "licenses")]
 # Community embeds the shared bundled view; PyInstaller’s Qt hooks include its renderer.
 excludes = ["tkinter"]
 
@@ -73,10 +80,11 @@ if windows:
         name="TorrentLinker",
         console=False,
         icon="../src/torrentlinker/assets/icon.png",
+        upx_exclude=[engine.name],
     )
 else:
     exe = EXE(pyz, a.scripts, exclude_binaries=True, name="torrentlinker", console=False)
-    coll = COLLECT(exe, a.binaries, a.datas, name="torrentlinker")
+    coll = COLLECT(exe, a.binaries, a.datas, name="torrentlinker", upx_exclude=[engine.name])
 
 if macos:
     app = BUNDLE(
