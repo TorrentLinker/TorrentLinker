@@ -125,7 +125,8 @@ def _when(value: Any) -> int:
 def safe_relative(name: str) -> str:
     """A file's new place inside its torrent; never outside it."""
     parts = PurePosixPath(name).parts
-    if not parts or name.startswith("/") or ".." in parts or "\\" in name or ":" in parts[0]:
+    drive = os.name == "nt" and ":" in name  # elsewhere a colon is a letter like any other
+    if not parts or name.startswith("/") or ".." in parts or "\\" in name or drive:
         raise Refused("refused", "This file name leads outside the torrent's folder.")
     return str(PurePosixPath(*parts))
 

@@ -32,6 +32,7 @@ The adapter is a `ClientApi` like the others and passes the same scenarios. It k
 - The quick check, the default, reads names, sizes and a few pieces. libtorrent's `seed_mode` then checks each piece when it is first sent, so nothing false leaves. The mark (`trusted`) is kept across restarts until every piece was sent or checked: without it, a restart would take the rest for proven.
 - Such a torrent also runs in `upload_mode`: damage found later stops it, tells the owner and changes nothing on the disk. Only starting it again downloads the damaged pieces. A torrent with files not wanted, or without v1 pieces, is always checked in full. In a quick move, those go last: one of 112 GiB held 1,214 others back for ten minutes (27 December 2026).
 - Kept: names given to files, category, tags, trackers, amounts, dates, seeding time. Limits of the old client are not. A torrent already past a seeding limit set here is left alone by it: moving must not end its share, nor send its files to the Trash.
+- A partial match (ADR-0018) moves too: with no file wanted its client reports 0 %, so what it holds is compared piece by piece, before and after. It stays when a file it shared is gone.
 - Left where they are: torrents not complete, being checked, whose files the app cannot find, already here, followed by a replacement of a Library file, or whose `.torrent` file nobody can give (Deluge and Transmission do not).
 
 ## On the network

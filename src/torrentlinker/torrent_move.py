@@ -27,6 +27,8 @@ from typing import Any
 import torf
 
 from torrentlinker.domain import Torrent, TorrentFile
+from torrentlinker.reseed import PARTIAL, PIECE_VERIFIED
+from torrentlinker.torrent_meta import pieces_inside, read_torrent
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +102,32 @@ def moment(torrent: Torrent) -> str:
         return "busy"
     if state.startswith(BUSY):
         return "busy"
-    return "" if torrent.progress >= 1 else "incomplete"
+    # A partial match (ADR-0018) shares what it has with no file wanted: its client counts nothing.
+    return "" if torrent.progress >= 1 or PARTIAL in torrent.tags else "incomplete"
+
+
+def verified(client: Any, hash: str) -> set[int]:
+    return {i for i, state in enumerate(client.piece_states(hash)) if state == PIECE_VERIFIED}
+
+
+def check_partial(folder: Path, files: list[TorrentFile], data: bytes, held: set[int]) -> None:
+    """With no file wanted, the pieces its client shares say which files must be there."""
+    if not held:
+        raise Stays("incomplete")
+    meta = read_torrent(data)
+    if len(files) != len(meta.files):
+        return  # this client does not list the padding: the pieces are compared after the check
+    absent = set()
+    for file, path in zip(files, meta.files, strict=True):
+        try:
+            there = (folder / file.name).stat().st_size == file.size
+        except OSError:
+            there = False
+        if not there:
+            absent.add(path)
+    inside = {i for start, end in pieces_inside(meta, absent) for i in range(start, end)}
+    if absent and not held <= inside:
+        raise Stays("missing")
 
 
 def check_files(folder: Path, files: list[TorrentFile], checkpoint: Callable[[], None]) -> None:
@@ -540,6 +567,12 @@ class Moves:
         files = sorted(files, key=lambda f: f.index)
         check_files(folder, files, checkpoint)
         data = old.metadata(item.hash)
+        held: set[int] = set()
+        if not any(f.wanted for f in files):
+            held = verified(old.client, item.hash)
+            check_partial(folder, files, data, held)
+        elif torrent.progress < 1:
+            raise Stays("incomplete")
         quick = bool(self.plan and self.plan["quick"]) and all(f.wanted for f in files)
         if quick:
             try:
@@ -566,7 +599,7 @@ class Moves:
             raise Stays("client")
         if found.state.casefold() in BROKEN:
             raise Stays("missing")
-        if found.progress < 1:
+        if held - verified(own.client, item.hash) if held else found.progress < 1:
             raise Stays("piece")
         self.keep(item.client_id, item.hash)
         self._set(item, "handing")

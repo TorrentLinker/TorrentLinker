@@ -3,7 +3,7 @@
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -418,6 +418,111 @@ def test_between_two_real_clients(tmp_path: Path) -> None:
     finally:
         for engine in engines:
             engine.close()
+
+
+@pytest.fixture
+def engines(tmp_path: Path) -> Iterator[Callable[[str], Any]]:
+    """Real built-in clients that reach nobody."""
+    pytest.importorskip("libtorrent")
+    from tests.test_builtin_client import free_port
+    from torrentlinker.builtin_client import BuiltinApi, EngineProcess
+
+    made: list[Any] = []
+
+    def build(name: str) -> Any:
+        quiet = {"address": "127.0.0.1", "version": "1", "dht": False, "pex": False, "lsd": False}
+        settings = {**quiet, "port": free_port(), "open_port": False}
+        made.append(EngineProcess(tmp_path / name, lambda: settings))
+        return BuiltinApi(made[-1], str(tmp_path / "downloads"))
+
+    yield build
+    for engine in made:
+        engine.close()
+
+
+def test_one_shared_without_all_its_files_moves_with_what_it_has(
+    tmp_path: Path, engines: Callable[[str], Any]
+) -> None:
+    """A partial match (ADR-0018): no file is wanted, and what is there is shared."""
+    old, own = engines("old"), engines("own")
+    folder = tmp_path / "films" / "Pack"
+    folder.mkdir(parents=True)
+    for name, size in (("a.mkv", 200_000), ("b.mkv", 150_000), ("Thumbs.db", 30_000)):
+        (folder / name).write_bytes(os.urandom(size))
+    data = make_torrent(folder)
+    (folder / "Thumbs.db").unlink()
+    before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in folder.iterdir()}
+    hash = old.add(data, str(folder.parent), ["torrentlinker", "torrentlinker:partial"])
+    old.set_file_priority(hash, [0, 1, 2], 0)
+    old.recheck(hash)
+    until(lambda: old.torrent(hash).state.startswith("stopped"))
+    held = old.piece_states(hash)
+    old.start(hash)
+    until(lambda: old.torrent(hash).state == "stalledUP")
+    listed = old.torrent
+
+    def as_qbittorrent(*args: Any, **more: Any) -> Any:  # nothing wanted: 0 %, and downloading
+        found = listed(*args, **more)
+        return found and replace(found, progress=0.0, state=found.state.replace("UP", "DL"))
+
+    def every(**more: Any) -> list[Torrent]:
+        return [as_qbittorrent(t.hash) for t in type(old).torrents(old, **more)]
+
+    old.torrent, old.torrents = as_qbittorrent, every
+    moves = Moves(
+        tmp_path / "moves.sqlite",
+        lambda _: Side(old, "old", str, str, lambda _: data),
+        lambda: Side(own, "own", str, str),
+    )
+    try:
+        assert moves.review([("old", hash)])["ready"] == 1
+        away = folder / "b.mkv"
+        kept = away.rename(tmp_path / "b.mkv")
+        moves.start([("old", hash)], quick=True)
+        until(lambda: moves.state()["state"] == "done")
+        assert [g["why"] for g in moves.state()["stayed"]] == ["missing"]
+        assert own.torrent(hash) is None and as_qbittorrent(hash) is not None
+
+        kept.rename(away)
+        moves.again()
+        until(lambda: moves.state()["state"] == "done")
+        assert moves.state()["moved"] == 1, moves.state()
+        assert as_qbittorrent(hash) is None
+        found = own.torrent(hash)
+        assert found.state == "stalledUP" and "torrentlinker:partial" in found.tags
+        assert not any(f.wanted for f in own.file_listing(hash))
+        assert own.piece_states(hash) == held and held.count(2) < len(held)
+        assert {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in folder.iterdir()} == before
+    finally:
+        moves.close()
+
+
+def test_a_download_with_files_not_wanted_yet_stays(tmp_path: Path) -> None:
+    f = Fixture(tmp_path)
+    hash = f.hashes[0]
+    tags = frozenset({"torrentlinker:partial"})
+    f.old.by_hash[hash] = replace(f.old.by_hash[hash], progress=0.4, state="stalledDL", tags=tags)
+    f.moves.start(f.items, quick=True)
+    assert f.over()["stayed"][0]["why"] == "incomplete"
+    assert f.old.diary == [] and not f.own.by_hash
+
+
+def test_a_name_with_a_colon_moves(tmp_path: Path, engines: Callable[[str], Any]) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows has no such names")
+    own = engines("own")
+    f = Fixture(tmp_path)
+    f.old.by_hash.clear()
+    hash = f.add("Yellow: Special Edition")
+    f.moves = Moves(
+        tmp_path / "moves.sqlite",
+        lambda _: Side(f.old, "old", str, str, lambda hash: f.data[hash]),
+        lambda: Side(own, "own", str, str),
+    )
+    f.moves.start(f.items, quick=True)
+    assert f.over()["moved"] == 1, f.moves.state()
+    assert own.torrent(hash).is_seeding
+    f.moves.close()
 
 
 @pytest.fixture
