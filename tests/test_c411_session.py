@@ -2,6 +2,7 @@
 
 import json
 import re
+import secrets
 import time
 from copy import deepcopy
 
@@ -523,15 +524,17 @@ def test_the_worker_runs_and_stops_with_the_app(signed, site):
 
 def test_the_login_is_kept_only_when_asked_and_forgotten_on_request(signed, tmp_path):
     session = signed.session
-    assert session.saved_login() is None and session.state()["saved"] == ""
-    session.keep_login("Demo", "a made-up password")
-    assert session.saved_login() == ("Demo", "a made-up password")
+    assert session.saved_login() == b"" and session.state()["saved"] == ""
+    session.keep_login("Demo", b"a made-up password")
+    assert session.saved_login() == b"a made-up password"
     assert session.state()["saved"] == "Demo" and "made-up" not in json.dumps(signed.state())
     for file in tmp_path.iterdir():
         if file.is_file():
             assert b"made-up" not in file.read_bytes(), file.name
     session.forget_login()
-    assert session.saved_login() is None and session.state()["saved"] == ""
+    assert session.saved_login() == b"" and session.state()["saved"] == ""
+    with pytest.raises(ValueError, match="too large"):
+        session.keep_login("Demo", secrets.token_bytes(300_000))
     assert session.active  # the open session stays
 
 

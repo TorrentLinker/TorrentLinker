@@ -23,10 +23,16 @@ TorrentLinker garde lui-même la session c411.
 c411 termine chaque session au bout de 7 jours, même si elle sert. **Me prévenir la veille de la
 fin** vous le rappelle ; **Renouveler** permet de se reconnecter avant.
 
+**Enregistrer vos identifiants, comme dans tout navigateur.** Une fois connecté, le navigateur de la
+fenêtre propose d'enregistrer votre mot de passe. Choisissez **Enregistrer** et la fenêtre se ferme ; la
+prochaine fois, le formulaire de c411 est déjà rempli, et il ne reste que la case anti-robot, le code 2FA
+et le bouton. **Terminer** finit sans enregistrer. La carte montre l'identifiant enregistré, et
+**Oublier** le supprime.
+
 La fenêtre est un Chromium ordinaire qui tourne sur votre serveur. C'est vous qui l'utilisez :
-TorrentLinker transmet votre souris et votre clavier, ne lit rien dans la page et ne garde pas votre
-mot de passe. Il garde seulement la session, chiffrée avec ses autres secrets. Le profil est supprimé
-à la fermeture. Le compte c411 doit être celui de la clé API. Les passkeys n'y fonctionnent pas :
+TorrentLinker transmet votre souris et votre clavier et ne lit rien dans la page. Il garde la session, et
+vos identifiants si vous laissez le navigateur les enregistrer, chiffrés avec ses autres secrets ; votre
+code 2FA n'est jamais enregistré. Le profil du navigateur est supprimé à la fermeture. Le compte c411 doit être celui de la clé API. Les passkeys n'y fonctionnent pas :
 utilisez votre mot de passe.
 
 Dans un conteneur, Chromium ne peut pas utiliser son propre bac à sable. TorrentLinker le lance alors

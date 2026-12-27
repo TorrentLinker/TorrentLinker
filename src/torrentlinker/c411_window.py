@@ -24,18 +24,26 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from PIL import Image
 
-from torrentlinker.c411_browser import LOGIN_URL, BrowserError, LoginBrowser, browser_path, walls
+from torrentlinker.c411_browser import (
+    LOGIN_URL,
+    BrowserError,
+    Login,
+    LoginBrowser,
+    browser_path,
+    walls,
+)
 from torrentlinker.c411_session import NotConfirmed
 
 logger = logging.getLogger(__name__)
 SCREENS = ("Xtigervnc", "Xvnc")
 IDLE = 600.0  # seconds without a click or a key
 UNSEEN = 45.0  # seconds without a picture asked for: the page was closed
+OFFER = 180.0  # after the sign-in, to answer the browser's offer to save the login
 AGAIN = 6.0  # between two questions to c411 about the same session
 KEYS = {
     "Backspace": 0xFF08, "Tab": 0xFF09, "Enter": 0xFF0D, "Home": 0xFF50, "ArrowLeft": 0xFF51,
@@ -44,6 +52,13 @@ KEYS = {
 LEFT, WHEEL_UP, WHEEL_DOWN = 1, 8, 16
 # Keeps a session c411 confirms; NotConfirmed when it does not yet (`C411Session.sign_in`).
 Accept = Callable[[str, str, float | None], object]
+
+
+class Logins(Protocol):
+    """Where the login the person let the browser save is kept between two windows."""
+
+    def saved_login(self) -> bytes: ...
+    def keep_login(self, name: str, file: bytes) -> None: ...
 
 
 def screen_path() -> str | None:
@@ -232,26 +247,32 @@ class Screen:
 class LoginWindow:
     """The one sign-in window of the server. Opening it again closes the previous one."""
 
-    def __init__(self, accept: Accept, url: str = LOGIN_URL) -> None:
-        self.accept, self.url = accept, url
+    def __init__(
+        self, accept: Accept, url: str = LOGIN_URL, logins: Callable[[], Logins] | None = None
+    ) -> None:
+        self.accept, self.url, self.logins = accept, url, logins
         self.lock = threading.RLock()
         self.screen: Screen | None = None
         self.browser: LoginBrowser | None = None
         self.number, self.scale, self.used, self.seen = 0, 1.0, 0.0, 0.0
         self.result, self.error = "", ""
+        self.offer = False
+        self.answered = threading.Event()
 
     def state(self) -> dict[str, Any]:
         """`window` is open, done (signed in), failed (see `error`) or closed."""
         with self.lock:  # an ending window has cleaned up before anyone hears of it
             now = "open" if self.screen else self.result or "closed"
-            return {"window": now, "error": self.error}
+            return {"window": now, "error": self.error, "offer": self.offer}
 
     def open(self, width: int, height: int, scale: float = 1.0, language: str = "en") -> None:
         with self.lock:
             self._shut()
             self.result = self.error = ""
+            self.answered.clear()
             self.scale = min(2.0, max(1.0, scale))
             width, height = max(280, min(1200, width)), max(300, min(1000, height))
+            login = self.logins().saved_login() if self.logins else b""
             screen = Screen(round(width * self.scale), round(height * self.scale))
             try:
                 self.browser = LoginBrowser(
@@ -264,9 +285,10 @@ class LoginWindow:
                         f"--lang={language}",
                         "--disable-dev-shm-usage",  # a container's shared memory is too small
                     ),
-                    self._environment(screen),
+                    self._environment(screen, language),
                     (screen.cookies,),
                     (urlsplit(self.url).port or 443,),
+                    login,
                 )
             except BaseException:
                 screen.close()
@@ -274,21 +296,23 @@ class LoginWindow:
             self.screen = screen
             self.number += 1
             self.used = self.seen = time.monotonic()
+            before = self.browser.login()
             threading.Thread(
-                target=self._watch, args=(self.number,), daemon=True, name="c411-sign-in"
+                target=self._watch, args=(self.number, before), daemon=True, name="c411-sign-in"
             ).start()
 
     @staticmethod
-    def _environment(screen: Screen) -> Mapping[str, str]:
+    def _environment(screen: Screen, language: str) -> Mapping[str, str]:
         """What a browser needs to run, and none of the server's own settings or secrets."""
         kept = ("PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "XDG_RUNTIME_DIR")
         return {
             **{name: os.environ[name] for name in kept if name in os.environ},
             "DISPLAY": screen.name,
             "XAUTHORITY": str(screen.cookies),
+            "LANGUAGE": language,
         }
 
-    def _watch(self, number: int) -> None:
+    def _watch(self, number: int, before: Login | None) -> None:
         """Until c411 accepts the session. Before the 2FA code it refuses it: ask again."""
         tried, asked = "", 0.0
         while True:
@@ -308,6 +332,7 @@ class LoginWindow:
                 tried, asked = found.session, now
                 try:
                     self.accept(found.session, found.csrf, found.expires)
+                    self._save(number, browser, before)
                     return self._end(number, "done", "")
                 except NotConfirmed:
                     pass
@@ -318,6 +343,34 @@ class LoginWindow:
                     return self._end(number, "failed", "The session could not be saved.")
             if gone:
                 return self._end(number, "", "")
+
+    def _save(self, number: int, browser: LoginBrowser, before: Login | None) -> None:
+        """Signed in: the browser's offer to save the login gets the time it needs. A login that
+        was already saved and served again asks nothing."""
+        if self.logins is None:
+            return
+        until = time.monotonic() + OFFER
+        while time.monotonic() < until and not self.answered.is_set():
+            with self.lock:
+                if self.number != number or time.monotonic() - self.seen > UNSEEN:
+                    return
+                self.offer = True
+            gone = not browser.open
+            login = browser.login()
+            if login and (before is None or login.used != before.used):
+                if login.name:
+                    try:
+                        self.logins().keep_login(login.name, login.file)
+                    except Exception:  # noqa: BLE001 - signed in all the same
+                        logger.warning("The c411 login could not be saved.")
+                return
+            if gone:
+                return
+            self.answered.wait(0.3)
+
+    def finish(self) -> None:
+        """The person has answered the offer, or does not want it."""
+        self.answered.set()
 
     def _end(self, number: int, result: str, error: str) -> None:
         with self.lock:
@@ -358,6 +411,7 @@ class LoginWindow:
 
     def _shut(self) -> None:
         self.number += 1
+        self.offer = False
         browser, self.browser = self.browser, None
         screen, self.screen = self.screen, None
         if browser is not None:

@@ -18,6 +18,7 @@ import re
 import threading
 import time
 import unicodedata
+import zlib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -38,7 +39,8 @@ logger = logging.getLogger(__name__)
 ORIGIN = "https://c411.org"
 SESSION_COOKIE, CSRF_COOKIE = "__Host-c411_session", "__csrf"
 SESSION_SECRET, CSRF_SECRET = "c411-session", "c411-session-csrf"
-NAME_SECRET, PASSWORD_SECRET = "c411-login-name", "c411-login-password"
+NAME_SECRET, LOGIN_SECRET = "c411-login-name", "c411-login-file"
+LOGIN_LIMIT = 256 * 1024
 WARN_BEFORE = 86400  # seconds before the end when the reminder leaves
 LIFETIME = 7 * 86400  # seconds: what c411 gives a session from its sign-in
 SNAPSHOT_EVERY = 120
@@ -871,20 +873,26 @@ class C411Session:
             self.workspace.data["session_warn"] = enabled
             self.workspace._save()
 
-    def saved_login(self) -> tuple[str, str] | None:
-        """The login the owner asked to keep, for c411's own form and nothing else."""
-        name, password = self.secrets.get(NAME_SECRET), self.secrets.get(PASSWORD_SECRET)
-        return (name, password) if name and password else None
+    def saved_login(self) -> bytes:
+        """The login the owner let the sign-in window's browser save, in that browser's own file."""
+        kept = self.secrets.get(LOGIN_SECRET)
+        try:
+            return zlib.decompress(base64.b64decode(kept)) if kept else b""
+        except (ValueError, zlib.error):
+            return b""
 
-    def keep_login(self, name: str, password: str) -> None:
+    def keep_login(self, name: str, file: bytes) -> None:
+        packed = base64.b64encode(zlib.compress(file)).decode()
+        if len(packed) > LOGIN_LIMIT:
+            raise ValueError("The saved login is too large.")
         with self.lock:
-            self.secrets.update({NAME_SECRET: name[:320], PASSWORD_SECRET: password[:1024]})
+            self.secrets.update({NAME_SECRET: name[:320], LOGIN_SECRET: packed})
             self._login_name = name[:320]
 
     def forget_login(self) -> None:
         with self.lock:
-            if self.secrets.get(NAME_SECRET) or self.secrets.get(PASSWORD_SECRET):
-                self.secrets.update({NAME_SECRET: "", PASSWORD_SECRET: ""})
+            if self.secrets.get(NAME_SECRET) or self.secrets.get(LOGIN_SECRET):
+                self.secrets.update({NAME_SECRET: "", LOGIN_SECRET: ""})
             self._login_name = ""
 
     def _remind(self) -> None:

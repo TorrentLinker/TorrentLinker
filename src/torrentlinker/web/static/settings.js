@@ -202,7 +202,7 @@ window.addEventListener("message", async (event) => {
         value = null;
       } else throw Error("Unknown companion operation.");
     } else if (message.path === "c411-session") {
-      if (!["state", "open", "input", "close", "warn", "downloads", "unpair", "sign-out"].includes(body.action))
+      if (!["state", "open", "input", "close", "warn", "downloads", "unpair", "done", "forget", "sign-out"].includes(body.action))
         throw Error("Unknown c411 session operation.");
       value = body.action === "state" ? await api("c411-session")
         : await api(`c411-session/${body.action}`, body.value || {});

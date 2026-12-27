@@ -22,9 +22,10 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -44,6 +45,7 @@ BROWSERS = (
 # (--password-store=basic): a fixed key, the same everywhere. The profile lives only while the
 # window does, in a folder only this user can read.
 _KEY = hashlib.pbkdf2_hmac("sha1", b"peanuts", b"saltysalt", 1, 16)
+LOGINS = "Default/Login Data"  # the browser's saved logins, in its profile
 _EPOCH = 11644473600  # Chrome counts from 1601
 
 
@@ -81,6 +83,15 @@ class Found:
     expires: float | None
 
 
+@dataclass(frozen=True)
+class Login:
+    """A login the browser saved for c411: its name, never its password, and the browser's file."""
+
+    name: str  # empty when the person chose never to save it
+    used: tuple[Any, ...]  # changes when it is saved, corrected or used
+    file: bytes
+
+
 def browser_path() -> str | None:
     """TL_BROWSER, or the first Chromium-based browser installed."""
     chosen = os.environ.get("TL_BROWSER", "")
@@ -104,6 +115,17 @@ def _plain(value: str, hidden: bytes, host: str) -> str:
     return ""
 
 
+@contextlib.contextmanager
+def _opened(source: Path) -> Iterator[sqlite3.Connection]:
+    """A copy of one of the profile's databases: Chrome keeps its own file open."""
+    with tempfile.TemporaryDirectory(dir=source.parent) as copy:
+        for suffix in ("", "-journal", "-wal"):
+            with contextlib.suppress(FileNotFoundError):
+                shutil.copyfile(f"{source}{suffix}", f"{copy}/file{suffix}")
+        with contextlib.closing(sqlite3.connect(f"{copy}/file")) as db:
+            yield db
+
+
 def read_session(profile: Path, host: str = "c411.org") -> Found | None:
     """c411's session in a profile, and only that: other cookies are not looked at."""
     places = (profile / "Default/Network/Cookies", profile / "Default/Cookies")
@@ -111,25 +133,39 @@ def read_session(profile: Path, host: str = "c411.org") -> Found | None:
     if source is None:
         return None
     found: dict[str, tuple[str, float]] = {}
-    with tempfile.TemporaryDirectory(dir=profile) as copy:  # Chrome keeps its own file open
-        for suffix in ("", "-journal", "-wal"):
-            with contextlib.suppress(FileNotFoundError):
-                shutil.copyfile(f"{source}{suffix}", f"{copy}/cookies{suffix}")
-        with contextlib.closing(sqlite3.connect(f"{copy}/cookies")) as db:
-            try:
-                rows = db.execute(
-                    "SELECT name, host_key, value, encrypted_value, expires_utc FROM cookies "
-                    "WHERE host_key=? AND name IN (?,?)",
-                    (host, SESSION_COOKIE, CSRF_COOKIE),
-                ).fetchall()
-            except sqlite3.DatabaseError:
-                return None  # copied while Chrome was writing: the next look has it
+    try:
+        with _opened(source) as db:
+            rows = db.execute(
+                "SELECT name, host_key, value, encrypted_value, expires_utc FROM cookies "
+                "WHERE host_key=? AND name IN (?,?)",
+                (host, SESSION_COOKIE, CSRF_COOKIE),
+            ).fetchall()
+    except sqlite3.DatabaseError:
+        return None  # copied while Chrome was writing: the next look has it
     for name, key, value, hidden, ends in rows:
         found[name] = (_plain(value, hidden, key), ends / 1e6 - _EPOCH if ends else 0)
     session, ends = found.get(SESSION_COOKIE, ("", 0))
     if not session:
         return None
     return Found(session, found.get(CSRF_COOKIE, ("", 0))[0], ends if ends > 0 else None)
+
+
+def read_login(profile: Path, origin: str = ORIGIN) -> Login | None:
+    """What the person answered to the browser's offer to save their c411 login, if anything."""
+    source = profile / LOGINS
+    if not source.exists():
+        return None
+    try:
+        with _opened(source) as db:
+            row = db.execute(
+                "SELECT username_value, blacklisted_by_user, date_last_used, "
+                "date_password_modified FROM logins WHERE signon_realm=? "
+                "ORDER BY blacklisted_by_user, date_last_used DESC LIMIT 1",
+                (origin + "/",),
+            ).fetchone()
+            return Login("" if row[1] else row[0], row[2:], db.serialize()) if row else None
+    except sqlite3.DatabaseError:
+        return None
 
 
 class LoginBrowser:
@@ -142,8 +178,10 @@ class LoginBrowser:
         environment: Mapping[str, str] | None = None,
         read: tuple[Path, ...] = (),
         ports: tuple[int, ...] = (443,),
+        login: bytes = b"",
     ) -> None:
-        """`read` and `ports`: what it may also reach when `confine` has to wall it off."""
+        """`read` and `ports`: what it may also reach when `confine` has to wall it off.
+        `login`: the logins this browser saved in an earlier window, which it then fills in."""
         if sys.platform != "linux":
             raise BrowserError("This sign-in window works on Linux only.")
         path = browser_path()
@@ -159,11 +197,11 @@ class LoginBrowser:
         walled = not isolates_itself()
         self.profile = Path(tempfile.mkdtemp(prefix="tl-c411-"))
         try:
-            # Its offers to save the password or translate the page mean nothing here.
+            # It may offer to save the login, as any browser does; not to translate the page.
             (self.profile / "Default").mkdir()
-            (self.profile / "Default/Preferences").write_text(
-                '{"credentials_enable_service": false, "translate": {"enabled": false}}'
-            )
+            (self.profile / "Default/Preferences").write_text('{"translate": {"enabled": false}}')
+            if login:
+                (self.profile / LOGINS).write_bytes(login)
             wall: list[str] = []
             if walled:
                 # Without its own protection the browser runs only behind the kernel's wall: it
@@ -211,8 +249,12 @@ class LoginBrowser:
         """Chrome writes its cookies about 30 seconds after they change, and when it closes."""
         return read_session(self.profile)
 
+    def login(self) -> Login | None:
+        return read_login(self.profile)
+
     def close(self) -> None:
-        for sign, wait in ((signal.SIGTERM, 5.0), (signal.SIGKILL, 5.0)):
+        # Chromium often ignores the first; the profile goes anyway, so it has nothing to finish.
+        for sign, wait in ((signal.SIGTERM, 0.5), (signal.SIGKILL, 5.0)):
             with contextlib.suppress(OSError):
                 os.killpg(self.process.pid, sign)
             try:

@@ -14,3 +14,9 @@ dialog.session-dialog { padding: 14px; width: min(720px, calc(100vw - 16px)); ma
 .session-old { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
 .session-old p { margin: 0; flex: 1 1 240px; }
 .session-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.session-saved { margin: 0 0 12px; }
+/* Over the bottom of c411's page, so that the page keeps its size. */
+.session-offer { position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--panel, var(--raised)); }
+.session-offer[hidden] { display: none; }
+.session-offer p { flex: 1; margin: 0; }
+.session-offer button { flex: none; }

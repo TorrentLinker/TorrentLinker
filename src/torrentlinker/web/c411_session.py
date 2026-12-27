@@ -2,7 +2,7 @@
 
 None of these routes declares a Permission, so they are the Owner's alone. The window's picture is
 an ordinary image the settings page loads from here; what the person types passes through and is
-neither logged nor kept.
+neither logged nor kept. The window's own browser may save the login, when the person tells it to.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
             raise HTTPException(404, "No c411 session here.")
         return session
 
-    window = LoginWindow(lambda *found: held().sign_in(*found))
+    window = LoginWindow(lambda *found: held().sign_in(*found), logins=held)
 
     def state() -> dict[str, Any]:
         workspace, lacking = setup.profile_workspace(), missing()
@@ -89,6 +89,16 @@ def c411_session_routes(app: FastAPI, setup: Setup) -> LoginWindow:
     @app.post("/api/c411-session/close")
     def session_close() -> dict[str, Any]:
         window.close()
+        return state()
+
+    @app.post("/api/c411-session/done")
+    def session_done() -> dict[str, Any]:
+        window.finish()
+        return state()
+
+    @app.post("/api/c411-session/forget")
+    def session_forget() -> dict[str, Any]:
+        held().forget_login()
         return state()
 
     @app.post("/api/c411-session/warn")

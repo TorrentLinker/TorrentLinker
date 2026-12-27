@@ -86,7 +86,7 @@ def test_the_browser_is_never_driven_and_leaves_nothing(stand_in):
         words = " ".join(arguments).lower()
         for driven in ("remote-debugging", "automation", "headless", "user-agent", "webdriver"):
             assert driven not in words
-        assert window.open and window.session() is None
+        assert window.open and window.session() is None and window.login() is None
         assert os.stat(window.profile).st_mode & 0o077 == 0
     finally:
         window.close()

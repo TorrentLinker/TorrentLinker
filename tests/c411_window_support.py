@@ -41,6 +41,19 @@ print("browser", os.environ.get("TL_SECRET_VALUE"), "DISPLAY" in os.environ, sys
 db = sqlite3.connect(folder + "/Default/Cookies")
 db.execute("CREATE TABLE cookies (name, host_key, value, encrypted_value, expires_utc)")
 db.execute("INSERT INTO cookies VALUES ('__Host-c411_session', 'c411.org', 'sess-0123456789', x'', 0)")
+db.commit()
+logins, asked = folder + "/Default/Login Data", {log!r} + ".answer"
+filled = os.path.exists(logins)
+if filled:
+    db = sqlite3.connect(logins); name = db.execute("SELECT username_value FROM logins").fetchone()[0]
+    print("filled", name, file=open({log!r}, "a"))
+while not os.path.exists(asked): time.sleep(0.05)
+never = open(asked).read() == "never"
+db = sqlite3.connect(logins)
+if filled: db.execute("UPDATE logins SET date_last_used=date_last_used+1")
+else:
+    db.execute("CREATE TABLE logins (signon_realm, username_value, password_value, blacklisted_by_user, date_last_used, date_password_modified)")
+    db.execute("INSERT INTO logins VALUES ('https://c411.org/', 'Demo', 'made-up', ?, 1, 1)", (never,))
 db.commit(); time.sleep(60)
 """
 
@@ -61,4 +74,7 @@ def stand_ins(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(folder), prepend=":")
     monkeypatch.setenv("TL_SECRET_VALUE", "never passed on")
     monkeypatch.setattr(c411_browser, "isolates_itself", lambda: True)
-    return lambda: log.read_text().splitlines()
+    lines = lambda: log.read_text().splitlines()  # noqa: E731
+    # The person's answer to the browser's offer to save the login: "save" or "never".
+    lines.answer = lambda text: (folder / "log.answer").write_text(text)
+    return lines

@@ -122,15 +122,64 @@ def test_the_owner_signs_in_and_out_from_the_settings(ready, stand_ins):  # noqa
         assert frame.headers["cache-control"] == "no-store"
         typed = {"events": [{"type": "text", "text": "a"}]}
         assert browser.post("/api/c411-session/input", json=typed, headers=OWNER).is_success
+        until(lambda: browser.get("/api/c411-session").json()["offer"])
+        state = browser.get("/api/c411-session").json()
+        assert (state["state"], state["window"], state["saved"]) == ("on", "open", "")
+        assert browser.post("/api/c411-session/done", headers=OWNER).is_success
         until(lambda: browser.get("/api/c411-session").json()["window"] == "done")
         state = browser.get("/api/c411-session").json()
-        assert state["state"] == "on" and state["username"] == "Demo account"
+        assert state["username"] == "Demo account" and not state["offer"]
         assert "sess-0123456789" not in str(state) and workspace.session.active
         off = {"enabled": False}
         state = browser.post("/api/c411-session/warn", json=off, headers=OWNER).json()
         assert state["warn"] is False
         state = browser.post("/api/c411-session/sign-out", headers=OWNER).json()
         assert state["state"] == "off" and not workspace.session.active
+
+
+class Kept:
+    def __init__(self):
+        self.name, self.file = "", b""
+
+    def saved_login(self):
+        return self.file
+
+    def keep_login(self, name, file):
+        self.name, self.file = name, file
+
+
+def test_the_login_the_browser_saved_is_filled_in_next_time(stand_ins):  # noqa: F811
+    kept = Kept()
+    window = LoginWindow(lambda *_: None, logins=lambda: kept)
+    try:
+        window.open(400, 500, language="fr")
+        until(lambda: window.state()["offer"])  # signed in, and the offer waits for an answer
+        assert window.state()["window"] == "open" and window.frame()
+        stand_ins.answer("save")
+        until(lambda: window.state()["window"] == "done")
+        assert kept.name == "Demo" and kept.file.startswith(b"SQLite format 3")
+        window.open(400, 500)  # served again as it was: the window ends by itself
+        until(lambda: window.state()["window"] == "done")
+        assert "filled Demo" in stand_ins() and not window.state()["offer"]
+    finally:
+        window.close()
+
+
+def test_a_refused_offer_saves_nothing(stand_ins, monkeypatch):  # noqa: F811
+    kept = Kept()
+    window = LoginWindow(lambda *_: None, logins=lambda: kept)
+    try:
+        stand_ins.answer("never")
+        window.open(400, 500)
+        until(lambda: window.state()["window"] == "done")
+        assert (kept.name, kept.file) == ("", b"")
+        monkeypatch.setattr(module, "OFFER", 0.5)  # no answer at all
+        stand_ins.answer("save")
+        kept.keep_login = None  # and a login that cannot be kept does not undo the sign-in
+        window.open(400, 500)
+        until(lambda: window.state()["window"] == "done")
+    finally:
+        window.close()
 
 
 def test_what_is_missing_is_said(stand_ins, monkeypatch):  # noqa: F811

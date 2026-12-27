@@ -20,10 +20,15 @@ session itself.
 c411 ends every session after 7 days, even when it is used. **Notify me the day before it ends**
 reminds you; **Renew now** signs in again before that.
 
+**Save your login, as in any browser.** Once you are signed in, the window's browser offers to save your
+password. Choose **Save** and the window closes; next time c411's form is already filled in, and only the
+anti-robot box, the 2FA code and the button are left. **Done** finishes without saving. The card shows
+the saved login, and **Forget** deletes it.
+
 The window is an ordinary Chromium running on your server. You use it yourself: TorrentLinker passes
-on your pointer and keys, reads nothing in the page and does not keep your password. It keeps the
-session only, encrypted with its other secrets. Its profile is deleted when the window closes. The
-c411 account must be the one of the API key. Passkeys do not work there: use your password.
+on your pointer and keys and reads nothing in the page. It keeps the session, and the login if you let
+the browser save it, encrypted with its other secrets; your 2FA code is never saved. The browser's
+profile is deleted when the window closes. The c411 account must be the one of the API key. Passkeys do not work there: use your password.
 
 In a container, Chromium cannot use its own sandbox. TorrentLinker then starts it behind a wall kept
 by the Linux kernel (Landlock): it cannot read TorrentLinker's files, keys or memory, and can open

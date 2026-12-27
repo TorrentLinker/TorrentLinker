@@ -159,7 +159,16 @@ def test_signing_in_and_out_from_the_card(ready, stand_ins, monkeypatch, phone):
                 ]
                 assert f"screen {round(box['width'])}x{round(box['height'])}" in " ".join(lines)
                 expect(panel.locator("dialog.session-dialog")).to_be_visible()  # it waits
+                offer = panel.locator(".session-offer")
+                expect(offer).to_be_hidden()
                 code.set()
+                # Signed in: the window's browser offers to save the login, as any browser does.
+                expect(offer).to_be_visible(timeout=15000)
+                assert view.bounding_box()["height"] == now["height"]  # c411's page keeps its size
+                if not phone:
+                    stand_ins.answer("save")
+                else:
+                    offer.get_by_role("button", name="Terminer").click()
                 expect(panel.locator("dialog.session-dialog")).to_have_count(0, timeout=15000)
                 expect(card.get_by_role("status")).to_have_text(
                     re.compile(r"^Connecté en tant que Demo account · jusqu’au ")
@@ -169,6 +178,14 @@ def test_signing_in_and_out_from_the_card(ready, stand_ins, monkeypatch, phone):
                 box.uncheck()
                 expect(box).not_to_be_checked()
                 page.on("dialog", lambda dialog: dialog.accept())
+                saved = card.locator(".session-saved")
+                if phone:
+                    expect(saved).to_have_count(0)
+                else:
+                    expect(saved).to_contain_text("Identifiant enregistré : Demo")
+                    saved.get_by_role("button", name="Oublier").click()
+                    expect(saved).to_have_count(0)
+                    assert workspace.session.saved_login() == b""
                 card.get_by_role("button", name="Se déconnecter").click()
                 expect(card.get_by_role("status")).to_have_text("Non connecté")
                 # Closing the window by hand ends it on the server too.

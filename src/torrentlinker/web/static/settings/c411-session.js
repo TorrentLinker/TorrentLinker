@@ -9,8 +9,8 @@ function c411SessionCard(form) {
   const card = plainCard(
     say("c411 account", "Compte c411"),
     say(
-      "For what the API key cannot do: comments, votes, messages, requests, notifications and your statistics. You sign in on c411’s own page; TorrentLinker does not keep your password. The session is stored encrypted.",
-      "Pour ce que la clé API ne permet pas : commentaires, votes, messages, demandes, notifications et vos statistiques. Vous vous connectez sur la page de c411 ; TorrentLinker ne garde pas votre mot de passe. La session est enregistrée chiffrée.",
+      "For what the API key cannot do: comments, votes, messages, requests, notifications and your statistics. You sign in on c411’s own page; its browser can save your login, as usual. Everything is stored encrypted.",
+      "Pour ce que la clé API ne permet pas : commentaires, votes, messages, demandes, notifications et vos statistiques. Vous vous connectez sur la page de c411 ; son navigateur peut retenir vos identifiants, comme d’habitude. Tout est enregistré chiffré.",
     ),
   );
   card.id = "c411-session";
@@ -77,7 +77,20 @@ function c411SessionCard(form) {
     pick.onchange = () => guard(async () => draw(await c411Session("downloads", { enabled: pick.checked })));
     about.append(" ", infoNode(say("If c411 refuses the session, these downloads stop. They never fall back to the API key.", "Si c411 refuse la session, ces téléchargements s’arrêtent. Ils ne passent jamais par la clé API.")));
     files.append(pick, about);
-    body.replaceChildren(line, warn, files, acts);
+    body.replaceChildren(line, warn, files);
+    if (s.saved) {
+      const kept = element("p", undefined, "session-saved"),
+        forget = element("button", say("Forget", "Oublier"), "conn-link");
+      forget.type = "button";
+      forget.onclick = () =>
+        guard(async () => {
+          if (confirm(say("Forget the saved login? The current session stays open.", "Oublier l’identifiant enregistré ? La session en cours reste ouverte.")))
+            draw(await c411Session("forget"));
+        });
+      kept.append(say("Saved login: ", "Identifiant enregistré : "), element("b", s.saved), " · ", forget);
+      body.append(kept);
+    }
+    body.append(acts);
     if (s.extension) {
       const old = element("div", undefined, "session-old");
       if (s.state === "on")
@@ -142,6 +155,14 @@ function c411SessionDialog(done) {
   leave.setAttribute("aria-label", say("Cancel", "Annuler"));
   head.append(form.querySelector("h2"), leave);
   form.onsubmit = (event) => event.preventDefault();
+  // Signed in: the browser's own offer to save the login gets the time it needs.
+  const offer = element("div", undefined, "session-offer"),
+    words = element("p");
+  words.append(element("b", say("Signed in.", "Connecté.")), " ", say("Save your password above, or finish.", "Enregistrez votre mot de passe ci-dessus, ou terminez."));
+  offer.append(words, button(say("Done", "Terminer"), () => c411Session("done")));
+  offer.hidden = true;
+  offer.setAttribute("role", "status");
+  page.append(offer);
   form.append(head, frame);
   let live = true, sending = false, waiting = [], moved = 0, touch = null;
   // One request at a time, in order; what comes meanwhile leaves together.
@@ -211,7 +232,8 @@ function c411SessionDialog(done) {
     send({ type: "key", key: event.key });
   };
   dialog.addEventListener("close", () => {
-    if (live) c411Session("close").catch(() => {});
+    const signed = !offer.hidden;
+    if (live) c411Session("close").then((s) => signed && done(s)).catch(() => {});
     live = false;
   });
   const stop = (text) => {
@@ -229,6 +251,7 @@ function c411SessionDialog(done) {
   // Whether the window goes on: it ends by itself once c411 has accepted the session.
   const goesOn = async () => {
     const s = await c411Session("state");
+    offer.hidden = !s.offer;
     if (!live || s.window === "open") return live;
     live = false;
     if (s.window === "done") {
