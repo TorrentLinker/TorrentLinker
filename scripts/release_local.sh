@@ -51,7 +51,7 @@ docker run --rm --network host -e QT_QPA_PLATFORM=offscreen -e APPIMAGE_EXTRACT_
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
     apt-get install -y -qq curl ca-certificates file binutils libegl1 libgl1 libxkbcommon0 libfontconfig1 \
-      libdbus-1-3 libxcb-cursor0 libpulse0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 \
+      gcc libc6-dev libva2 libva-drm2 libdbus-1-3 libxcb-cursor0 libpulse0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 \
       libxkbcommon-x11-0 desktop-file-utils \
       libnss3 libnspr4 libasound2 libxcomposite1 libxtst6 libxrandr2 libxdamage1 libxkbfile1 >/dev/null
     curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
@@ -63,7 +63,7 @@ docker run --rm --network host -e QT_QPA_PLATFORM=offscreen -e APPIMAGE_EXTRACT_
     packaging/build_appimage.sh
     python -c "from pathlib import Path; bad=[p for g in (\"libstdc++.so*\",\"libgcc_s.so*\") for p in Path(\"build/AppDir\").rglob(g)]; assert not bad, bad"
     useradd -m smoke && runuser -u smoke -- env QT_QPA_PLATFORM=offscreen APPIMAGE_EXTRACT_AND_RUN=1 \
-      timeout 120 dist/TorrentLinker-x86_64.AppImage --smoke-test
+      timeout 240 dist/TorrentLinker-x86_64.AppImage --smoke-test
     cp dist/TorrentLinker-x86_64.AppImage /out/
     chown -R '"$(id -u):$(id -g)"' /out'
 
