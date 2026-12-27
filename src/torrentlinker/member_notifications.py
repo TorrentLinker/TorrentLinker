@@ -38,10 +38,12 @@ EVENTS = (
     "cross-orphan",
     "disk",
     "c411-session",
+    "torrent-damaged",
     "report-handled",
 )
 OWNER_EVENTS = {
     "c411-session",
+    "torrent-damaged",
     "disk",
     "margin",
     "invitation",

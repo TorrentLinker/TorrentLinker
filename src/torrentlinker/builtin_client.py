@@ -57,6 +57,7 @@ class EngineProcess:
         self.generation = 0  # a new one has its own revisions
         # Called with the hash of a torrent whose files go to the Trash: it has shared enough.
         self.on_shared: Callable[[str], None] | None = None
+        self.on_damaged: Callable[[str, str], None] | None = None
         self._lock = threading.RLock()
         self._sending = threading.Lock()
         self._process: Any = None
@@ -109,10 +110,8 @@ class EngineProcess:
         with contextlib.suppress(EOFError, OSError):
             while True:
                 said = json.loads(pipe.recv_bytes())
-                if (event := said["result"] if not said["id"] else None) and self.on_shared:
-                    threading.Thread(
-                        target=self.on_shared, args=(event["hash"],), daemon=True
-                    ).start()
+                if event := said["result"] if not said["id"] else None:
+                    self._told(event)
                 answer = self._answers.pop(said["id"], None)
                 if answer is None:
                     continue
@@ -126,6 +125,13 @@ class EngineProcess:
             lost, self._answers = self._answers, {}
         for answer in lost.values():
             answer.set_exception(ConnectionError("The built-in client stopped."))
+
+    def _told(self, event: dict[str, Any]) -> None:
+        told: tuple[Any, tuple[str, ...]] = (self.on_shared, (event["hash"],))
+        if event["event"] == "damaged":
+            told = (self.on_damaged, (event["hash"], event["name"]))
+        if told[0] is not None:
+            threading.Thread(target=told[0], args=told[1], daemon=True).start()
 
     def _send(self, name: str, values: dict[str, Any]) -> Future[Any]:
         answer: Future[Any] = Future()
@@ -343,6 +349,36 @@ class BuiltinApi:
                 tags=tags,
                 **how,
             )
+        )
+
+    def take(
+        self,
+        data: bytes,
+        save_path: str,
+        files: list[TorrentFile],
+        trackers: list[tuple[str, int]],
+        torrent: Torrent,
+        *,
+        quick: bool,
+    ) -> None:
+        """Hold, stopped, a torrent another client shares from these same files."""
+        self._engine.ask(
+            "take",
+            data=base64.b64encode(data).decode(),
+            save_path=save_path,
+            files=[[f.name, f.size, f.wanted] for f in files],
+            trackers=[list(entry) for entry in trackers],
+            tags=sorted(torrent.tags),
+            category=torrent.category,
+            known={
+                "up": torrent.uploaded or 0,
+                "down": torrent.downloaded or 0,
+                "seeding": int(torrent.seeding_time) if torrent.seeding_time_known else 0,
+                "added": torrent.added_at or 0,
+                "completed": torrent.completed_at or 0,
+                "active": torrent.last_activity_at or 0,
+            },
+            quick=quick,
         )
 
     # Acting --------------------------------------------------------------------------------

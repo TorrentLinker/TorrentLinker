@@ -145,6 +145,7 @@ class TorrentWorkspace:
         self.observed_at: dict[str, float] = {}
         self.pending: dict[str, tuple] = {}
         from torrentlinker.remote_access import RemoteAccess
+        from torrentlinker.torrent_move import Moves
         from torrentlinker.transfers import Transfers
 
         root = getattr(setup, "_root", None) or setup
@@ -165,6 +166,7 @@ class TorrentWorkspace:
             if existing is not None:
                 self.transfers = existing
                 self.remote = root._transfer_remote
+                self.moves = root._client_moves
                 return
             self.remote = RemoteAccess(setup.path.parent / "transfer-access", setup.secrets)
             root._transfer_remote = self.remote
@@ -178,9 +180,17 @@ class TorrentWorkspace:
                 self.remote.path_for,
             )
             root._client_transfers = self.transfers
+            self.moves = root._client_moves = Moves(
+                setup.path.parent / "client-moves.sqlite",
+                self.move_from,
+                self.move_to,
+                self.moved,
+                self.move_records,
+            )
 
     def close(self):
         self.audit.close()
+        self.moves.close()
         for identifier in list(self.transfers.running):
             self.transfers.stop(identifier)
         deadline = time.monotonic() + 5
@@ -204,6 +214,8 @@ class TorrentWorkspace:
         # while a desktop worker holds the application coordinator.
         if action == "tracker-job":
             return self.tracker_request(action, body)
+        if action in {"move-state", "move-seen", "move-pause", "move-continue", "move-drop"}:
+            return self.move_request(action, body)
         if action in {"gone-trackers", "gone-remove", "gone-untag", "gone-untracker"}:
             return self.gone_request(action, body)
         if action in {
@@ -232,6 +244,8 @@ class TorrentWorkspace:
                 return self.tracker_request(action, body)
             if action.startswith("audit-"):
                 return self.audit_request(action, body)
+            if action.startswith("move-"):
+                return self.move_request(action, body)
             if action.startswith("transfer-"):
                 # Client removal and access persistence share the setup lock,
                 # including validation that the owning client still exists.
@@ -857,6 +871,110 @@ class TorrentWorkspace:
         target.setup.store.cache_torrent(key, data)
         return data
 
+    # Moving to the built-in client ----------------------------------------------------------
+
+    def own_client(self) -> str:
+        """The built-in client's id, when it is one of the clients in use; else nothing."""
+        from torrentlinker.builtin_host import holder
+
+        profile = holder(self.setup.settings)
+        return profile.id if profile is not None and profile.enabled else ""
+
+    def move_from(self, identifier):
+        from torrentlinker.paths import PathMapper
+        from torrentlinker.torrent_move import Side
+
+        setup = self.target(identifier).setup
+        mapper = PathMapper(setup.settings.path_mappings)
+        return Side(
+            setup.client(),
+            setup.settings.profile().name,
+            mapper.to_local,
+            mapper.to_qbit,
+            lambda key: self.move_metadata(setup, key),
+            lambda key: self.move_held(setup, identifier, key),
+        )
+
+    def move_to(self):
+        if not (identifier := self.own_client()):
+            raise ValueError("The built-in client is not one of your clients.")
+        return self.move_from(identifier)
+
+    @staticmethod
+    def move_metadata(setup, key):
+        export = getattr(setup.client(), "export_torrent", None)
+        data = setup.store.cached_torrent(key) or (export(key) if export else None)
+        if data is None:
+            raise ValueError("This client cannot give the torrent's own .torrent file.")
+        return data
+
+    def move_held(self, setup, identifier, key):
+        """Why a torrent must stay in its client: a replacement of a Library file still follows it
+        there, or nobody has its .torrent file (only some clients give it)."""
+        if self.swaps is not None and any(
+            key.lower() in {str(run["old_hash"]).lower(), str(run["new_hash"]).lower()}
+            for run in self.swaps.runs(identifier)
+            if run["state"] in {"downloading", "seeding-out"}
+        ):
+            return "replacing"
+        gives = hasattr(setup.client(), "export_torrent")
+        return "" if gives or setup.store.cached_torrent(key) else "torrent"
+
+    def moved(self, identifier):
+        """Both lists changed: the next request reads them."""
+        for changed in (identifier, self.own_client()):
+            self.updated.pop(changed, None)
+
+    def move_records(self, identifier, key):
+        """What the app keeps of a torrent for its client follows it."""
+        if layout := self.target(identifier).setup.store.reseed_link_layout(key):
+            self.target(self.own_client()).setup.store.save_reseed_link_layout(key, layout)
+
+    def move_request(self, action, body):
+        if action == "move-review":
+            found = self.moves.review(self.move_items(body))
+            return {**found, **self.move_facts(), "reach": self.move_reach()}
+        if action == "move-start":
+            if self.transfers.running:
+                raise ValueError("Wait for the transfer under way to end.")
+            found = self.moves.start(self.move_items(body), quick=body.get("full") is not True)
+        elif action == "move-pause":
+            found = self.moves.pause()
+        elif action == "move-continue":
+            found = self.moves.go_on()
+        elif action == "move-again":
+            found = self.moves.again()
+        elif action == "move-drop":
+            found = self.moves.drop()
+        elif action == "move-seen":
+            found = self.moves.seen()
+        elif action == "move-state":
+            found = self.moves.state()
+        else:
+            raise ValueError("Unknown move operation.")
+        names = {p.id: p.name for p in self.setup.settings.client_profiles}
+        sources = [names[c] for c in found.pop("clients", []) if c in names]
+        return {**found, "from": sources, **self.move_facts()}
+
+    @staticmethod
+    def move_items(body):
+        items = [TorrentInstance.model_validate(item) for item in body.get("items", [])]
+        return [(item.client_id, item.hash) for item in items]
+
+    def move_facts(self):
+        settings = self.setup.settings
+        default = settings.profile(settings.active_client_id)
+        return {"default": "" if default.id == self.own_client() else default.name}
+
+    @staticmethod
+    def move_reach():
+        """Whether other members can connect to the built-in client, as far as is known."""
+        from torrentlinker.builtin_host import current
+
+        host = current()
+        port = host.settings()["port"]
+        return {"port": port, "state": host.test({"port": port})["port"]}
+
     def transfer_request(self, action, body):
         if action.startswith("transfer-access-") or action == "transfer-remote-browse":
             identifier = body["client_id"]
@@ -1242,6 +1360,8 @@ class TorrentWorkspace:
             "focused": shown(focused) if focused else None,
             "total": len(rows),
             "offset": offset,
+            "own_client": self.own_client(),
+            "moving": self.moves.brief(),
         }
 
     @staticmethod

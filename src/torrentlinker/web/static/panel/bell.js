@@ -48,6 +48,7 @@
           : { who: g.title, text: F ? " a accepté son invitation" : " accepted their invitation", pill: "" };
       case "batch":
         if (g.event === "cross-added") return { who: system, text: ` · ${F ? plural(lang, n, "torrent ajouté", "torrents ajoutés") + " en cross-seed" : plural(lang, n, "torrent", "torrents") + " added by cross-seed"}`, pill: F ? (n > 1 ? "vérifiés" : "vérifié") : "verified" };
+        if (g.event === "torrent-damaged") return { who: system, text: ` · ${F ? "Fichier abîmé, partage arrêté" : "Damaged file, sharing stopped"} · ${g.title}`, pill: "" };
         if (g.event === "cross-failed") return { who: system, text: ` · ${F ? plural(lang, n, "torrent non vérifié", "torrents non vérifiés") + " en cross-seed" : plural(lang, n, "torrent", "torrents") + " not verified by cross-seed"}`, pill: F ? "échec" : "failed" };
         if (g.event === "cross-review") return { who: system, text: ` · ${F ? plural(lang, n, "torrent", "torrents") + " à revoir" : plural(lang, n, "torrent", "torrents") + " to review"}`, pill: g.note ? `tracker ${g.note}` : "" };
         return { who: system, text: ` · ${F ? plural(lang, n, "torrent sans fichiers", "torrents sans fichiers") + " sur le disque" : plural(lang, n, "torrent", "torrents") + " with no files on disk"}`, pill: "" };

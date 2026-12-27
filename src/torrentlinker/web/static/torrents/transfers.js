@@ -24,7 +24,7 @@ function transferClose() {
   $("dialog").close();
   $("dialog").classList.remove("transfer-dialog");
 }
-async function openTransfer() {
+async function copyTransfer() {
   const items = [...selected].map(itemOf);
   transferOptions = await request("transfer-options", { items });
   transferDraft = {

@@ -817,3 +817,22 @@ main { height: 100dvh; padding: 0 8px 0 0; }
 .review-rows { max-height: 200px; overflow: auto; }
 /* Thousands of reviewed torrents: only the lines in view are laid out. */
 .review-rows p { content-visibility: auto; contain-intrinsic-size: auto 42px; }
+/* Moving torrents to the built-in client */
+.move-dialog { width: min(560px, 94vw); }
+.move-dialog .transfer-heading { flex-wrap: nowrap; }
+.move-dialog h2 { margin: 0; font-size: 19px; }
+.move-dialog p { margin: 12px 0; }
+.move-choices { border: 0; padding: 0; margin: 16px 0 0; display: grid; gap: 8px; }
+.move-choices legend { padding: 0 0 6px; font-weight: 600; }
+.move-choice { display: flex; gap: 12px; align-items: center; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.move-choice:has(:checked) { border-color: var(--accent); background: var(--tint); }
+.move-choice span { flex: 1; min-width: 0; } .move-choice b, .move-choice small { display: block; } .move-choice small { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.move-choice:has(:checked) small { color: inherit; }
+.move-choice em { font-style: normal; font-weight: 600; white-space: nowrap; }
+.move-port { color: var(--warning); font-size: 13px; }
+.move-stay { border: 1px solid var(--line); border-radius: 9px; padding: 10px 13px; margin-top: 12px; } .move-stay summary { cursor: pointer; } .move-stay p { margin: 10px 0 0; } .move-stay small { color: var(--muted); }
+.move-end { display: flex; gap: 8px; margin-left: auto; }
+.move-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.list-status .link { padding: 0; min-height: 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
+@media (max-width: 720px) { .move-dialog { width: calc(100vw - 12px); max-width: none; max-height: 96vh; padding: 14px; } .move-dialog p { margin: 8px 0; } .move-dialog h2 { font-size: 17px; } .move-choices { margin-top: 10px; } .move-choice { padding: 8px 10px; gap: 8px; } .move-choice input { margin: 0; } .move-dialog .transfer-footer { margin-top: 12px; padding-top: 12px; gap: 8px; } .move-dialog button:not(.info) { min-height: 44px; } .move-end { width: 100%; } .move-end button { flex: 1; } .list-status .link { min-height: 32px !important; } }
+.move-dialog .transfer-progress { margin-top: 14px; }

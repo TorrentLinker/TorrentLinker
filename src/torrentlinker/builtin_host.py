@@ -228,9 +228,11 @@ class Host:
         self.api = BuiltinApi(self.engine, "")
         self.port = random_port()  # proposed until the card is saved
         self.on_shared: Callable[[str], None] | None = None
+        self.on_damaged: Callable[[str, str], None] | None = None  # hash, name
         # The desktop's window says whether this system shows tray icons now; None on a server.
         self.tray: Callable[[], bool] | None = None
         self.engine.on_shared = self._shared
+        self.engine.on_damaged = self._damaged
         self._told: dict[str, Any] | None = None
         self._wake, self._closing = threading.Event(), threading.Event()
         self._thread: threading.Thread | None = None
@@ -410,6 +412,10 @@ class Host:
                 except OSError:
                     return {"port": "busy"}
         return {"port": "free"}
+
+    def _damaged(self, hash: str, name: str) -> None:
+        if self.on_damaged is not None:
+            self.on_damaged(hash, name)
 
     def _shared(self, hash: str) -> None:
         if self.on_shared is not None:

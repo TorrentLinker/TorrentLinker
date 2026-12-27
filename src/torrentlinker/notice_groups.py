@@ -39,6 +39,7 @@ CATEGORY = {
     "disk": "system",
     "margin": "system",
     "c411-session": "system",
+    "torrent-damaged": "torrents",
     "report-handled": "system",
 }
 SEASON = re.compile(r" · saison (\d+)$")

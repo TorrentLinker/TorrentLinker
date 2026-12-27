@@ -676,6 +676,7 @@ def create_app(
             app.state.notifications.start()
         webhooks.start()
         builtin.start()
+        agent_service.torrents_workspace.moves.resume()
         assistant.start_scheduler()
         c411_session = service.profile_workspace().session
         if c411_session is not None:
@@ -743,7 +744,14 @@ def create_app(
         if (profile := builtin_host.holder(service.settings)) is not None:
             builtin_host.to_trash(builtin, file_storage, profile.id, hash)
 
+    def damaged(hash: str, name: str) -> None:
+        """A torrent moved to the built-in client has a file that is not the torrent's."""
+        note = "Un fichier est abîmé. Le torrent est arrêté, le fichier n’a pas été modifié."
+        dedup = f"torrent-damaged:{hash}:{int(time.time())}"
+        owner_notice("torrent-damaged", name, "", note, dedup)
+
     builtin.on_shared = shared_enough
+    builtin.on_damaged = damaged
     app.state.feature_activities = activities
     if feature_on("files"):
         file_storage.reconcile()

@@ -12,6 +12,10 @@ files in it carry private announce addresses. Two rules protect the files it see
   them: a disk that is not there never makes it download everything again (`missingFiles`);
 - a stopped torrent is checked with libtorrent's `stop_when_ready`, which stops it again before it
   could ask for a single piece.
+
+A torrent moved in from another client (`do_take`) can go on without its files being read again:
+libtorrent then checks each piece when it is first sent. One that turns out damaged stops there; it
+is never downloaded again over the owner's file unless they start it.
 """
 
 from __future__ import annotations
@@ -59,6 +63,7 @@ HOME = (
     ("fc00::", "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
     ("::1", "::1"),
 )
+CHECKING_FILES = 1
 CHECKING = (0, 1, 7)  # libtorrent: waiting for its check, checking, reading what was saved
 
 
@@ -93,6 +98,9 @@ class Held:
     said: dict[str, str] = field(default_factory=dict)
     answered: set[str] = field(default_factory=set)
     dirty: bool = False
+    # Moved in from another client. 1: its pieces are checked when first sent, and nothing may be
+    # written to its files; 2: some of it turned out damaged, so it stopped.
+    trusted: int = 0
     final: str = ""  # where it goes once complete, while it downloads in a folder apart
     getting: bool = False  # it downloads now: when it ends, there is something to do
     # 1: a seeding limit stopped it; 2: the owner started it again since; 3: it waits for the app
@@ -143,8 +151,11 @@ class Engine:
             " resume BLOB, save_path TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '[]',"
             " category TEXT NOT NULL DEFAULT '', running INTEGER NOT NULL DEFAULT 0,"
             " missing INTEGER NOT NULL DEFAULT 0, seeded INTEGER NOT NULL DEFAULT 0,"
-            " final TEXT NOT NULL DEFAULT '', ended INTEGER NOT NULL DEFAULT 0)"
+            " final TEXT NOT NULL DEFAULT '', ended INTEGER NOT NULL DEFAULT 0,"
+            " trusted INTEGER NOT NULL DEFAULT 0)"
         )
+        if "trusted" not in {row[1] for row in self.db.execute("PRAGMA table_info(torrent)")}:
+            self.db.execute("ALTER TABLE torrent ADD COLUMN trusted INTEGER NOT NULL DEFAULT 0")
         self.db.execute("CREATE TABLE IF NOT EXISTS chosen (name TEXT PRIMARY KEY, value TEXT)")
         self.torrents: dict[str, Held] = {}  # the last changed is last
         self.removed: deque[tuple[int, str]] = deque(maxlen=REMOVED_KEPT)
@@ -163,7 +174,8 @@ class Engine:
         # The reduced speed chosen by hand, until the card's hours next change it.
         self.slow: bool | None = bool(int(row[0])) if row else None
         self.speeds = engine_options.speeds(self.o, datetime.now(), self.slow)
-        self.session = lt.session(self._pack(self.o))
+        begin: Any = lt.session
+        self.session = begin(self._pack(self.o))
         self._classes()
         self._filter()
         self._load()
@@ -292,7 +304,7 @@ class Engine:
         lt = self.lt
         rows = self.db.execute(
             "SELECT hash, meta, resume, save_path, tags, category, running, missing, seeded,"
-            " final, ended FROM torrent"
+            " final, ended, trusted FROM torrent"
         )
         for hash, meta, resume, save_path, tags, category, running, missing, seeded, *more in rows:
             try:
@@ -303,16 +315,19 @@ class Engine:
                     params = kept
                 params.save_path = save_path
                 params.seeding_time = max(params.seeding_time, seeded)
-                held = self._hold(params, tags=set(json.loads(tags)), category=category)
+                trusted = more[-1]
+                held = self._hold(
+                    params, tags=set(json.loads(tags)), category=category, trusted=trusted
+                )
             except Exception as error:  # noqa: BLE001 - one bad row must not lose the others
                 print(f"{hash}: not loaded: {type(error).__name__}", file=sys.stderr, flush=True)
                 continue
             held.running, held.suspended = running == 1, running == 2
             held.missing = bool(missing)
-            held.final, held.ended = more
+            held.final, held.ended = more[:2]
             # Without anything saved, libtorrent says nothing: there is nothing to wait for.
-            held.loading = bool(resume)
-            if not resume and held.running:
+            held.loading = bool(resume) or trusted == 1
+            if not held.loading and held.running:
                 self._check(held)
         # One report on all of them: asking for each would take ten times longer.
         self.session.post_torrent_updates()
@@ -324,13 +339,15 @@ class Engine:
             if not held.row:
                 self._refresh(held)
 
-    def _hold(self, params: Any, *, tags: set[str], category: str) -> Held:
+    def _hold(self, params: Any, *, tags: set[str], category: str, trusted: int = 0) -> Held:
         """Give a torrent to libtorrent, stopped."""
         lt = self.lt
         flags = lt.torrent_flags
         order = params.flags & flags.sequential_download
         params.flags = flags.paused | flags.duplicate_is_error | flags.update_subscribe | order
         params.flags |= flags.apply_ip_filter  # without it, the torrent ignores the filter
+        if trusted == 1:  # and libtorrent asks nobody for a piece
+            params.flags |= flags.seed_mode | flags.upload_mode
         if not self.o["pex"]:
             params.flags |= flags.disable_pex
         params.max_connections = self.o["connections_torrent"] or -1
@@ -356,6 +373,7 @@ class Engine:
             trackers=[(str(url), int(tiers[i])) for i, url in enumerate(params.trackers)],
             tags=tags,
             category=category,
+            trusted=trusted,
         )
         self.torrents[held.hash] = held
         return held
@@ -369,7 +387,7 @@ class Engine:
         """What this module knows of a torrent; libtorrent's own part follows (`_save`)."""
         self.db.execute(
             "UPDATE torrent SET save_path=?, tags=?, category=?, running=?, missing=?, final=?,"
-            " ended=? WHERE hash=?",
+            " ended=?, trusted=? WHERE hash=?",
             (
                 held.save_path,
                 json.dumps(sorted(held.tags)),
@@ -378,6 +396,7 @@ class Engine:
                 held.missing,
                 held.final,
                 held.ended,
+                held.trusted,
                 held.hash,
             ),
         )
@@ -402,6 +421,8 @@ class Engine:
             return "checkingResumeData"
         if held.check:
             return "checkingUP" if held.had >= held.size else "checkingDL"
+        if held.trusted == 2:
+            return "error"
         if status.paused:
             # Paused by the queue, not by the owner: it waits for its turn.
             waits = held.running and status.flags & self.lt.torrent_flags.auto_managed
@@ -415,6 +436,11 @@ class Engine:
     def _refresh(self, held: Held, status: Any = None) -> None:
         """Bring the torrent's row up to date; a row that changed gets the next revision."""
         s = status or held.handle.status()
+        if held.trusted == 1 and not (held.check or held.loading or s.errc.value()):
+            if s.state not in CHECKING and not s.is_finished:
+                self._damaged(held)
+            elif s.is_finished and not s.flags & self.lt.torrent_flags.seed_mode:
+                self._proven(held)  # each of its pieces was sent once, so checked
         down, up = int(s.all_time_download), int(s.all_time_upload)
         rate = int(s.download_payload_rate)
         left = int(s.total_wanted) - int(s.total_wanted_done)
@@ -463,6 +489,20 @@ class Engine:
         self.torrents.pop(held.hash, None)
         self.torrents[held.hash] = held
 
+    def _damaged(self, held: Held) -> None:
+        """A piece on the disk is not the torrent's. Nothing false was sent; the owner decides."""
+        held.trusted, held.running, held.suspended = 2, False, False
+        self._halt(held)
+        self._keep(held)
+        held.dirty = True
+        answer(self.send, 0, {"event": "damaged", "hash": held.hash, "name": held.name})
+
+    def _proven(self, held: Held) -> None:
+        """From now on it is a torrent like any other."""
+        held.trusted = 0
+        held.handle.unset_flags(self.lt.torrent_flags.upload_mode)
+        self._keep(held)
+
     def _listen(self) -> None:
         for alert in self.session.pop_alerts():
             handler = getattr(self, "_on_" + type(alert).__name__.removesuffix("_alert"), None)
@@ -501,10 +541,17 @@ class Engine:
             self.checking.discard(held.hash)
             # Nothing left of what it had: a disk that is not there, more likely than files the
             # owner deleted. It must not start and download everything again on its own.
-            held.missing = held.had > 0 and held.handle.status().total_done == 0
+            now = held.handle.status()
+            held.missing = held.had > 0 and now.total_done == 0
+            if held.trusted and now.is_finished:
+                self._proven(held)
+            elif held.trusted and not held.missing:
+                self._damaged(held)
             self._keep(held)
         if held.running and not held.missing:
             self._go(held)
+        elif not held.running:
+            self._halt(held)
         self._refresh(held)
         self._save(held)
         if not held.missing and held.handle.status().is_finished:
@@ -645,10 +692,18 @@ class Engine:
             held.handle.clear_error()
             self._halt(held)
             held.handle.force_recheck()
-            # After the check is asked, never before: a torrent that is ready already uses this
-            # flag up at once, and would then start when its check ends.
-            held.handle.set_flags(self.lt.torrent_flags.stop_when_ready)
-            held.handle.resume()
+
+    def _on_state_changed(self, alert: Any) -> None:
+        """A check has files to read: only now does the torrent have to run, and it stops again
+        before it could ask for a piece. With nothing to read the check is over at once, and a
+        torrent woken for it would tell its trackers that it started."""
+        held = self._of(alert)
+        if held is None or held.check != "running":
+            return
+        # As it is now: this report can be from before the check was asked.
+        now, flags = held.handle.status(), self.lt.torrent_flags
+        if now.state == CHECKING_FILES and now.flags & flags.paused:
+            held.handle.set_flags(flags.stop_when_ready, flags.stop_when_ready | flags.paused)
 
     # Requests ------------------------------------------------------------------------------
 
@@ -787,6 +842,80 @@ class Engine:
         self._save(held, always=True)
         return hash
 
+    def do_take(
+        self,
+        data: str,
+        save_path: str,
+        files: list[list[Any]],
+        trackers: list[list[Any]],
+        tags: list[str],
+        category: str,
+        known: dict[str, int],
+        quick: bool,
+    ) -> None:
+        """Hold, stopped, a torrent another client shares from the same files. `files` are its
+        [name, size, wanted] there, in the torrent's order; `known` is what that client counted.
+        With `quick`, nothing is read now: libtorrent checks each piece when it is first sent."""
+        lt = self.lt
+        meta = base64.b64decode(data)
+        try:
+            params = lt.load_torrent_buffer(meta)
+        except Exception:  # noqa: BLE001 - whatever is wrong with it
+            raise Refused("refused", "This is not a valid .torrent file.") from None
+        hash = self._hash(params.ti)
+        if hash in self.torrents:
+            raise Refused("exists", "This torrent is already in the built-in client.")
+        layout = params.ti.layout()
+        every = range(layout.num_files())
+        kept = [i for i in every if not layout.file_flags(i) & lt.file_flags_t.flag_pad_file]
+        listed = {len(kept): kept, len(every): every}.get(len(files), ())  # some list the padding
+        if [layout.file_size(i) for i in listed] != [int(size) for _, size, _ in files]:
+            raise Refused("refused", "The files are not those of this torrent.")
+        renamed, priorities = {}, [4] * len(every)
+        for i, (name, _, wanted) in zip(listed, files, strict=True):
+            name = safe_relative(str(name).replace("\\", "/"))
+            if name != layout.file_path(i).replace("\\", "/"):
+                renamed[i] = name
+            if not wanted:
+                priorities[i] = 0
+        params.renamed_files = renamed
+        if 0 in priorities:
+            params.file_priorities, quick = priorities, False
+        if trackers:
+            params.trackers = [str(url) for url, _ in trackers]
+            params.tracker_tiers = [int(tier) for _, tier in trackers]
+        params.save_path, params.flags = save_path, 0
+        params.total_uploaded, params.total_downloaded = known["up"], known["down"]
+        params.seeding_time = params.finished_time = params.active_time = known["seeding"]
+        params.added_time = known["added"] or int(time.time())
+        params.completed_time = known["completed"] or params.added_time
+        params.last_upload = known["active"]
+        with self.db:
+            self.db.execute(
+                "INSERT INTO torrent (hash, meta, save_path, tags, category, seeded, trusted)"
+                " VALUES (?,?,?,?,?,?,?)",
+                (hash, meta, save_path, json.dumps(sorted(set(tags))), category)
+                + (known["seeding"], int(quick)),
+            )
+        try:
+            held = self._hold(params, tags=set(tags), category=category, trusted=int(quick))
+        except Exception:
+            with self.db:
+                self.db.execute("DELETE FROM torrent WHERE hash=?", (hash,))
+            raise
+        now = time.time()
+        idle = now - max(known["active"], known["completed"], known["added"])
+        ratio = known["up"] / max(known["down"], held.size, 1)
+        if engine_options.limit_reached(self.o, ratio, known["seeding"], idle):
+            held.ended = 2  # shared past the limits already: moving it must not end its share
+            self._keep(held)
+        if quick:
+            held.loading = True  # until libtorrent has looked for its files
+        else:
+            self._check(held)
+        self._refresh(held)
+        self._save(held, always=True)
+
     def _as_wanted(self, params: Any, extra: list[str]) -> None:
         """The options that change a new download before it starts."""
         if self.o["preallocate"]:
@@ -852,6 +981,8 @@ class Engine:
             held.running, held.suspended = True, False
             if held.ended:
                 held.ended = 2  # the owner wants it: the limits leave it alone from now on
+            if held.trusted == 2:
+                self._proven(held)  # and wants the damaged pieces again
             self._keep(held)
             if held.missing or held.handle.status().errc.value():
                 self._check(held)  # it starts if its files are back
@@ -1132,6 +1263,10 @@ class Engine:
         self._clock()
         self._watched()
         self._limits()
+        if self.o["queue"]:  # libtorrent ends this mode by itself for the torrents it queues
+            for held in self.torrents.values():
+                if held.trusted == 1:
+                    held.handle.set_flags(self.lt.torrent_flags.upload_mode)
         if not self.reached:
             self.session.post_session_stats()
 

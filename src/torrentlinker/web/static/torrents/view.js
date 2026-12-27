@@ -181,7 +181,7 @@ function measureRows() {
 function statusLine() {
   const s = snapshot.summary, all = s.count || 0, shown = snapshot.total;
   const total = shown === all ? `${count(all)} torrents` : phoneList.matches ? `${count(shown)} / ${count(all)}` : t(`${count(shown)} sur ${count(all)} torrents`, `${count(shown)} of ${count(all)} torrents`);
-  return `<span class="grow" id="list-count">${total}</span><span>↓ <b>${speed(s.download || 0)}</b></span><span>↑ <b>${speed(s.upload || 0)}</b></span>`;
+  return `<span class="grow" id="list-count">${total}</span><span>↓ <b>${speed(s.download || 0)}</b></span><span>↑ <b>${speed(s.upload || 0)}</b></span>${moveStatus()}`;
 }
 // What the page shows around the rows; while it stays the same, a refresh only touches the rows.
 const frameKey = () =>

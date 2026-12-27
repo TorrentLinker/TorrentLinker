@@ -20,9 +20,19 @@ The adapter is a `ClientApi` like the others and passes the same scenarios. It k
 
 - A torrent loads stopped. It starts only when libtorrent finds its files as it left them; otherwise it shows `missingFiles` and stays stopped. A disk that is not connected must never make it download everything again.
 - A check that finds nothing left of a torrent that had data gives the same state. Checking it once more accepts it as empty, still stopped.
-- A stopped torrent is checked with `stop_when_ready`, set **after** `force_recheck`: set before, a torrent checked once already uses the flag up at once and starts when its check ends.
+- A stopped torrent is checked with `stop_when_ready`, and woken for it only once libtorrent says it has files to read. Set before the check, a torrent checked once already uses the flag up at once and starts when its check ends; woken for a check with nothing to read, it would tell its trackers that it started.
 - A rename never covers an existing file, and never leaves the torrent's folder.
 - One engine per folder: its database is locked while it runs.
+
+## Moving torrents in
+
+- "Transfer…" moves to this client when it is one of the clients and the selection is not in it. The copy to another client stays one button away; without this client nothing changes.
+- One torrent at a time: held here stopped, checked, paused in the old client, shared here, and only then forgotten there, never with its files. The two never announce it together. Whatever fails, it goes on in the old client and the page says why.
+- Each step is written down before it is taken (`client-moves.sqlite`): a move cut short goes on when the app starts again. A client that does not answer for a minute pauses the move; it does not make torrents fail.
+- The quick check, the default, reads names, sizes and a few pieces. libtorrent's `seed_mode` then checks each piece when it is first sent, so nothing false leaves. The mark (`trusted`) is kept across restarts until every piece was sent or checked: without it, a restart would take the rest for proven.
+- Such a torrent also runs in `upload_mode`: damage found later stops it, tells the owner and changes nothing on the disk. Only starting it again downloads the damaged pieces. A torrent with files not wanted, or without v1 pieces, is always checked in full.
+- Kept: names given to files, category, tags, trackers, amounts, dates, seeding time. Limits of the old client are not. A torrent already past a seeding limit set here is left alone by it: moving must not end its share, nor send its files to the Trash.
+- Left where they are: torrents not complete, being checked, whose files the app cannot find, already here, followed by a replacement of a Library file, or whose `.torrent` file nobody can give (Deluge and Transmission do not).
 
 ## On the network
 

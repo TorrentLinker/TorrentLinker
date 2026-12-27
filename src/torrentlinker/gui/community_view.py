@@ -164,6 +164,7 @@ class BundledView(QWidget):
                             "view.css",
                             "view.js",
                             "transfers.js",
+                            "move.js",
                             "audit.js",
                             "tracker-updates.js",
                             "replacements.js",

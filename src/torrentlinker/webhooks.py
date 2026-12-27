@@ -44,7 +44,7 @@ _CATEGORY_OF = {
     "wish-resolved": "requests", "request-cancelled": "requests",
     "cross-added": "cross-seed", "cross-review": "cross-seed", "cross-orphan": "cross-seed",
     "cross-failed": "failures", "disk": "failures", "margin": "failures", "locked": "failures",
-    "c411-session": "failures",
+    "c411-session": "failures", "torrent-damaged": "failures",
 }  # fmt: skip
 
 

@@ -8,10 +8,11 @@ import os
 import shutil
 import signal
 import socket
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ from tests.test_qbit_integration import (
 from tests.torrents import make_torrent
 from torrentlinker.builtin_client import PORTS, BuiltinApi, BuiltinClientError, EngineProcess
 from torrentlinker.builtin_client import random_port as new_port
-from torrentlinker.domain import ItemState, LibraryFolder
+from torrentlinker.domain import ItemState, LibraryFolder, Torrent, TorrentFile
 from torrentlinker.matching import match
 from torrentlinker.qbit import AlreadyInClient
 from torrentlinker.reconcile import classify
@@ -245,13 +246,13 @@ def test_one_client_downloads_from_the_other_under_its_own_name(tmp_path: Path, 
         other.download(data, str(tmp_path / "got"), ["films"], sequential=True)
         assert other.media_preview_state(h)["sequential"]
         done = until(lambda: (t := other.torrent(h)) and t.is_seeding and t, 40)
-        assert until(lambda: other.torrent(h).downloaded) >= 3_500_000  # type: ignore[union-attr]
+        until(lambda: other.torrent(h).downloaded >= 3_500_000)  # type: ignore[union-attr]
         assert done.tags == {"films"}
         assert done.completed_at and done.size == 3_500_000
         assert set(other.piece_states(h)) == {2}
         for name in ("0.bin", "1.bin"):
             assert digest(tmp_path / "got" / source.name / name) == digest(source / name)
-        assert until(lambda: seeder.torrent(h).uploaded) >= 3_500_000  # type: ignore[union-attr]
+        until(lambda: seeder.torrent(h).uploaded >= 3_500_000)  # type: ignore[union-attr]
         # Never another client's name (decision of 14 December 2026).
         assert {q["agent"].split("/")[0] for q in asked} == {"TorrentLinker"}
         assert {q["peer_id"][:8] for q in asked} == {"-TK0600-"}
@@ -692,3 +693,194 @@ def test_every_option_reaches_libtorrent() -> None:
     assert {k: applied.get(k) for k in asked} == {
         k: int(v) if isinstance(applied.get(k), int) else v for k, v in asked.items()
     }
+
+
+# Moved in from another client ------------------------------------------------------------------
+
+
+def taken(client: BuiltinApi, folder: Path, data: bytes, *, quick: bool = True, **more: Any) -> str:
+    meta = read_torrent(data)
+    names = more.pop("names", list(meta.files))
+    wanted = more.pop("wanted", [True] * len(names))
+    files = [
+        TorrentFile(i, name, size, on)
+        for i, (name, size, on) in enumerate(zip(names, meta.files.values(), wanted, strict=True))
+    ]
+    old = Torrent(meta.infohash, meta.name, folder, **more)
+    client.take(data, str(folder), files, more.pop("trackers", []), old, quick=quick)
+    until(lambda: not state(client, meta.infohash).startswith("checking"))
+    return meta.infohash
+
+
+@pytest.mark.parametrize("quick", [True, False])
+def test_a_torrent_taken_over_keeps_what_was_counted(
+    tmp_path: Path, make: Make, quick: bool
+) -> None:
+    folder = release(tmp_path)
+    data = make_torrent(folder)
+    (folder / "0.bin").rename(folder / "My name.bin")
+    client = make()
+    hash = taken(
+        client,
+        tmp_path,
+        data,
+        quick=quick,
+        names=["Some.Release/My name.bin", "Some.Release/1.bin"],
+        tags=frozenset({"mine"}),
+        category="films",
+        uploaded=360000,
+        downloaded=120000,
+        seeding_time=86400 * 30,
+        added_at=1_700_000_000,
+        completed_at=1_700_000_500,
+    )
+    assert state(client, hash) == "stoppedUP"
+    client.start(hash)
+    until(lambda: state(client, hash) == "stalledUP")
+    for again in (False, True):
+        if again:
+            client._engine.rest()  # as when the app stops
+            until(lambda: state(client, hash) == "stalledUP")
+        found = client.torrent(hash)
+        assert found is not None and found.is_seeding and found.progress == 1
+        assert found.uploaded == 360000 and found.ratio == 3
+        assert found.added_at == 1_700_000_000 and found.completed_at == 1_700_000_500
+        assert found.seeding_time >= 86400 * 30
+        assert found.tags == {"mine"} and found.category == "films"
+        assert set(found.files) == {"Some.Release/My name.bin", "Some.Release/1.bin"}
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_damaged_piece_is_never_sent_nor_written_over(
+    tmp_path: Path, make: Make, restarted: bool
+) -> None:
+    folder = release(tmp_path / "mine", (3_000_000,))
+    file = folder / "0.bin"
+    good = file.read_bytes()
+    with tracker() as (url, asked):
+        data = announced(folder, url)
+        bad = bytearray(good)
+        bad[1_500_000] ^= 255
+        file.write_bytes(bad)
+        told: list[str] = []
+        first, second = make("a"), make("b")
+        first._engine.on_damaged = lambda hash, name: told.append(name)
+        hash = taken(first, tmp_path / "mine", data)
+        if restarted:
+            first._engine.rest()
+        first.start(hash)
+        until(lambda: state(first, hash) in ("stalledUP", "uploading"))
+        second.download(data, str(tmp_path / "got"), [])
+        until(lambda: state(first, hash) == "error")
+        time.sleep(3)
+        length = read_torrent(data).piece_length
+        start = 1_500_000 // length * length
+        copy = tmp_path / "got/Some.Release/0.bin"
+        got = copy.read_bytes()[start : start + length] if copy.exists() else b""
+        assert not got.strip(b"\0")  # the damaged piece did not leave
+        assert not whole(second, hash)
+        second._engine.rest()  # one connection per address: this one would take its place
+        assert file.read_bytes() == bad
+        assert state(first, hash) == "error" and told == ["Some.Release"]
+        assert "completed" not in {q.get("event") for q in asked if q["port"] == asked[0]["port"]}
+        # The owner starts it again: it takes the damaged piece from somebody who has it.
+        third = make("c")
+        whole_copy = tmp_path / "other/Some.Release"
+        whole_copy.mkdir(parents=True)
+        (whole_copy / "0.bin").write_bytes(good)
+        third.start(taken(third, tmp_path / "other", data, quick=False))
+        first.start(hash)
+        until(lambda: whole(first, hash), 40)
+        assert file.read_bytes() == good
+
+
+def test_a_torrent_sent_whole_becomes_an_ordinary_one(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path / "mine", (900_000,))
+    with tracker() as (url, _):
+        data = announced(folder, url)
+        first, second = make("a"), make("b")
+        hash = taken(first, tmp_path / "mine", data)
+        first.start(hash)
+        second.download(data, str(tmp_path / "got"), [])
+        until(lambda: whole(second, hash), 40)
+        kept = tmp_path / "a/torrents.sqlite"
+        time.sleep(1.5)
+        first._engine.rest()
+        with closing(sqlite3.connect(kept)) as db:
+            assert db.execute("SELECT trusted FROM torrent").fetchone() == (0,)
+        until(lambda: state(first, hash) in ("stalledUP", "uploading"))
+
+
+def test_a_full_check_finds_the_damage_first(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path)
+    data = make_torrent(folder)
+    file = folder / "0.bin"
+    file.write_bytes(bytes(70000))
+    client = make()
+    hash = taken(client, tmp_path, data, quick=False)
+    assert client.torrent(hash).progress < 1  # type: ignore[union-attr]
+    assert file.read_bytes() == bytes(70000)
+
+
+def test_a_check_of_a_moved_torrent_does_not_download_over_its_files(
+    tmp_path: Path, make: Make
+) -> None:
+    folder = release(tmp_path)
+    data = make_torrent(folder)
+    client = make()
+    hash = taken(client, tmp_path, data)
+    client.start(hash)
+    until(lambda: state(client, hash) == "stalledUP")
+    (folder / "0.bin").write_bytes(bytes(70000))
+    client.recheck(hash)
+    until(lambda: state(client, hash) == "error")
+
+
+def test_files_never_wanted_stay_unwanted(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path, (70000, 50000, 90000))
+    data = make_torrent(folder)
+    (folder / "2.bin").unlink()
+    client = make()
+    hash = taken(client, tmp_path, data, wanted=[True, True, False])
+    found = client.torrent(hash)
+    assert found is not None and state(client, hash) in ("stoppedUP", "stoppedDL")
+    assert [f.wanted for f in client.file_listing(hash)] == [True, True, False]
+    assert not (folder / "2.bin").exists()
+
+
+def test_what_a_move_refuses(tmp_path: Path, make: Make) -> None:
+    folder = release(tmp_path)
+    data = make_torrent(folder)
+    client = make()
+    old = Torrent(read_torrent(data).infohash, "x", tmp_path)
+    for files in (
+        [TorrentFile(0, "a", 70000)],
+        [TorrentFile(0, "a", 70000), TorrentFile(1, "b", 1)],
+        [TorrentFile(0, "../a", 70000), TorrentFile(1, "b", 50000)],
+    ):
+        with pytest.raises(BuiltinClientError):
+            client.take(data, str(tmp_path), files, [], old, quick=True)
+    assert client.torrents() == []
+    taken(client, tmp_path, data)
+    with pytest.raises(AlreadyInClient):
+        taken(client, tmp_path, data)
+
+
+def test_a_seeding_limit_already_passed_does_not_end_a_moved_torrent(
+    tmp_path: Path, make: Make
+) -> None:
+    folder = release(tmp_path)
+    client = make(ratio_on=True, ratio=1.0, then="remove")
+    hash = taken(client, tmp_path, make_torrent(folder), uploaded=10**9, downloaded=120000)
+    client.start(hash)
+    time.sleep(7)  # the limits are looked at every 5 s
+    assert state(client, hash) == "stalledUP" and (folder / "0.bin").exists()
+
+
+def test_an_older_list_of_torrents_is_read(tmp_path: Path, make: Make) -> None:
+    client = make()
+    hash, _ = seeding(client, tmp_path)
+    client._engine.rest()
+    with closing(sqlite3.connect(tmp_path / "client/torrents.sqlite")) as db, db:
+        db.execute("ALTER TABLE torrent DROP COLUMN trusted")
+    until(lambda: state(client, hash) == "stalledUP")
