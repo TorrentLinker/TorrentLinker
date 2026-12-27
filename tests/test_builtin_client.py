@@ -116,7 +116,11 @@ def tracker(every: int = 2, least: int = 1) -> Iterator[tuple[str, list[dict[str
                 k: v[0] for k, v in parse_qs(urlsplit(self.path).query, encoding="latin-1").items()
             }
             asked.append({**query, "agent": self.headers["User-Agent"]})
-            ports = {q["port"] for q in asked if q["info_hash"] == query["info_hash"]}
+            # A client that closed is forgotten: only one address is kept per person, so its
+            # port could be tried in place of the one that replaced it.
+            same = [q for q in asked if q["info_hash"] == query["info_hash"]]
+            last = {q["port"]: q.get("event") for q in same}
+            ports = {port for port, event in last.items() if event != "stopped"}
             peers = b"".join(
                 b"\x7f\x00\x00\x01" + int(p).to_bytes(2, "big") for p in ports - {query["port"]}
             )
