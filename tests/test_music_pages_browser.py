@@ -103,7 +103,7 @@ def test_the_owner_listens_and_keeps_playlists(tmp_path, phone):
                     return page.evaluate(code)
 
                 # Home, then an album: played, with its bar and the full-screen player.
-                expect(music.locator("h1")).to_contain_text("Good")
+                expect(music.locator("h1")).to_contain_text(re.compile("Good|Hello"))  # by the hour
                 expect(music).to_contain_text("The Tides")
                 mine("Albums")
                 expect(music.locator(".mu-card")).to_have_count(3)

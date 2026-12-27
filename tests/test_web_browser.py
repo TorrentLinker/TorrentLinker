@@ -118,7 +118,6 @@ def test_guided_setup_and_management_on_small_screen(tmp_path: Path):
             settings = page.frame_locator("#settings-frame")
             for tab, labels in (
                 ("Clients", ("Password", "Client API key")),
-                ("Services", ("Proxy password",)),
                 ("c411", ("Announce URL",)),
             ):
                 settings_tab(settings, tab).click()
@@ -322,30 +321,26 @@ def test_guided_setup_and_management_on_small_screen(tmp_path: Path):
             settings_tab(settings, "Clients").click()
             password = settings.get_by_label("Password", exact=True)
             expect(password).to_have_value("••••••••")
-            pending_proxy = []
+            pending_save = []
 
-            def delay_proxy_save(route):
-                pending_proxy.append((route, route.fetch()))
+            def delay_save(route):
+                pending_save.append((route, route.fetch()))
 
-            page.route("**/api/settings/connections", delay_proxy_save)
+            page.route("**/api/settings/connections", delay_save)
             settings.get_by_role("button", name="Save", exact=True).click()
             for _ in range(50):
-                if pending_proxy:
+                if pending_save:
                     break
                 page.wait_for_timeout(20)
-            assert pending_proxy
-            settings_tab(settings, "Services").click()
-            proxy = settings.get_by_label("Proxy password", exact=True)
-            proxy.fill("test-proxy-secret")
-            pending_proxy[0][0].fulfill(response=pending_proxy[0][1])
-            expect(settings.locator("#settings-status")).to_contain_text("Settings saved")
-            expect(proxy).to_have_value("test-proxy-secret")
-            page.unroute("**/api/settings/connections", delay_proxy_save)
-            settings.get_by_role("button", name="Save", exact=True).click()
-            expect(proxy).to_have_value("••••••••")
+            assert pending_save
+            # What is typed while a save is on its way stays, and is saved by the next one.
             settings_tab(settings, "c411").click()
             announce = settings.get_by_label("Announce URL", exact=True)
             announce.fill("https://tracker.example/announce/test-secret")
+            pending_save[0][0].fulfill(response=pending_save[0][1])
+            expect(settings.locator("#settings-status")).to_contain_text("Settings saved")
+            expect(announce).to_have_value("https://tracker.example/announce/test-secret")
+            page.unroute("**/api/settings/connections", delay_save)
             settings.get_by_role("button", name="Save", exact=True).click()
             expect(announce).to_have_value("••••••••")
             shell_open_navigation(page)

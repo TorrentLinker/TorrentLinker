@@ -4,11 +4,21 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      trial:
+        description: Only build and check the Windows and macOS apps; nothing is published
+        type: boolean
+        default: false
+      mac:
+        description: macOS runner (Apple Silicon machines are often all taken; try another version)
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 
 jobs:
   linux:
     # Skipped while releases are built locally (scripts/release_local.sh); container and release follow
-    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && (vars.LOCAL_RELEASES != 'true') }}
+    if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && (vars.LOCAL_RELEASES != 'true') && !inputs.trial }}
     runs-on: ubuntu-22.04
     env:
       QT_QPA_PLATFORM: offscreen
@@ -121,7 +131,7 @@ jobs:
     # Skipped while releases are built locally (scripts/release_local.sh); container and release follow
     if: ${{ github.actor_id == '368702318' && github.triggering_actor == 'Magickbean' && (vars.LOCAL_RELEASES != 'true') }}
     # Apple Silicon only; the app is ad-hoc signed, not notarized, so Gatekeeper asks once
-    runs-on: macos-15
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen
