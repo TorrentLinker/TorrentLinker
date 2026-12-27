@@ -54,6 +54,7 @@ function engineSettings(form, client) {
   showFolders();
   const via = builtin.way, network = element("p", undefined, "client-network file-access-note");
   network.append(element("span", engineWay(via)), button(say("Change", "Modifier"), () => { connectionTab = "network"; render(); }));
+  network.lastChild.style.flex = "none"; // its text wraps first
   form.append(network);
   const rules = element("p", say("Trackers see “TorrentLinker”.", "Les trackers voient « TorrentLinker »."), "file-access-note");
   rules.append(" ", infoNode(say("TorrentLinker never pretends to be another client. Some private trackers only accept certain clients: check their rules first.", "TorrentLinker ne se fait jamais passer pour un autre client. Certains trackers privés n’acceptent que certains clients : vérifiez leurs règles avant."), say("Tracker rules", "Règles des trackers")));
