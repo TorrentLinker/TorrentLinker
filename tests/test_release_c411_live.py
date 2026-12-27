@@ -359,10 +359,10 @@ def test_real_companion_c411_film_replacement(scenario):
         summary = "2 torrents retirés · 1 nouvelle version"
         assert delivered["category"] == category and delivered["title"] == "Remplacements c411"
         assert delivered["message"] == summary
-        card = page.locator('#view-notifications [data-notice-kind="c411-replacements"]')
-        card.get_by_text(summary, exact=True).wait_for()
+        line = page.locator("#view-notifications .nf-entry", has_text=summary)
+        line.wait_for()
         page.screenshot(path=str(proof / "02-owner-notification.png"), animations="disabled")
-        card.get_by_role("button", name="Voir les propositions", exact=True).click()
+        line.locator(".nf-open").click()
         frame = page.frame_locator("#torrents-frame")
         frame.locator('#tab-repl[aria-selected="true"]').wait_for()
         row = screen(page, proof, "02-proposed", item["title"], "Nouvelle version", reopen=False)

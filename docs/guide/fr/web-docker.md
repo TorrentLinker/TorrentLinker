@@ -6,7 +6,7 @@ L'image est publiée sur `ghcr.io/torrentlinker/torrentlinker` pour amd64 et arm
 | --- | --- |
 | `beta` | dernière préversion (recommandé) |
 | `latest` | dernière version stable |
-| `1.0.0-beta.53` | une version précise, pour ne pas changer de version sans le décider |
+| `1.0.0-beta.54` | une version précise, pour ne pas changer de version sans le décider |
 
 ## Démarrage sans les sources
 
@@ -79,7 +79,7 @@ L'image démarre toujours avec l'UID/GID 1000 par défaut. Les déploiements exi
 La prise en charge de PUID/PGID au démarrage est disponible à partir de **1.0.0-beta.21**. Choisissez cette version ou le tag `beta` ; l'ancienne image stable `latest` ne la contient pas. Pour utiliser un compte du NAS, activez explicitement l’initialisation. Une fois la bêta 52 publiée, cette commande permet de conserver cette version précise de l’image.
 
 ```bash
-TL_IMAGE_TAG=1.0.0-beta.53 PUID=1001 PGID=100 docker compose \
+TL_IMAGE_TAG=1.0.0-beta.54 PUID=1001 PGID=100 docker compose \
   -f compose.yaml -f deploy/compose.identity.yaml up -d --pull always
 ```
 
@@ -229,7 +229,7 @@ Chaque mode ignore les réglages de l'autre : en mode proxy, `TL_WEB_PASSWORD` e
 Deux clients ne peuvent pas passer par la connexion du proxy et s'authentifient eux-mêmes :
 
 - Les agents se connectent à `/mcp`. Ce sont des programmes, pas des navigateurs : ils ne peuvent pas suivre une page de connexion. Chaque requête porte le jeton d'agent que vous créez, et pouvez révoquer, dans l'interface web.
-- L'extension navigateur, utile seulement quand TorrentLinker n'est pas [connecté lui-même à c411](companion.md), utilise cinq chemins sous `/api/companion/`. Il tourne en arrière-plan et n'envoie aucun cookie : il ne porte donc jamais la session du proxy. Chaque requête porte le jeton reçu lors de l'appairage depuis le Profil, et doit venir de l'extension appairée.
+- L'extension navigateur, utile seulement quand TorrentLinker n'est pas [connecté lui-même à c411](companion.md), utilise cinq chemins sous `/api/companion/`. Elle tourne en arrière-plan et n'envoie aucun cookie : elle ne porte donc jamais la session du proxy. Chaque requête porte le jeton reçu lors de l'appairage depuis le Profil, et doit venir de l'extension appairée.
 
 Pour qu'ils fonctionnent, faites contourner la connexion du proxy à ces seuls chemins : `/mcp` et tout ce qui est sous `/mcp/`, et exactement `/api/companion/pair`, `/api/companion/snapshot`, `/api/companion/disconnect`, `/api/companion/commands` et `/api/companion/result`. Ne contournez jamais un préfixe plus large : une requête qui contourne la connexion arrive quand même depuis l'adresse du proxy, et tout autre chemin sous `/api/` la traiterait comme le propriétaire. Avec l'authentification basique, les agents ont besoin de ce contournement, car leur en-tête `Authorization` porte leur jeton. N'ajoutez pas le contournement d'un client que vous n'utilisez pas.
 

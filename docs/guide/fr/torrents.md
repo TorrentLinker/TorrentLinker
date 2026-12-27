@@ -44,7 +44,9 @@ Un torrent qui a une nouvelle version a un bouton **Remplacer**. Il demande d’
 
 ### Recevoir les avis de remplacement
 
-Lorsqu’une lecture trouve de nouveaux retraits ou de nouvelles versions, la carte **Notifications** du propriétaire en indique le nombre. **Voir les propositions** ouvre la liste des remplacements. Pour transmettre ces nombres à un destinataire, cochez **Remplacements c411** dans les réglages de son webhook. La case est décochée sur les webhooks existants. Examinez chaque proposition dans TorrentLinker avant de retirer ou de remplacer la release.
+![Notification du propriétaire pour deux torrents retirés et une nouvelle version](../images/c411-owner-notification-fr.png)
+
+Lorsqu’une lecture trouve de nouveaux retraits ou de nouvelles versions, une ligne de la page **Notifications** du propriétaire en indique le nombre. Cliquez dessus pour ouvrir la liste des remplacements. Pour transmettre ces nombres à un destinataire, cochez **Remplacements c411** dans les réglages de son webhook. La case est décochée sur les webhooks existants. Examinez chaque proposition dans TorrentLinker avant de retirer ou de remplacer la release.
 
 ## Nettoyer les torrents d’un tracker disparu
 
@@ -118,8 +120,6 @@ Pour des fichiers qui ne sont pas montés localement, choisissez **Configurer l�
 TorrentLinker copie les données depuis l’ordinateur de bureau ou le serveur Web. Un transfert entre deux seedboxes passe par cette machine. Le navigateur ne transporte pas les fichiers. Le serveur doit fournir l’espace disponible ; les dossiers contenant des liens symboliques ne sont pas pris en charge. Tous les éléments du plan doivent passer les contrôles avant l’activation du bouton de démarrage.
 
 Chaque torrent affiche les octets copiés, le débit et le temps restant. Après une interruption, ouvrez son historique de transfert et reprenez après vérification. TorrentLinker contrôle les données partielles avant de continuer. Le nettoyage à la source demande une confirmation séparée, disponible seulement après vérification du contenu et du seed à destination.
-
-![Notification du propriétaire pour deux torrents retirés et une nouvelle version](../images/c411-owner-notification-fr.png)
 
 ## À la fin du téléchargement
 

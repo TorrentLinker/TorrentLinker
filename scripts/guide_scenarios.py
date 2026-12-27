@@ -636,7 +636,7 @@ def active_players(root: Path, shoot: Callable[..., None]) -> None:
 
 
 def c411_notice(root: Path, shoot: Callable[..., None]) -> None:
-    """Notifications → the c411 replacements card: two removals and one new version."""
+    """Notifications → the c411 replacements line: two removals and one new version."""
     import time as clock
 
     from tests.test_c411_replacements import deleted, superseded
@@ -644,28 +644,28 @@ def c411_notice(root: Path, shoot: Callable[..., None]) -> None:
     from torrentlinker.c411_replacements import parse
     from torrentlinker.web.app import create_app
 
-    root.mkdir(parents=True)
-    config, setup, _client, _rows = prepared(root)
-    app = create_app(
-        config,
-        members_enabled=True,
-        password=PASSWORD,
-        service_override=setup,
-        monitor_verifications=False,
-    )
-    saved = [
-        parse(deleted(101, "a" * 40)),
-        parse(deleted(102, "b" * 40)),
-        parse(superseded(103, "c" * 40, "d" * 40)),
-    ]
-    setup.store.save_c411_notifications("42040", clock.time() - 10, saved)
-    with browsing(app, root, "fr", members=True) as page:
-        page.evaluate("location.hash = '#/notifications'")
-        view = page.locator("#view-notifications")
-        card = view.locator('[data-notice-kind="c411-replacements"]')
-        card.get_by_role("button", name="Voir les propositions", exact=True).wait_for()
-        settle(page)
-        shoot(page, "fr", "c411-owner-notification", pause=0)
+    for language in ("en", "fr"):
+        home = root / language
+        home.mkdir(parents=True)
+        config, setup, _client, _rows = prepared(home)
+        app = create_app(
+            config,
+            members_enabled=True,
+            password=PASSWORD,
+            service_override=setup,
+            monitor_verifications=False,
+        )
+        saved = [
+            parse(deleted(101, "a" * 40)),
+            parse(deleted(102, "b" * 40)),
+            parse(superseded(103, "c" * 40, "d" * 40)),
+        ]
+        setup.store.save_c411_notifications("42040", clock.time() - 10, saved)
+        with browsing(app, home, language, size=(1280, 420), members=True) as page:
+            page.evaluate("location.hash = '#/notifications'")
+            page.locator("#view-notifications .nf-entry").first.wait_for(timeout=10_000)
+            settle(page)
+            shoot(page, language, "c411-owner-notification", pause=0)
 
 
 def album_cover(path: Path, number: int) -> None:

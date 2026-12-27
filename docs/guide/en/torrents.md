@@ -46,7 +46,9 @@ A torrent with a new version has a **Replace** button. It asks first, showing wh
 
 ### Receive replacement notices
 
-When a read finds newly removed or replaced releases, the Owner’s **Notifications** card shows the counts. **View proposals** opens the replacement list. To forward these counts to a receiver, select **c411 replacements** in that webhook’s settings. Existing webhooks start with the category unchecked. Review each proposal in TorrentLinker before removing or replacing a release.
+![Owner notification showing two removals and one new version](../images/en/c411-owner-notification.png)
+
+When a read finds newly removed or replaced releases, a line of the Owner’s **Notifications** page shows the counts. Click it to open the replacement list. To forward these counts to a receiver, select **c411 replacements** in that webhook’s settings. Existing webhooks start with the category unchecked. Review each proposal in TorrentLinker before removing or replacing a release.
 
 ## Clean up the torrents of a tracker that is gone
 
@@ -120,8 +122,6 @@ For files which are not mounted locally, choose **Configure file access** for th
 TorrentLinker copies the data from the desktop computer or Web server. Transfers between two seedboxes pass through that machine. The browser does not carry the files. The server must report free space, and folders containing symbolic links are not supported. The entire plan must pass its checks before Start is enabled.
 
 Each torrent shows copied bytes, speed and remaining time. After an interruption, reopen its transfer history and resume after review. TorrentLinker checks existing partial data before continuing. Source cleanup remains a separate confirmation, available only after the destination's content and seeding are verified.
-
-![French owner notification showing two removals and one new version](../images/c411-owner-notification-fr.png)
 
 ## When a download finishes
 

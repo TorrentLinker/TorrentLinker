@@ -105,6 +105,7 @@ WEB_FILES = {
     ("radarr-import-preview", "fr"): "./radarr-import-preview-fr.png",
     ("web-active-players", "en"): "web-active-players-en.png",
     ("web-active-players", "fr"): "web-active-players-fr.png",
+    ("c411-owner-notification", "en"): "en/c411-owner-notification.png",
     ("c411-owner-notification", "fr"): "./c411-owner-notification-fr.png",
     ("media-music-home", "en"): "en/media-music-home.png",
     ("media-music-home", "fr"): "./media-music-home.png",
@@ -199,7 +200,7 @@ def section(page, index):
     shell_navigate(page, "setup")
     panel = page.frame_locator("#settings-frame")
     buttons = panel.locator("#settings-navigation button")
-    expect(buttons).to_have_count(13)
+    expect(buttons).to_have_count(14)
     buttons.nth(index).click()
     expect(panel.locator(".settings-form, .settings-card").first).to_be_visible()
     return panel
@@ -639,6 +640,9 @@ def main():
             ),
         )
         profile.start()
+        # The sign-in window as the Docker image offers it, whatever this machine has.
+        window = patch("torrentlinker.c411_window.missing", lambda: "")
+        window.start()
         disk = demo_disk()
         for each in disk:
             each.start()
@@ -675,6 +679,7 @@ def main():
                 server.should_exit = True
                 worker.join(5)
                 profile.stop()
+                window.stop()
                 for each in disk:
                     each.stop()
     print("Captured the guide screens in English and French, dark theme, 1440x1000.")
