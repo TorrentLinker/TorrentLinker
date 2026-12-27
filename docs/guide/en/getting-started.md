@@ -132,7 +132,7 @@ While Sonarr or Radarr still manages these files, leave Organisation roles unset
    - **VPN already on this computer**: choose its network. In Docker, only the container's networks are listed.
    - **SOCKS5, SOCKS4, HTTP, HTTPS** proxy, or an **SSH tunnel**.
    - A **Shadowsocks, VLESS, VMess, Trojan, Hysteria 2** or **TUIC** link.
-   - **Tor**, when it is installed on the server.
+   - **Tor**, included in the Docker image, for single services only: it is slow, and many sites refuse it.
 2. **Test** shows the address c411 sees.
 3. Under **What goes through them**, choose one connection for the whole app, or one for each service: c411 and the other indexers, details and posters, notifications and IRC, the Assistant, app updates.
 

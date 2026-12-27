@@ -99,7 +99,7 @@ Tant que Sonarr ou Radarr gère ces fichiers, laissez ses dossiers de bibliothè
    - **VPN déjà actif sur cette machine** : choisissez son réseau. Dans Docker, seuls les réseaux du conteneur sont listés.
    - Un proxy **SOCKS5, SOCKS4, HTTP** ou **HTTPS**, ou un **tunnel SSH**.
    - Un lien **Shadowsocks, VLESS, VMess, Trojan, Hysteria 2** ou **TUIC**.
-   - **Tor**, s’il est installé sur le serveur.
+   - **Tor**, inclus dans l’image Docker, pour certains services seulement : il est lent et beaucoup de sites le refusent.
 2. **Tester** affiche l’adresse vue par c411.
 3. Dans **Ce qui passe par ces connexions**, choisissez une connexion pour toute l’application, ou une par service : c411 et les autres indexeurs, fiches et affiches, notifications et IRC, Assistant, mises à jour.
 

@@ -3,8 +3,11 @@ service takes, and what the settings page may see."""
 
 import ast
 import json
+import os
 import socket
+import sys
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -374,3 +377,33 @@ def test_the_assistant_never_reaches_a_private_address_by_the_vpn_either(monkeyp
     with pytest.raises(ValueError, match="public Internet"):
         PublicTransport().handle_request(httpx.Request("GET", "https://inside.example/"))
     assert asked == ["socks5h://127.0.0.1:1"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
+def test_what_a_crashed_engine_leaves_running_is_stopped(tmp_path, monkeypatch):
+    """Tor is started by the engine: left alone, it would keep its folder from the next one."""
+    left = tmp_path / "left"
+    engine = tmp_path / "engine"
+    engine.write_text(f"#!/bin/sh\ncat >/dev/null\nsleep 60 &\necho $! > {left}\nwait\n")
+    engine.chmod(0o755)
+    monkeypatch.setenv("TL_SING_BOX", str(engine))
+    monkeypatch.setattr(network, "tor_path", lambda: "/usr/bin/tor")
+    started = network.Engine([("one", "tor", {}, {})], tmp_path / "network", names=True)
+    end = time.monotonic() + 10
+    while not (left.exists() and left.read_text().strip()) and time.monotonic() < end:
+        time.sleep(0.02)
+    helper = int(left.read_text())
+    started.process.kill()
+    started.process.wait()
+    os.kill(helper, 0)  # still there
+    started.stop()
+
+    def gone():
+        try:
+            return Path(f"/proc/{helper}/stat").read_text().split()[2] == "Z"
+        except OSError:
+            return True
+
+    while not gone() and time.monotonic() < end:
+        time.sleep(0.02)
+    assert gone()

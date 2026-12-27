@@ -22,6 +22,7 @@ import os
 import re
 import secrets as random
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -110,6 +111,7 @@ class Engine:
             raise ValueError("The VPN engine is not installed here.")
         # A new engine takes the doors of the one before: clients kept open still know them.
         self.user = "app"
+        self.helpers = any(kind == "tor" for _, kind, *_ in connections)  # in its process group
         self.password: str = doors.password if doors else random.token_urlsafe(24)
         self.lines: collections.deque[str] = collections.deque(maxlen=60)
         self.ports: dict[str, int] = {}
@@ -175,6 +177,11 @@ class Engine:
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
+        if self.helpers and sys.platform != "win32":
+            # Tor outlives an engine that crashed, and its folder then refuses the next one.
+            self.helpers = False
+            with contextlib.suppress(OSError):
+                os.killpg(self.process.pid, signal.SIGKILL)
 
 
 def carries(way: str) -> bool:
@@ -604,6 +611,8 @@ class Network:
                 return
             wants = self._engine_wants()
             if wants and not (self.engine and self.engine.running):
+                if self.engine:
+                    self.engine.stop()  # what it left behind
                 self.tries += 1
                 try:
                     self.engine = Engine(

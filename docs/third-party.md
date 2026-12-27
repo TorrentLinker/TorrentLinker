@@ -1,6 +1,6 @@
 # Programs shipped beside TorrentLinker
 
-The Docker image contains these programs. TorrentLinker starts them as separate programs; each keeps its own licence. The Debian packages of the image (Chromium, FFmpeg, TigerVNC and others) keep theirs in `/usr/share/doc`.
+The Docker image contains these programs. TorrentLinker starts them as separate programs; each keeps its own licence. The Debian packages of the image (Chromium, FFmpeg, TigerVNC, Tor and others) keep theirs in `/usr/share/doc`.
 
 ## sing-box 1.14.11
 
