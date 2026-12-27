@@ -20,6 +20,21 @@ def _each(parse: Callable[[str], Parsed], names: list[str]) -> list[Parsed]:
     return [parse(name) for name in names]
 
 
+def leave_with_the_app() -> None:
+    """A worker waits on a queue it holds itself, so it would outlive an app that was killed."""
+    import multiprocessing
+    import threading
+
+    app = multiprocessing.parent_process()
+
+    def watch() -> None:
+        if app is not None:
+            app.join()
+            os._exit(0)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 @contextmanager
 def name_pool(
     count: int, parse: Callable[[str], Parsed]
@@ -38,5 +53,7 @@ def name_pool(
         parts = [names[start : start + size] for start in range(0, len(names), size)]
         return [found for part in pool.map(_each, [parse] * len(parts), parts) for found in part]
 
-    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+    with ProcessPoolExecutor(
+        workers, mp_context=multiprocessing.get_context("spawn"), initializer=leave_with_the_app
+    ) as pool:
         yield read
