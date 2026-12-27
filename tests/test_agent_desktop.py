@@ -692,3 +692,20 @@ def test_agent_token_can_be_saved_privately(qtbot, tmp_path, monkeypatch):
     assert destination.read_text() == "example-token-for-test\n"
     if os.name != "nt":
         assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+
+
+def test_a_page_reads_each_key_once_and_a_saved_key_counts_at_once(monkeypatch):
+    from torrentlinker.agent import desktop
+
+    ring, reads = {"tmdb-api-key": "old"}, []
+    monkeypatch.setattr(desktop, "get_secret", lambda n: reads.append(n) or ring.get(n, ""))
+    monkeypatch.setattr(desktop, "set_secret", ring.__setitem__)
+    secrets = desktop.KeyringSecrets()
+    assert [secrets.get("tmdb-api-key") for _ in range(5)] == ["old"] * 5
+    assert [secrets.get("absent") for _ in range(5)] == [""] * 5
+    assert reads == ["tmdb-api-key", "absent"]
+    secrets.update({"tmdb-api-key": "new"})
+    assert secrets.get("tmdb-api-key") == "new"
+    monkeypatch.setattr(desktop, "KEPT", 0.0)
+    ring["tmdb-api-key"] = "changed elsewhere"
+    assert secrets.get("tmdb-api-key") == "changed elsewhere"

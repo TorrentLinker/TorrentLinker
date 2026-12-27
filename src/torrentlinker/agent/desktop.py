@@ -8,6 +8,7 @@ import socket
 import string
 import sys
 import threading
+import time
 from collections.abc import Callable
 from contextlib import contextmanager, suppress
 from functools import wraps
@@ -25,12 +26,16 @@ from torrentlinker.web.operations import Operations
 from torrentlinker.web.security import ServerSecrets
 from torrentlinker.web.setup import Setup
 
+# A page asks for the same keys dozens of times, and each read is a message to another program.
+KEPT = 10.0  # seconds
+
 
 class KeyringSecrets(ServerSecrets):
     def __init__(self):
         self.lock = threading.Lock()
         self.files: dict[str, Path] = {}
         self.seen: set[str] = set()
+        self.read: dict[str, tuple[float, str]] = {}
 
     @staticmethod
     def _key(name: str) -> str:
@@ -42,9 +47,15 @@ class KeyringSecrets(ServerSecrets):
         return name
 
     def get(self, name: str) -> str:
+        with self.lock:
+            read, value = self.read.get(name, (0.0, ""))
+        if read and time.monotonic() - read < KEPT:
+            return value
+        started = time.monotonic()
         value = get_secret(self._key(name))
-        if value:
-            with self.lock:
+        with self.lock:
+            self.read[name] = (started, value)
+            if value:
                 self.seen.add(value)
         return value
 
@@ -54,6 +65,8 @@ class KeyringSecrets(ServerSecrets):
             if value:
                 with self.lock:
                     self.seen.add(value)
+            with self.lock:
+                self.read.pop(key, None)
 
     def redact(self, text: str, *, public_urls: bool = False) -> str:
         if not text:

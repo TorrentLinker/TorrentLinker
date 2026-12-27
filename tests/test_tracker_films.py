@@ -359,3 +359,34 @@ def test_seeders_and_sizes_moving_do_not_move_the_revision_new_films_do(films, t
     setup.store.save_catalogue([row("Heat.1995.MULTi.1080p.BluRay.x264-TEAM", 9 * GB)])
     films.films_sync("default", setup)
     assert films._films_generation > start
+
+
+def test_a_stopped_index_keeps_what_it_read_and_goes_on_from_there(films, monkeypatch):
+    from torrentlinker import tracker_films
+
+    setup = films.setup_for_test
+    films.films_sync("default", setup)
+    before = films.db.execute("SELECT count(*) FROM film_release").fetchone()[0]
+    names = [f"Le.Film.{n}.2001.MULTi.1080p.BluRay.x264-TEAM" for n in range(7)]
+    setup.store.save_catalogue([row(name, GB) for name in names])
+    monkeypatch.setattr(tracker_films, "SYNC_BATCH", 3)
+    stop, reads = threading.Event(), []
+    real = tracker_films.parse_release
+
+    def parse(name):
+        reads.append(name)
+        if len(reads) == 3:
+            stop.set()  # the app is closed during the first batch
+        return real(name)
+
+    monkeypatch.setattr(tracker_films, "parse_release", parse)
+
+    def count():
+        return films.db.execute("SELECT count(*) FROM film_release").fetchone()[0] - before
+
+    films.films_sync("default", setup, stop)
+    assert count() == 3
+    films.films_sync("default", setup)
+    assert count() == 7 and len(reads) == 7  # each name once
+    titled = films.db.execute("SELECT title, year FROM film_release WHERE name=?", (names[4],))
+    assert tuple(titled.fetchone()) == ("Le Film 4", "2001")

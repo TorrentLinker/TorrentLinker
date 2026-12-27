@@ -89,6 +89,15 @@ def _check_packaged_engine() -> None:
             engine.stop()
 
 
+def _check_packaged_workers() -> None:
+    """The bundle can start itself again as the processes that read release names."""
+    from torrentlinker.name_pool import POOL_FROM, name_pool
+    from torrentlinker.tracker_films import parse_release
+
+    with name_pool(POOL_FROM, parse_release) as read:
+        assert read(["Amelie.2001.1080p"] * 8) == [("Amelie", "2001")] * 8
+
+
 def _check_packaged_assets() -> None:
     """Exercise what a broken bundle would miss: guessit data, translations, assets, and
     the SOCKS support imported only once a SOCKS proxy is set."""
@@ -109,6 +118,7 @@ def _check_packaged_assets() -> None:
     assert (Path(__file__).parent / "assets" / "icon.png").exists()
     if getattr(sys, "frozen", False):
         _check_packaged_engine()
+        _check_packaged_workers()
     # Installed package metadata follows PEP 440, including normalized beta labels.
     # Stable update-channel filtering is a separate concern.
     Version(installed_version())

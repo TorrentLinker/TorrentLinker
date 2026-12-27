@@ -24,8 +24,7 @@ import json
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -35,6 +34,7 @@ from guessit import guessit
 from torrentlinker import age_ratings
 from torrentlinker.media_ratings import AgeRatings
 from torrentlinker.media_tracker import TrackerRows, plain
+from torrentlinker.name_pool import name_pool
 from torrentlinker.tracker_films import (
     RECENT_YEARS,
     TrackerFilms,
@@ -47,7 +47,6 @@ from torrentlinker.tracker_films import (
 SYNC_BATCH = 500
 SYNC_PAUSE = 0.05
 # Below this many names, parsing in this process is quicker than starting another.
-POOL_FROM = 200
 # A page never waits for the index to be regrouped: it is rebuilt aside, at most this often.
 REBUILD_EVERY = 30.0
 # While it fills, the index's revision moves at most this often (seconds).
@@ -143,23 +142,6 @@ def parse_series_release(name: str) -> SeriesRelease:
     if complete:
         return SeriesRelease(title, year, "complete", ())
     return SeriesRelease(title, year, "", ())
-
-
-def parse_many(names: list[str]) -> list[SeriesRelease]:
-    return [parse_series_release(name) for name in names]
-
-
-@contextmanager
-def parser_pool(count: int) -> Iterator[Callable[[list[str]], list[SeriesRelease]]]:
-    """Parse names in a worker process when there are many, here when there are few."""
-    if count < POOL_FROM:
-        yield parse_many
-        return
-    import multiprocessing
-    from concurrent.futures import ProcessPoolExecutor
-
-    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-        yield lambda names: pool.submit(parse_many, names).result()
 
 
 def coverage(
@@ -343,9 +325,9 @@ class TrackerSeries(TrackerRows, AgeRatings):
             changed = changed or bool(gone or new or updates)
             self._series_save(site, gone, [], updates)
             # Parsing a name costs ~9 ms of regular expressions that hold the interpreter: the
-            # names are parsed in another process, a batch at a time, and each batch is saved
+            # names are parsed in other processes, a batch at a time, and each batch is saved
             # so the page shows the series as they come while the server keeps answering.
-            with parser_pool(len(new)) as parse:
+            with name_pool(len(new), parse_series_release) as parse:
                 for start in range(0, len(new), SYNC_BATCH):
                     if stop.is_set():
                         break

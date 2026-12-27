@@ -30,6 +30,7 @@ from torrentlinker import age_ratings
 from torrentlinker.film_names import volume_title
 from torrentlinker.media_ratings import AgeRatings
 from torrentlinker.media_tracker import TrackerRows, film_key, plain
+from torrentlinker.name_pool import name_pool
 from torrentlinker.trackers import DEFAULT_TRACKER, valid_order
 
 # The Catalogue categories that hold films (decision 18); the 6000s (adult) never count.
@@ -58,6 +59,7 @@ GENRES = (
 )
 SORTS = ("new", "shared", "year", "title")
 POSTER_BASE = "https://image.tmdb.org/t/p/w500"
+SYNC_BATCH = 1000  # release names read, then saved
 RUN_INTERVAL = 600  # seconds between two refreshes of the index
 IDENTIFY_BUDGET = 120.0  # seconds one refresh may spend asking TMDb; the rest waits
 IDENTIFY_PAUSE = 0.25  # seconds between two TMDb requests
@@ -279,56 +281,58 @@ class TrackerFilms(TrackerRows, AgeRatings):
                         "DELETE FROM film_release WHERE tracker=? AND infohash=?", gone
                     )
                 changed = shown = True
-            inserts, updates = [], []
+            new, updates = [], []
             for infohash, (row, order) in current.items():
                 entry, release = listed.get(infohash, ({}, {}))
                 published = float(release.get("published_at") or 0)
                 if infohash not in known:
-                    if stop.is_set():
-                        break
-                    # c411's own listing already read the title and year of what it returned.
-                    title, year = (
-                        (str(entry.get("title") or ""), str(entry.get("year") or ""))
-                        if entry.get("title")
-                        else parse_release(row.title)
-                    )
-                    tkey = film_key(title, year) if title and year else ""
-                    inserts.append(
-                        (
-                            site,
-                            infohash,
-                            row.title,
-                            row.size,
-                            row.seeders,
-                            row.category,
-                            published,
-                            order,
-                            tkey,
-                            title,
-                            year,
-                            row.download_url,
-                        )
-                    )
+                    new.append((infohash, row, order, entry, published))
                 elif known[infohash] != (row.size, row.seeders, published or known[infohash][2]):
                     updates.append(
                         (row.size, row.seeders, published or known[infohash][2], site, infohash)
                     )
                     # A new publication date moves the film in "new"; seeders do not count.
                     shown = shown or bool(published and published != known[infohash][2])
-            with self.lock, self.db:
-                self.db.executemany(
-                    "INSERT OR REPLACE INTO film_release (tracker, infohash, name, size, seeders,"
-                    " category, published, position, tkey, title, year, download_url)"
-                    " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    inserts,
-                )
-                self.db.executemany(
-                    "UPDATE film_release SET size=?, seeders=?, published=?"
-                    " WHERE tracker=? AND infohash=?",
-                    updates,
-                )
-            changed = changed or bool(inserts or updates)
-            shown = shown or bool(inserts)
+            if updates:
+                with self.lock, self.db:
+                    self.db.executemany(
+                        "UPDATE film_release SET size=?, seeders=?, published=?"
+                        " WHERE tracker=? AND infohash=?",
+                        updates,
+                    )
+                changed = True
+            # Names are read in other processes and saved a batch at a time: pages keep
+            # answering, and closing the app loses one batch at most.
+            with name_pool(len(new), parse_release) as parse:
+                for start in range(0, len(new), SYNC_BATCH):
+                    if stop.is_set():
+                        break
+                    batch = new[start : start + SYNC_BATCH]
+                    # c411's own listing already read the title and year of what it returned.
+                    unread = [row.title for _, row, _, entry, _ in batch if not entry.get("title")]
+                    parsed = iter(parse(unread))
+                    inserts = []
+                    for infohash, row, order, entry, published in batch:
+                        title, year = (
+                            (str(entry.get("title") or ""), str(entry.get("year") or ""))
+                            if entry.get("title")
+                            else next(parsed)
+                        )
+                        tkey = film_key(title, year) if title and year else ""
+                        inserts.append(
+                            (
+                                site, infohash, row.title, row.size, row.seeders, row.category,
+                                published, order, tkey, title, year, row.download_url,
+                            )
+                        )  # fmt: skip
+                    with self.lock, self.db:
+                        self.db.executemany(
+                            "INSERT OR REPLACE INTO film_release (tracker, infohash, name, size,"
+                            " seeders, category, published, position, tkey, title, year,"
+                            " download_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                            inserts,
+                        )
+                    changed = shown = True
         if not stop.is_set() and self.enrich_catalogue_cards(setup.store, "movie", stop):
             changed = shown = True
         if shown:
