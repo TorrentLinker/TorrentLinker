@@ -11,3 +11,12 @@ Opens the VPNs and proxies of **Settings → Connections → Network and VPN**. 
 - Source code of this exact version: <https://github.com/SagerNet/sing-box/archive/refs/tags/v1.14.11.tar.gz>.
 
 TorrentLinker is not affiliated with sing-box or endorsed by its authors.
+
+## libtorrent 2.1
+
+The library of the Torrent Client built into TorrentLinker (ADR-0039), in the Docker image. Unmodified, from its [official package](https://pypi.org/project/libtorrent/).
+
+- Copyright (C) Arvid Norberg and contributors.
+- Licence: BSD, 3 clauses. Its text is in its [source](https://github.com/arvidn/libtorrent/blob/RC_2_1/LICENSE).
+
+TorrentLinker is not affiliated with libtorrent or endorsed by its authors.

@@ -26,7 +26,7 @@ WORKDIR /app
 COPY pyproject.toml /app/
 COPY src /app/src
 COPY docs /app/docs
-RUN pip install --no-cache-dir '.[web]'
+RUN pip install --no-cache-dir '.[web,client]'
 USER torrentlinker
 VOLUME ["/config"]
 EXPOSE 8787
