@@ -994,6 +994,30 @@ class MediaLibrary(TrackerFilms, TrackerSeries, MediaUsage):
                 )
         return followed
 
+    def settled(self) -> None:
+        """Médias is not reading its folders: its library can pass to another client."""
+        if self.scanning:
+            raise ValueError("Wait for the media refresh to end before changing clients.")
+
+    def hand_over(self, old: str, new: str) -> None:
+        """Médias shows the default client's library. When another client becomes the default,
+        the library passes to it with its progress, playlists, ratings and favourites; one that
+        has a library of its own keeps it."""
+        with self.lock, self.db:
+            if self.db.execute(
+                "SELECT 1 FROM media_items WHERE client=? LIMIT 1", (new,)
+            ).fetchone():
+                return
+            tables = self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            for (table,) in tables.fetchall():
+                columns = {row[1] for row in self.db.execute(f"PRAGMA table_info({table})")}
+                if "client" in columns:
+                    self.db.execute(
+                        f"UPDATE OR IGNORE {table} SET client=? WHERE client=?", (new, old)
+                    )
+            self._rows.clear()
+        self.forget_setups()
+
     def _library_folder(self, client_id: str, path: Path) -> str | None:
         for folder in self.setup(client_id).settings.library_folders:
             base = folder.path.absolute()

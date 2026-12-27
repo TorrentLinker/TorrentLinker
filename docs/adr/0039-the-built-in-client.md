@@ -24,6 +24,10 @@ The adapter is a `ClientApi` like the others and passes the same scenarios. It k
 - A rename never covers an existing file, and never leaves the torrent's folder.
 - One engine per folder: its database is locked while it runs.
 
+## As the default client
+
+- Médias is filed under the default client. When the default changes, or that client is removed, the library passes to the new one with its progress, playlists, ratings and favourites; a client that has a library of its own keeps it. Not while Médias reads its folders.
+
 ## Moving torrents in
 
 - "Transfer…" moves to this client when it is one of the clients and the selection is not in it. The copy to another client stays one button away; without this client nothing changes.

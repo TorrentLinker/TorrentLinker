@@ -9,7 +9,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from contextlib import ExitStack, asynccontextmanager, nullcontext
+from contextlib import ExitStack, asynccontextmanager, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from functools import partial
 from html import escape
@@ -1382,6 +1382,15 @@ def create_app(
         if jobs.active():
             raise HTTPException(409, "Wait for active jobs before changing settings.")
 
+    @contextmanager
+    def library_follows_default():
+        """Médias is filed under the default client: it goes with the one chosen here."""
+        agent_service.media.settled()
+        before = service.settings.default_client_id
+        yield
+        if (now := service.settings.default_client_id) != before:
+            agent_service.media.hand_over(before, now)
+
     # The longest matching prefix names the feature a route belongs to.
     gated_routes = {
         "/api/files": "files",
@@ -1822,7 +1831,8 @@ def create_app(
         with jobs.lock:
             idle()
             target = for_client(body.get("owner_client_id", "")).setup
-            result = SettingsWorkspace(target).clients(action, body)
+            with library_follows_default():
+                result = SettingsWorkspace(target).clients(action, body)
             reset_clients()
             return result
 
@@ -1907,8 +1917,9 @@ def create_app(
         with jobs.lock:
             idle()
             service.settings.profile(body.client_id)
-            service.settings.default_client_id = body.client_id
-            service.save()
+            with library_follows_default():
+                service.settings.default_client_id = body.client_id
+                service.save()
         return {"ok": True}
 
     @app.post("/api/clients/remove")
@@ -1929,10 +1940,11 @@ def create_app(
                 service.settings.select_client(remaining[0].id)
                 service.store = service.store.for_client(remaining[0].id)
                 service._client = None
-            service.settings.client_profiles = remaining
-            if service.settings.default_client_id == profile.id:
-                service.settings.default_client_id = remaining[0].id
-            service.save()
+            with library_follows_default():
+                service.settings.client_profiles = remaining
+                if service.settings.default_client_id == profile.id:
+                    service.settings.default_client_id = remaining[0].id
+                service.save()
             reset_clients()
         return {"ok": True}
 
