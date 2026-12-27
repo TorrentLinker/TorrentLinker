@@ -89,6 +89,13 @@ def test_the_window_shows_the_web_app_signed_in_as_its_owner(make, qtbot):
     assert call(qtbot, window, "api('c411-session')")["v"]["own_window"] is True
 
 
+def test_the_check_of_a_packaged_app_opens_the_window(qapp, monkeypatch):
+    from torrentlinker.app import window_smoke_checks
+
+    monkeypatch.setenv("TL_SING_BOX", "")
+    window_smoke_checks()
+
+
 def test_a_new_installation_starts_with_the_guided_setup(make, qtbot):
     window = make(saved=False)
     assert window.server.setup.configured is False

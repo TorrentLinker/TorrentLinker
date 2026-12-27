@@ -164,6 +164,7 @@ def window_smoke_checks() -> None:
         answers: list[object] = []
         try:
             window.startup()
+            window.show()  # its pages are loaded at their first showing
             deadline = time.monotonic() + 60
             while True not in answers and time.monotonic() < deadline:
                 QApplication.processEvents()
